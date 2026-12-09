@@ -1,0 +1,36 @@
+services:
+  factory-api:
+    build: .
+    ports:
+      - "127.0.0.1:8780:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://factory:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/factory
+      FACTORY_API_KEY: ${FACTORY_API_KEY:?set FACTORY_API_KEY}
+      ENVIRONMENT: production
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: factory
+      POSTGRES_USER: factory
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - factory-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U factory -d factory"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+volumes:
+  factory-db:

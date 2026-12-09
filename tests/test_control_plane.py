@@ -88,3 +88,27 @@ def test_worker_returns_empty_queue():
     response = client.post("/api/v1/worker/claim", json={"worker_id": "idle-worker"})
     assert response.status_code == 200
     assert response.json() == {"task": None, "run": None}
+
+
+def test_cancelled_task_rejects_late_worker_updates():
+    task = create_task("Cancellation race scenario")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "cancel-worker"}).json()
+    run_id = claim["run"]["id"]
+
+    cancelled = client.post(
+        f"/api/v1/tasks/{task['id']}/transitions",
+        json={"status": "cancelled", "reason": "User cancelled the task"},
+    )
+    assert cancelled.status_code == 200
+
+    complete = client.post(
+        f"/api/v1/worker/runs/{run_id}/complete",
+        json={"worker_id": "cancel-worker", "outcome": "in_review"},
+    )
+    assert complete.status_code == 409
+
+    heartbeat = client.post(
+        f"/api/v1/worker/runs/{run_id}/heartbeat",
+        json={"worker_id": "cancel-worker"},
+    )
+    assert heartbeat.status_code == 409

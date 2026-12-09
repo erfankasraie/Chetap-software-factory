@@ -3,6 +3,14 @@ from fastapi.testclient import TestClient
 from apps.control_plane.factory.main import app
 
 client = TestClient(app)
+SERVER_REPO = "erfankasraie/Chetap-print-server"
+CLIENT_REPO = "erfankasraie/Chetap-print-client"
+
+
+def create_task(title="A valid factory task", repository=SERVER_REPO):
+    response = client.post("/api/v1/tasks", json={"title": title, "repository": repository})
+    assert response.status_code == 201
+    return response.json()
 
 
 def test_health():
@@ -12,14 +20,7 @@ def test_health():
 
 
 def test_create_and_transition_task():
-    created = client.post("/api/v1/tasks", json={
-        "title": "Fix multi-file upload validation",
-        "description": "A regression test task",
-        "repository": "erfankasraie/Chetap-print-server",
-        "task_type": "bug",
-    })
-    assert created.status_code == 201
-    task = created.json()
+    task = create_task("Fix multi-file upload validation")
     assert task["status"] == "queued"
     planned = client.post(f"/api/v1/tasks/{task['id']}/transitions", json={
         "status": "planned", "reason": "Requirements accepted",
@@ -29,10 +30,57 @@ def test_create_and_transition_task():
 
 
 def test_invalid_transition_is_rejected():
-    created = client.post("/api/v1/tasks", json={
-        "title": "A valid test task",
-        "repository": "erfankasraie/Chetap-print-client",
-    })
-    task_id = created.json()["id"]
-    response = client.post(f"/api/v1/tasks/{task_id}/transitions", json={"status": "done"})
+    task = create_task("Invalid transition scenario", CLIENT_REPO)
+    response = client.post(f"/api/v1/tasks/{task['id']}/transitions", json={"status": "done"})
     assert response.status_code == 409
+
+
+def test_repository_outside_allowlist_is_rejected():
+    response = client.post("/api/v1/tasks", json={
+        "title": "Out of scope repository", "repository": "someone/other-project",
+    })
+    assert response.status_code == 403
+
+
+def test_worker_claim_heartbeat_and_complete():
+    task = create_task("Worker lifecycle test")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "test-worker"})
+    assert claim.status_code == 200
+    payload = claim.json()
+    assert payload["task"]["id"] == task["id"]
+    assert payload["run"]["attempt"] == 1
+
+    heartbeat = client.post(
+        f"/api/v1/worker/runs/{payload['run']['id']}/heartbeat",
+        json={"worker_id": "test-worker", "lease_seconds": 600},
+    )
+    assert heartbeat.status_code == 200
+
+    complete = client.post(
+        f"/api/v1/worker/runs/{payload['run']['id']}/complete",
+        json={"worker_id": "test-worker", "outcome": "in_review", "summary": "Checks completed"},
+    )
+    assert complete.status_code == 200
+    assert complete.json()["task"]["status"] == "in_review"
+
+    events = client.get(f"/api/v1/tasks/{task['id']}/events")
+    assert events.status_code == 200
+    assert [event["event_type"] for event in events.json()] == [
+        "task.created", "task.claimed", "task.run_completed",
+    ]
+
+
+def test_worker_cannot_complete_another_workers_run():
+    create_task("Worker ownership test")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "worker-a"}).json()
+    response = client.post(
+        f"/api/v1/worker/runs/{claim['run']['id']}/complete",
+        json={"worker_id": "worker-b", "outcome": "in_review"},
+    )
+    assert response.status_code == 409
+
+
+def test_worker_returns_empty_queue():
+    response = client.post("/api/v1/worker/claim", json={"worker_id": "idle-worker"})
+    assert response.status_code == 200
+    assert response.json() == {"task": None, "run": None}

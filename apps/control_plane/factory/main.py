@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import DateTime, String, Text, create_engine, select
+from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 
@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./factory.db"
     factory_api_key: str = "dev-only-change-me"
     environment: str = "development"
+    max_task_attempts: int = 3
 
 
 settings = Settings()
@@ -40,6 +41,12 @@ class TaskStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class RunStatus(StrEnum):
+    CLAIMED = "claimed"
+    COMPLETED = "completed"
+    ABANDONED = "abandoned"
+
+
 TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.QUEUED: {TaskStatus.PLANNED, TaskStatus.CANCELLED, TaskStatus.FAILED},
     TaskStatus.PLANNED: {TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED, TaskStatus.CANCELLED, TaskStatus.FAILED},
@@ -49,6 +56,11 @@ TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
     TaskStatus.FAILED: {TaskStatus.QUEUED},
     TaskStatus.DONE: set(),
     TaskStatus.CANCELLED: set(),
+}
+
+ALLOWED_REPOSITORIES = {
+    "erfankasraie/Chetap-print-server",
+    "erfankasraie/Chetap-print-client",
 }
 
 
@@ -65,8 +77,33 @@ class Task(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+class TaskRun(Base):
+    __tablename__ = "task_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
+    attempt: Mapped[int]
+    worker_id: Mapped[str] = mapped_column(String(120))
+    status: Mapped[str] = mapped_column(String(30), default=RunStatus.CLAIMED.value)
+    lease_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    result_summary: Mapped[str] = mapped_column(Text, default="")
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
+    actor: Mapped[str] = mapped_column(String(120))
+    event_type: Mapped[str] = mapped_column(String(60))
+    from_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    to_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 Base.metadata.create_all(engine)
-app = FastAPI(title="Chetap Software Factory", version="0.1.0")
+app = FastAPI(title="Chetap Software Factory", version="0.2.0")
 
 
 def db_session():
@@ -94,13 +131,68 @@ class TaskTransition(BaseModel):
     reason: str = Field(default="", max_length=2_000)
 
 
-def serialize(task: Task) -> dict:
+class WorkerClaim(BaseModel):
+    worker_id: str = Field(min_length=2, max_length=120)
+    lease_seconds: int = Field(default=300, ge=60, le=3600)
+
+
+class WorkerHeartbeat(BaseModel):
+    worker_id: str = Field(min_length=2, max_length=120)
+    lease_seconds: int = Field(default=300, ge=60, le=3600)
+
+
+class WorkerCompletion(BaseModel):
+    worker_id: str = Field(min_length=2, max_length=120)
+    outcome: str = Field(pattern=r"^(in_review|blocked|failed)$")
+    summary: str = Field(default="", max_length=10_000)
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
+
+def add_event(
+    session: Session,
+    task_id: str,
+    actor: str,
+    event_type: str,
+    from_status: str | None = None,
+    to_status: str | None = None,
+    details: dict | None = None,
+) -> None:
+    session.add(AuditEvent(
+        id=str(uuid4()), task_id=task_id, actor=actor, event_type=event_type,
+        from_status=from_status, to_status=to_status, details=details or {},
+    ))
+
+
+def serialize_task(task: Task) -> dict:
     return {
         "id": task.id, "title": task.title, "description": task.description,
         "repository": task.repository, "task_type": task.task_type, "status": task.status,
         "requested_by": task.requested_by, "created_at": task.created_at,
         "updated_at": task.updated_at,
     }
+
+
+def serialize_run(run: TaskRun) -> dict:
+    return {
+        "id": run.id, "task_id": run.task_id, "attempt": run.attempt,
+        "worker_id": run.worker_id, "status": run.status,
+        "lease_expires_at": run.lease_expires_at, "created_at": run.created_at,
+        "finished_at": run.finished_at, "result_summary": run.result_summary,
+    }
+
+
+def get_run_or_404(session: Session, run_id: UUID) -> TaskRun:
+    run = session.get(TaskRun, str(run_id))
+    if not run:
+        raise HTTPException(status_code=404, detail="Task run not found")
+    return run
 
 
 @app.get("/health")
@@ -110,14 +202,18 @@ def health():
 
 @app.post("/api/v1/tasks", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_api_key)])
 def create_task(payload: TaskCreate, session: Session = Depends(db_session)):
+    if payload.repository not in ALLOWED_REPOSITORIES:
+        raise HTTPException(status_code=403, detail="Repository is not in the factory allowlist")
     task = Task(
         id=str(uuid4()), title=payload.title, description=payload.description,
         repository=payload.repository, task_type=payload.task_type, requested_by=payload.requested_by,
     )
     session.add(task)
+    session.flush()
+    add_event(session, task.id, payload.requested_by, "task.created", to_status=task.status)
     session.commit()
     session.refresh(task)
-    return serialize(task)
+    return serialize_task(task)
 
 
 @app.get("/api/v1/tasks", dependencies=[Depends(require_api_key)])
@@ -125,7 +221,7 @@ def list_tasks(task_status: TaskStatus | None = None, limit: int = 50, session: 
     query = select(Task).order_by(Task.created_at.desc()).limit(min(max(limit, 1), 200))
     if task_status:
         query = query.where(Task.status == task_status.value)
-    return [serialize(task) for task in session.scalars(query)]
+    return [serialize_task(task) for task in session.scalars(query)]
 
 
 @app.get("/api/v1/tasks/{task_id}", dependencies=[Depends(require_api_key)])
@@ -133,7 +229,7 @@ def get_task(task_id: UUID, session: Session = Depends(db_session)):
     task = session.get(Task, str(task_id))
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    return serialize(task)
+    return serialize_task(task)
 
 
 @app.post("/api/v1/tasks/{task_id}/transitions", dependencies=[Depends(require_api_key)])
@@ -145,10 +241,121 @@ def transition_task(task_id: UUID, payload: TaskTransition, session: Session = D
     if payload.status not in TRANSITIONS[current]:
         raise HTTPException(status_code=409, detail=f"Transition {current.value} -> {payload.status.value} is not allowed")
     task.status = payload.status.value
-    task.updated_at = datetime.now(timezone.utc)
+    task.updated_at = now_utc()
+    add_event(session, task.id, "api", "task.transitioned", current.value, task.status, {"reason": payload.reason})
     session.commit()
     session.refresh(task)
-    return {**serialize(task), "transition_reason": payload.reason}
+    return {**serialize_task(task), "transition_reason": payload.reason}
+
+
+@app.post("/api/v1/worker/claim", dependencies=[Depends(require_api_key)])
+def claim_task(payload: WorkerClaim, session: Session = Depends(db_session)):
+    now = now_utc()
+    # Recover abandoned leases before looking for new work.
+    active_runs = session.scalars(select(TaskRun).where(TaskRun.status == RunStatus.CLAIMED.value))
+    for run in active_runs:
+        if as_utc(run.lease_expires_at) <= now:
+            task = session.get(Task, run.task_id)
+            run.status = RunStatus.ABANDONED.value
+            run.finished_at = now
+            if task and task.status == TaskStatus.IN_PROGRESS.value:
+                previous = task.status
+                task.status = TaskStatus.QUEUED.value
+                task.updated_at = now
+                add_event(session, task.id, "lease-reaper", "task.lease_expired", previous, task.status, {"run_id": run.id, "worker_id": run.worker_id})
+
+    candidates = session.scalars(
+        select(Task).where(Task.status.in_([TaskStatus.QUEUED.value, TaskStatus.PLANNED.value]))
+        .order_by(Task.created_at.asc()).with_for_update(skip_locked=True)
+    )
+    task = None
+    attempt = 0
+    for candidate in candidates:
+        previous_attempts = session.scalar(
+            select(TaskRun).where(TaskRun.task_id == candidate.id).order_by(TaskRun.attempt.desc()).limit(1)
+        )
+        attempt = previous_attempts.attempt + 1 if previous_attempts else 1
+        if attempt <= settings.max_task_attempts:
+            task = candidate
+            break
+        candidate.status = TaskStatus.FAILED.value
+        candidate.updated_at = now
+        add_event(session, candidate.id, "retry-policy", "task.max_attempts_exceeded", candidate.status, TaskStatus.FAILED.value)
+
+    if task is None:
+        session.commit()
+        return {"task": None, "run": None}
+
+    previous = task.status
+    task.status = TaskStatus.IN_PROGRESS.value
+    task.updated_at = now
+    run = TaskRun(
+        id=str(uuid4()), task_id=task.id, attempt=attempt, worker_id=payload.worker_id,
+        status=RunStatus.CLAIMED.value, lease_expires_at=now + timedelta(seconds=payload.lease_seconds),
+    )
+    session.add(run)
+    add_event(session, task.id, payload.worker_id, "task.claimed", previous, task.status, {"run_id": run.id, "attempt": attempt})
+    session.commit()
+    session.refresh(task)
+    session.refresh(run)
+    return {"task": serialize_task(task), "run": serialize_run(run)}
+
+
+@app.post("/api/v1/worker/runs/{run_id}/heartbeat", dependencies=[Depends(require_api_key)])
+def heartbeat_run(run_id: UUID, payload: WorkerHeartbeat, session: Session = Depends(db_session)):
+    run = get_run_or_404(session, run_id)
+    if run.status != RunStatus.CLAIMED.value or run.worker_id != payload.worker_id:
+        raise HTTPException(status_code=409, detail="Run is not active for this worker")
+    now = now_utc()
+    if as_utc(run.lease_expires_at) <= now:
+        raise HTTPException(status_code=409, detail="Run lease has expired")
+    run.lease_expires_at = now + timedelta(seconds=payload.lease_seconds)
+    session.commit()
+    return serialize_run(run)
+
+
+@app.post("/api/v1/worker/runs/{run_id}/complete", dependencies=[Depends(require_api_key)])
+def complete_run(run_id: UUID, payload: WorkerCompletion, session: Session = Depends(db_session)):
+    run = get_run_or_404(session, run_id)
+    if run.status != RunStatus.CLAIMED.value or run.worker_id != payload.worker_id:
+        raise HTTPException(status_code=409, detail="Run is not active for this worker")
+    now = now_utc()
+    if as_utc(run.lease_expires_at) <= now:
+        raise HTTPException(status_code=409, detail="Run lease has expired")
+    task = session.get(Task, run.task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    previous = task.status
+    task.status = payload.outcome
+    task.updated_at = now
+    run.status = RunStatus.COMPLETED.value
+    run.finished_at = now
+    run.result_summary = payload.summary
+    add_event(session, task.id, payload.worker_id, "task.run_completed", previous, task.status, {"run_id": run.id, "summary": payload.summary})
+    session.commit()
+    session.refresh(task)
+    session.refresh(run)
+    return {"task": serialize_task(task), "run": serialize_run(run)}
+
+
+@app.get("/api/v1/tasks/{task_id}/runs", dependencies=[Depends(require_api_key)])
+def list_task_runs(task_id: UUID, session: Session = Depends(db_session)):
+    if not session.get(Task, str(task_id)):
+        raise HTTPException(status_code=404, detail="Task not found")
+    runs = session.scalars(select(TaskRun).where(TaskRun.task_id == str(task_id)).order_by(TaskRun.attempt.asc()))
+    return [serialize_run(run) for run in runs]
+
+
+@app.get("/api/v1/tasks/{task_id}/events", dependencies=[Depends(require_api_key)])
+def list_task_events(task_id: UUID, session: Session = Depends(db_session)):
+    if not session.get(Task, str(task_id)):
+        raise HTTPException(status_code=404, detail="Task not found")
+    events = session.scalars(select(AuditEvent).where(AuditEvent.task_id == str(task_id)).order_by(AuditEvent.created_at.asc()))
+    return [{
+        "id": event.id, "actor": event.actor, "event_type": event.event_type,
+        "from_status": event.from_status, "to_status": event.to_status,
+        "details": event.details, "created_at": event.created_at,
+    } for event in events]
 
 
 @app.get("/api/v1/policies")
@@ -159,6 +366,8 @@ def policies():
         "agents_may_not_self_approve": True,
         "task_execution_requires_isolated_workspace": True,
         "max_parallel_tasks_default": 2,
+        "max_task_attempts": settings.max_task_attempts,
+        "repository_allowlist": sorted(ALLOWED_REPOSITORIES),
         "model_strategy": "cost",
         "provider_selection": "fixed-per-task",
     }

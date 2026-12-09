@@ -202,15 +202,17 @@ class FactoryWorker:
         run_dir.mkdir(exist_ok=False, mode=0o700)
         command = build_cli_command(self.config, task, run_dir)
         stderr_path = run_dir / "openmausbot-stderr.log"
+        stdout_path = run_dir / "openmausbot-result.json"
 
         try:
-            with stderr_path.open("w", encoding="utf-8") as stderr_file:
+            with stderr_path.open("w", encoding="utf-8") as stderr_file, stdout_path.open("w", encoding="utf-8") as stdout_file:
                 os.chmod(stderr_path, 0o600)
+                os.chmod(stdout_path, 0o600)
                 process = subprocess.Popen(
                     command,
                     cwd=run_dir,
                     env=safe_child_environment(),
-                    stdout=subprocess.PIPE,
+                    stdout=stdout_file,
                     stderr=stderr_file,
                     text=True,
                     start_new_session=True,
@@ -228,8 +230,9 @@ class FactoryWorker:
                         )
                         heartbeat.raise_for_status()
                         next_heartbeat = time.monotonic() + self.config.heartbeat_seconds
-                stdout, _ = process.communicate(timeout=10)
-                outcome, summary = classify_cli_result(stdout or "", process.returncode or 0)
+                process.wait(timeout=10)
+            stdout = stdout_path.read_text(encoding="utf-8")
+            outcome, summary = classify_cli_result(stdout, process.returncode or 0)
             self.complete(run_id, outcome, summary)
             LOG.info("Task %s finished with outcome %s", task_id, outcome)
         except Exception as exc:
@@ -287,6 +290,8 @@ def main() -> None:
     config = WorkerConfig.from_env()
     if args.check:
         raise SystemExit(check_openmausbot(config))
+    if check_openmausbot(config) != 0:
+        raise SystemExit(1)
     worker = FactoryWorker(config)
     try:
         worker.run_forever()

@@ -24,6 +24,23 @@ curl -X POST http://127.0.0.1:8780/api/v1/tasks \
 
 The development profile intentionally skips API-key enforcement. Never expose that profile to an untrusted network.
 
+## OpenMausBot worker
+
+The worker runs on the host (not inside the API container) so it can use the same local OpenMausBot installation and signed-in desktop session.
+
+1. Install the factory package in a virtual environment on the host: `pip install .`.
+2. Run `openmausbot login` as the same Linux user that will run the worker, then approve the terminal session in OpenMausBot.
+3. Run `openmausbot doctor --json` and confirm it reports healthy.
+4. Set the worker variables from `.env.example` in a private environment file. Set `FACTORY_API_KEY` to the same secret used by the API, and set `OPENMAUSBOT_TARGET` to an existing bot or channel name/ID.
+5. Ensure that bot has the required Chetap repository access configured inside OpenMausBot. The Factory deliberately does not pass its API key or a GitHub token to the agent process.
+6. Run `chetap-factory-worker --check`, then `chetap-factory-worker`.
+
+The worker claims one task at a time, starts an idempotent OpenMausBot `run` for that task, renews its lease while the job runs, and records the result. OpenMausBot's strict job wait includes work delegated to teammates. Each task gets a separate exported result directory. Use a distinct worker ID and a distinct target bot for each additional worker.
+
+A worker result enters `in_review`, `blocked` or `failed`; it cannot approve or merge its own work. If the bot needs a human answer or approval, the task is marked blocked for review. The worker does not deploy to production.
+
+The worker expects the OpenMausBot headless CLI available in the same user's PATH (or at `OPENMAUSBOT_BIN`). The CLI options are based on the documented OpenMausBot 0.1.195 interface. Do not run the worker as root.
+
 ## Tests
 
 ```bash
@@ -40,4 +57,4 @@ docker compose up --build -d
 docker compose logs -f factory-api
 ```
 
-The API binds to loopback on port 8780. Put it behind an authenticated reverse proxy if remote access is needed. This foundation does not execute agents, modify repositories, merge pull requests, or deploy applications yet.
+The API binds to loopback on port 8780. Put it behind an authenticated reverse proxy if remote access is needed. Production API-key enforcement is enabled when `ENVIRONMENT=production`.

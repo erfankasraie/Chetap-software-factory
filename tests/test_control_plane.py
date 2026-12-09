@@ -27,12 +27,16 @@ def test_create_and_transition_task():
     })
     assert planned.status_code == 200
     assert planned.json()["status"] == "planned"
+    cancelled = client.post(f"/api/v1/tasks/{task['id']}/transitions", json={"status": "cancelled"})
+    assert cancelled.status_code == 200
 
 
 def test_invalid_transition_is_rejected():
     task = create_task("Invalid transition scenario", CLIENT_REPO)
     response = client.post(f"/api/v1/tasks/{task['id']}/transitions", json={"status": "done"})
     assert response.status_code == 409
+    cancelled = client.post(f"/api/v1/tasks/{task['id']}/transitions", json={"status": "cancelled"})
+    assert cancelled.status_code == 200
 
 
 def test_repository_outside_allowlist_is_rejected():

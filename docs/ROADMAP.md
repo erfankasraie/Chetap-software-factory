@@ -22,8 +22,9 @@
 - [ ] Enforce required checks before review completion
 
 ## M3 — Agent runtime
-- [ ] Verify OpenMausBot 0.1.195 supported invocation interface
-- [ ] Implement runtime adapter and callback/webhook contract
+- [x] Verify OpenMausBot 0.1.195 headless CLI interface
+- [x] Implement host-side OpenMausBot CLI worker adapter
+- [ ] Add callback/webhook contract and richer runtime event ingestion
 - [ ] Private isolated desktop/workspace per task
 - [ ] Agent role templates and independent reviewer
 - [ ] Record model/provider selection and token/cost budgets per run

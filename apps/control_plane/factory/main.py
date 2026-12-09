@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, create_engine, select
+from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 
@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     factory_api_key: str = "dev-only-change-me"
     environment: str = "development"
     max_task_attempts: int = 3
+    max_parallel_tasks: int = 2
 
 
 settings = Settings()
@@ -264,6 +265,13 @@ def claim_task(payload: WorkerClaim, session: Session = Depends(db_session)):
                 task.updated_at = now
                 add_event(session, task.id, "lease-reaper", "task.lease_expired", previous, task.status, {"run_id": run.id, "worker_id": run.worker_id})
 
+    active_count = session.scalar(
+        select(func.count()).select_from(TaskRun).where(TaskRun.status == RunStatus.CLAIMED.value)
+    ) or 0
+    if active_count >= settings.max_parallel_tasks:
+        session.commit()
+        return {"task": None, "run": None}
+
     candidates = session.scalars(
         select(Task).where(Task.status.in_([TaskStatus.QUEUED.value, TaskStatus.PLANNED.value]))
         .order_by(Task.created_at.asc()).with_for_update(skip_locked=True)
@@ -366,7 +374,7 @@ def policies():
         "merge_requires_ci_success": True,
         "agents_may_not_self_approve": True,
         "task_execution_requires_isolated_workspace": True,
-        "max_parallel_tasks_default": 2,
+        "max_parallel_tasks": settings.max_parallel_tasks,
         "max_task_attempts": settings.max_task_attempts,
         "repository_allowlist": sorted(ALLOWED_REPOSITORIES),
         "model_strategy": "cost",

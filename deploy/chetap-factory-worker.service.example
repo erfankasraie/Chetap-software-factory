@@ -1,0 +1,27 @@
+[Unit]
+Description=Chetap Software Factory OpenMausBot Worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=REPLACE_WITH_OPENMAUSBOT_USER
+WorkingDirectory=/opt/chetap-software-factory
+EnvironmentFile=/etc/chetap-factory/worker.env
+ExecStart=/opt/chetap-software-factory/.venv/bin/chetap-factory-worker
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/chetap-factory
+
+# Intentionally do not set ProtectHome=read-only:
+# the worker must read the same user's OpenMausBot login/session.
+
+[Install]
+WantedBy=multi-user.target

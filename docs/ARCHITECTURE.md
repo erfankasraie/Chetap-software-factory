@@ -44,7 +44,7 @@ The queue uses database row locking with `SKIP LOCKED` where supported (PostgreS
 - Every transition and external action must be auditable.
 
 ## Runtime integration contract
-OpenMausBot is the first intended runtime, not the orchestration source of truth. The factory owns task IDs, status, policy and audit history. Implement an adapter only after confirming the installed OpenMausBot version's supported API/CLI contract; do not assume undocumented endpoints.
+OpenMausBot is the first runtime adapter, not the orchestration source of truth. The factory owns task IDs, status, policy and audit history. The host-side worker invokes the documented OpenMausBot 0.1.195 headless CLI (`run --json --strict --send-id --export`), waits for the full delegated job, renews the factory lease, and maps the result to review/blocked/failed. Each factory task starts a separate OpenMausBot conversation; the task ID is the idempotency key. The worker must run as the same OS user as the signed-in OpenMausBot session. Factory API and GitHub credentials are removed from the child CLI environment. The configured bot must already have the required repository access; the worker does not create credentials or grant permissions.
 
 ## Model policy
 Default strategy: `cost`. Provider selection: `fixed-per-task`. The chosen provider/model and budget must be recorded before execution; retries must not silently switch provider.

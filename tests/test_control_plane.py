@@ -112,3 +112,43 @@ def test_cancelled_task_rejects_late_worker_updates():
         json={"worker_id": "cancel-worker"},
     )
     assert heartbeat.status_code == 409
+
+
+def test_openmausbot_worker_builds_scoped_task_prompt():
+    from workers.openmausbot_worker import build_task_prompt
+
+    task = {
+        "id": "12345678-1234-4234-8234-123456789abc",
+        "task_type": "bug",
+        "title": "Fix upload validation",
+        "repository": SERVER_REPO,
+        "description": "More than six images fail with a misleading error.",
+    }
+    prompt = build_task_prompt(task)
+    assert SERVER_REPO in prompt
+    assert "factory/task-12345678" in prompt
+    assert "Do not deploy, merge" in prompt
+    assert "Chetap-print-client" not in prompt
+
+
+def test_openmausbot_worker_classifies_cli_outcomes():
+    from workers.openmausbot_worker import classify_cli_result
+
+    completed, _ = classify_cli_result('{"state":"completed","finalReply":"PR ready"}', 0)
+    blocked, _ = classify_cli_result('{"state":"needs-input"}', 3)
+    failed, _ = classify_cli_result('{"state":"failed"}', 1)
+    assert completed == "in_review"
+    assert blocked == "blocked"
+    assert failed == "failed"
+
+
+def test_openmausbot_worker_does_not_pass_factory_secrets_to_agent(monkeypatch):
+    from workers.openmausbot_worker import safe_child_environment
+
+    monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    monkeypatch.setenv("OPENMAUSBOT_TOKEN", "maus-token")
+    env = safe_child_environment()
+    assert "FACTORY_API_KEY" not in env
+    assert "GITHUB_TOKEN" not in env
+    assert env["OPENMAUSBOT_TOKEN"] == "maus-token"

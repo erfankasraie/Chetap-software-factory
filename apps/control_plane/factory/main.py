@@ -307,6 +307,9 @@ def heartbeat_run(run_id: UUID, payload: WorkerHeartbeat, session: Session = Dep
     run = get_run_or_404(session, run_id)
     if run.status != RunStatus.CLAIMED.value or run.worker_id != payload.worker_id:
         raise HTTPException(status_code=409, detail="Run is not active for this worker")
+    task = session.get(Task, run.task_id)
+    if not task or task.status != TaskStatus.IN_PROGRESS.value:
+        raise HTTPException(status_code=409, detail="Task is no longer active")
     now = now_utc()
     if as_utc(run.lease_expires_at) <= now:
         raise HTTPException(status_code=409, detail="Run lease has expired")
@@ -326,6 +329,8 @@ def complete_run(run_id: UUID, payload: WorkerCompletion, session: Session = Dep
     task = session.get(Task, run.task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    if task.status != TaskStatus.IN_PROGRESS.value:
+        raise HTTPException(status_code=409, detail="Task is no longer active")
     previous = task.status
     task.status = payload.outcome
     task.updated_at = now

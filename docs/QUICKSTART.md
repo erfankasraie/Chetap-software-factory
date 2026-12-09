@@ -41,6 +41,8 @@ A worker result enters `in_review`, `blocked` or `failed`; it cannot approve or 
 
 The worker expects the OpenMausBot headless CLI available in the same user's PATH (or at `OPENMAUSBOT_BIN`). The CLI options are based on the documented OpenMausBot 0.1.195 interface. Do not run the worker as root.
 
+For a persistent host service, adapt `deploy/chetap-factory-worker.service.example`: replace the Linux user and installation paths, create `/var/lib/chetap-factory` owned by that user, place the worker environment in `/etc/chetap-factory/worker.env` with mode `0600`, then install the unit and run `systemctl daemon-reload` and `systemctl enable --now chetap-factory-worker`. Keep the service under the same OS user that completed `openmausbot login`; do not put tokens in the unit file or repository.
+
 ## Tests
 
 ```bash

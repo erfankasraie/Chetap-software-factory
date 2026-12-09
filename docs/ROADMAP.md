@@ -12,7 +12,7 @@
 - [x] Bounded task retry attempts
 - [x] Append-only task audit events
 - [x] Initial repository allowlist
-- [ ] Verify CI on GitHub Actions
+- [x] Verify CI on GitHub Actions
 - [ ] Add PostgreSQL concurrency integration tests
 
 ## M2 — GitHub integration

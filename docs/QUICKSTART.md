@@ -35,7 +35,7 @@ The worker runs on the host (not inside the API container) so it can use the sam
 5. Ensure that bot has the required Chetap repository access configured inside OpenMausBot. The Factory deliberately does not pass its API key or a GitHub token to the agent process.
 6. Run `chetap-factory-worker --check`, then `chetap-factory-worker`.
 
-The worker claims one task at a time, starts an idempotent OpenMausBot `run` for that task, renews its lease while the job runs, and records the result. OpenMausBot's strict job wait includes work delegated to teammates. Each task gets a separate exported result directory. Use a distinct worker ID and a distinct target bot for each additional worker.
+The worker claims one task at a time, starts an idempotent OpenMausBot `run` for that task, renews its lease while the job runs, and records the result. OpenMausBot's strict job wait includes work delegated to teammates. Each task gets a separate exported result directory. Run one worker for the first rollout; multi-worker scheduling and worker-to-bot affinity need a later hardening milestone before parallel workers are enabled.
 
 A worker result enters `in_review`, `blocked` or `failed`; it cannot approve or merge its own work. If the bot needs a human answer or approval, the task is marked blocked for review. The worker does not deploy to production.
 

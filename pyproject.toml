@@ -16,7 +16,7 @@ chetap-factory-worker = "workers.openmausbot_worker:main"
 dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.6,<1"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["apps"]
+packages = ["apps", "workers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

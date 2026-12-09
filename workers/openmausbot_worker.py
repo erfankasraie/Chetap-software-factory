@@ -165,6 +165,7 @@ class FactoryWorker:
             timeout=30.0,
         )
         self.config.export_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.config.export_root, 0o700)
 
     def close(self) -> None:
         self.client.close()
@@ -194,8 +195,11 @@ class FactoryWorker:
     def execute(self, task: dict[str, Any]) -> None:
         task_id = str(UUID(task["id"]))
         run_id = task["_factory_run_id"]
-        run_dir = self.config.export_root / task_id / f"attempt-{int(task['attempt'])}"
-        run_dir.mkdir(parents=True, exist_ok=False, mode=0o700)
+        task_root = self.config.export_root / task_id
+        task_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(task_root, 0o700)
+        run_dir = task_root / f"attempt-{int(task['attempt'])}"
+        run_dir.mkdir(exist_ok=False, mode=0o700)
         command = build_cli_command(self.config, task, run_dir)
         stderr_path = run_dir / "openmausbot-stderr.log"
 

@@ -278,9 +278,10 @@ def claim_task(payload: WorkerClaim, session: Session = Depends(db_session)):
         if attempt <= settings.max_task_attempts:
             task = candidate
             break
+        previous = candidate.status
         candidate.status = TaskStatus.FAILED.value
         candidate.updated_at = now
-        add_event(session, candidate.id, "retry-policy", "task.max_attempts_exceeded", candidate.status, TaskStatus.FAILED.value)
+        add_event(session, candidate.id, "retry-policy", "task.max_attempts_exceeded", previous, candidate.status)
 
     if task is None:
         session.commit()

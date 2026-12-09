@@ -23,12 +23,13 @@ Turn an approved engineering request into an auditable, tested pull request. Pro
 A task may move to `blocked`, `failed` or `cancelled` where allowed. A failed task can be re-queued. Terminal states cannot be silently reopened.
 
 ## Worker protocol (implemented foundation)
-- Worker authenticates with the factory API key and claims one task.
+- Worker authenticates with the factory API key and claims one task. In this milestone, `worker_id` is an attribution identifier, not a separate cryptographic identity.
 - Claim returns a unique run ID, attempt number, task payload and expiring lease.
 - Worker heartbeats extend the lease; only the claiming worker may complete that run.
 - Expired leases are marked abandoned and the task is re-queued.
 - Attempts are capped by policy; exhausted tasks are marked failed.
-- Worker completion can move a task only to `in_review`, `blocked` or `failed`; it cannot self-approve a task as done.
+- Worker completion can move a task only to `in_review`, `blocked` or `failed`; it cannot self-approve a task as done. Late heartbeats/completions are rejected after cancellation.
+- Before production use, replace the shared API key with per-worker credentials or signed workload identity.
 - Task lifecycle events are recorded in an append-only audit-events table.
 
 The queue uses database row locking with `SKIP LOCKED` where supported (PostgreSQL). SQLite is for local development and is not a multi-worker production queue.

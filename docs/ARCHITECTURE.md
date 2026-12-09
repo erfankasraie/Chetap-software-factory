@@ -10,7 +10,7 @@ Turn an approved engineering request into an auditable, tested pull request. Pro
 
 ## Components
 1. **Control plane** — task intake, state transitions, policy and audit boundary.
-2. **Orchestrator** — schedules work and enforces state transitions and concurrency.
+2. **Orchestrator** — durable task queue, worker leases, retry limits and concurrency control.
 3. **Runtime adapter** — invokes OpenMausBot initially; adapters must be replaceable.
 4. **Context engine** — repository docs, architecture decisions, code ownership and task context.
 5. **Model router** — cost strategy; provider fixed for the lifetime of a task run.
@@ -20,10 +20,21 @@ Turn an approved engineering request into an auditable, tested pull request. Pro
 
 ## Task lifecycle
 `queued -> planned -> in_progress -> in_review -> done`
-A task may move to `blocked`, `failed` or `cancelled` where allowed. A failed task can be re-queued.
+A task may move to `blocked`, `failed` or `cancelled` where allowed. A failed task can be re-queued. Terminal states cannot be silently reopened.
+
+## Worker protocol (implemented foundation)
+- Worker authenticates with the factory API key and claims one task.
+- Claim returns a unique run ID, attempt number, task payload and expiring lease.
+- Worker heartbeats extend the lease; only the claiming worker may complete that run.
+- Expired leases are marked abandoned and the task is re-queued.
+- Attempts are capped by policy; exhausted tasks are marked failed.
+- Worker completion can move a task only to `in_review`, `blocked` or `failed`; it cannot self-approve a task as done.
+- Task lifecycle events are recorded in an append-only audit-events table.
+
+The queue uses database row locking with `SKIP LOCKED` where supported (PostgreSQL). SQLite is for local development and is not a multi-worker production queue.
 
 ## Safety invariants
-- One isolated workspace and branch per task run.
+- One isolated workspace and branch per task run (runtime adapter milestone).
 - No shared mutable working tree between agents.
 - Agents cannot approve their own changes.
 - Merge requires successful required CI checks and policy approval.

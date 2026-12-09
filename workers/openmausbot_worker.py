@@ -195,16 +195,16 @@ class FactoryWorker:
     def execute(self, task: dict[str, Any]) -> None:
         task_id = str(UUID(task["id"]))
         run_id = task["_factory_run_id"]
-        task_root = self.config.export_root / task_id
-        task_root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(task_root, 0o700)
-        run_dir = task_root / f"attempt-{int(task['attempt'])}"
-        run_dir.mkdir(exist_ok=False, mode=0o700)
-        command = build_cli_command(self.config, task, run_dir)
-        stderr_path = run_dir / "openmausbot-stderr.log"
-        stdout_path = run_dir / "openmausbot-result.json"
-
+        process = None
         try:
+            task_root = self.config.export_root / task_id
+            task_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(task_root, 0o700)
+            run_dir = task_root / f"attempt-{int(task['attempt'])}"
+            run_dir.mkdir(exist_ok=False, mode=0o700)
+            command = build_cli_command(self.config, task, run_dir)
+            stderr_path = run_dir / "openmausbot-stderr.log"
+            stdout_path = run_dir / "openmausbot-result.json"
             with stderr_path.open("w", encoding="utf-8") as stderr_file, stdout_path.open("w", encoding="utf-8") as stdout_file:
                 os.chmod(stderr_path, 0o600)
                 os.chmod(stdout_path, 0o600)
@@ -236,7 +236,7 @@ class FactoryWorker:
             self.complete(run_id, outcome, summary)
             LOG.info("Task %s finished with outcome %s", task_id, outcome)
         except Exception as exc:
-            if "process" in locals():
+            if process is not None:
                 terminate_process(process)
             LOG.exception("Task %s execution failed", task_id)
             try:

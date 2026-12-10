@@ -34,11 +34,14 @@ The workflow is workflow_dispatch only. It never runs automatically on push or p
 1. Run openmausbot doctor --json as the signed-in Linux user.
 2. Start the Factory API and one worker.
 3. Submit a disposable task to an allowlisted repository.
-4. Confirm the agent runs all repository-required checks locally before push.
-5. Confirm local reports appear in Factory run details and no GitHub Actions workflow is triggered.
-6. Confirm draft PR metadata is recorded.
-7. Verify a failed or missing local report prevents in_review.
-8. Verify cancellation, lease recovery and API authentication.
+4. Confirm the implementation agent runs all repository-required checks locally before push.
+5. Confirm the separate reviewer bot inspects the exact commit and runs its own local checks.
+6. Confirm the Factory blocks in_review unless both local gates pass.
+7. Confirm local reports appear in Factory run details and the Factory repository's GitHub Actions workflow is not triggered.
+8. Confirm draft PR metadata can be synced using the API-only read token.
+9. Verify a failed or missing local report or reviewer decision prevents in_review.
+10. Verify done requires separate human approval bound to the exact commit.
+11. Verify cancellation, lease recovery and API authentication.
 
 ## 5. Release boundary
 

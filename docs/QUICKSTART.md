@@ -59,7 +59,7 @@ See the Local Quality Gate document for the policy and Chetap repository workflo
 
 ## Docker Compose
 
-Generate unique secrets first, copy `.env.example` to `.env`, and set `POSTGRES_PASSWORD` and `FACTORY_API_KEY`. Compose applies Alembic migrations before starting the API. Then run:
+Generate unique secrets first, copy `.env.example` to `.env`, and set `POSTGRES_PASSWORD`, `FACTORY_API_KEY` and a separate `FACTORY_APPROVAL_KEY`. Optionally set `FACTORY_GITHUB_TOKEN` to a read-only GitHub App installation token; it is available only to the API container and is never passed to agents. Compose applies Alembic migrations before starting the API. Then run:
 
 ```bash
 docker compose up --build -d

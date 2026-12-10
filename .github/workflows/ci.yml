@@ -67,3 +67,10 @@ jobs:
           DATABASE_URL: postgresql+psycopg://factory:factory-ci-password@localhost:5432/factory
           ENVIRONMENT: development
         run: pytest
+      - name: Validate Compose configuration
+        env:
+          POSTGRES_PASSWORD: factory-ci-password
+          FACTORY_API_KEY: factory-ci-api-key
+        run: docker compose config --quiet
+      - name: Build production API image
+        run: docker build --tag chetap-factory-ci .

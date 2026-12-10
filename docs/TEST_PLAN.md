@@ -26,6 +26,8 @@ The workflow is workflow_dispatch only. It never runs automatically on push or p
 - No transition to review without a passing local report.
 - OpenMausBot report parsing, prompt scope and secret filtering.
 - PostgreSQL concurrent claims.
+- Read-only GitHub PR sync, task/commit/branch/base binding and human approval credential enforcement.
+- Commit-bound human approval before marking a task done.
 
 ## 4. Live host acceptance
 

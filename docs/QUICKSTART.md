@@ -9,6 +9,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
+alembic upgrade head
 uvicorn apps.control_plane.factory.main:app --reload --port 8780
 ```
 
@@ -52,7 +53,7 @@ pytest
 
 ## Docker Compose
 
-Generate unique secrets first, copy `.env.example` to `.env`, and set `POSTGRES_PASSWORD` and `FACTORY_API_KEY`. Then run:
+Generate unique secrets first, copy `.env.example` to `.env`, and set `POSTGRES_PASSWORD` and `FACTORY_API_KEY`. Compose applies Alembic migrations before starting the API. Then run:
 
 ```bash
 docker compose up --build -d

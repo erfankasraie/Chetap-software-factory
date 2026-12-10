@@ -100,6 +100,16 @@ def test_worker_claim_heartbeat_and_complete():
     assert validation.status_code == 200
     assert validation.json()["local_validation_status"] == "passed"
 
+    review = client.post(
+        f"/api/v1/worker/runs/{payload['run']['id']}/review",
+        json={"worker_id": "test-worker", "reviewer_target": "independent-reviewer", "decision": "approved",
+              "findings": [], "checks": [
+                  {"name": "pytest", "command": "pytest", "exit_code": 0, "duration_seconds": 3.2, "output_tail": "all passed"},
+              ]},
+    )
+    assert review.status_code == 200
+    assert review.json()["reviewer_status"] == "approved"
+
     complete = client.post(
         f"/api/v1/worker/runs/{payload['run']['id']}/complete",
         json={"worker_id": "test-worker", "outcome": "in_review", "summary": "Checks completed", "branch_name": "factory/test", "commit_sha": "abcdef0123456789", "pull_request_url": "https://github.com/erfankasraie/Chetap-print-server/pull/42"},
@@ -370,7 +380,7 @@ def test_done_transition_requires_local_validation_even_for_api_user():
         f"/api/v1/tasks/{task['id']}/transitions",
         json={"status": "in_review"},
     )
-    assert in_review.status_code == 200
+    assert in_review.status_code == 409
     done = client.post(
         f"/api/v1/tasks/{task['id']}/transitions",
         json={"status": "done"},
@@ -390,6 +400,14 @@ def test_done_requires_separate_commit_bound_human_approval(monkeypatch):
         ], "branch_name": "factory/approval", "commit_sha": commit_sha},
     )
     assert report.status_code == 200
+    review = client.post(
+        f"/api/v1/worker/runs/{run_id}/review",
+        json={"worker_id": "approval-worker", "reviewer_target": "independent-reviewer",
+              "decision": "approved", "checks": [
+                  {"name": "pytest", "command": "pytest", "exit_code": 0, "duration_seconds": 2.0},
+              ]},
+    )
+    assert review.status_code == 200
     complete = client.post(
         f"/api/v1/worker/runs/{run_id}/complete",
         json={"worker_id": "approval-worker", "outcome": "in_review", "commit_sha": commit_sha},
@@ -430,6 +448,13 @@ def test_github_pr_sync_is_read_only_and_checks_task_binding(monkeypatch):
         json={"worker_id": "github-worker", "checks": [
             {"name": "cargo test", "command": "cargo test", "exit_code": 0, "duration_seconds": 9.0},
         ], "branch_name": "factory/github-sync", "commit_sha": commit_sha},
+    )
+    client.post(
+        f"/api/v1/worker/runs/{run_id}/review",
+        json={"worker_id": "github-worker", "reviewer_target": "independent-reviewer",
+              "decision": "approved", "checks": [
+                  {"name": "cargo test", "command": "cargo test", "exit_code": 0, "duration_seconds": 4.0},
+              ]},
     )
     client.post(
         f"/api/v1/worker/runs/{run_id}/complete",
@@ -478,3 +503,35 @@ def test_github_pr_sync_is_disabled_without_factory_token(monkeypatch):
     monkeypatch.setattr(settings, "factory_github_token", "")
     response = client.post(f"/api/v1/tasks/{task['id']}/github-sync")
     assert response.status_code == 503
+
+
+def test_reviewer_approval_requires_successful_independent_check():
+    create_task("Reviewer evidence required")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "review-gate"}).json()
+    run_id = claim["run"]["id"]
+    client.post(
+        f"/api/v1/worker/runs/{run_id}/validation",
+        json={"worker_id": "review-gate", "checks": [
+            {"name": "pytest", "command": "pytest", "exit_code": 0, "duration_seconds": 1.0},
+        ]},
+    )
+    response = client.post(
+        f"/api/v1/worker/runs/{run_id}/review",
+        json={"worker_id": "review-gate", "reviewer_target": "independent-reviewer",
+              "decision": "approved", "checks": [
+                  {"name": "pytest", "command": "pytest", "exit_code": 1, "duration_seconds": 1.0},
+              ]},
+    )
+    assert response.status_code == 409
+
+
+def test_worker_reviewer_prompt_requires_independent_read_only_review():
+    from workers.openmausbot_worker import build_reviewer_prompt
+
+    prompt = build_reviewer_prompt(
+        {"id": "12345678-1234-4234-8234-123456789abc", "repository": SERVER_REPO, "title": "Check change"},
+        {"branch_name": "factory/review", "commit_sha": "abcdef12345678", "pull_request_url": None},
+    )
+    assert "Do not modify files" in prompt
+    assert "changes_requested" in prompt
+    assert "GitHub Actions" in prompt

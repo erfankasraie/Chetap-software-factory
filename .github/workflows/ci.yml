@@ -1,13 +1,9 @@
 name: Factory CI
 
+# Local quality gates run on the worker machine. GitHub Actions is opt-in only
+# and must never be treated as the pre-push test gate.
 on:
-  push:
-    branches: [main, "feat/**"]
-  pull_request:
-
-concurrency:
-  group: factory-ci-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16-alpine
@@ -52,7 +48,7 @@ jobs:
           DATABASE_URL: sqlite:///./factory-ci.db
           ENVIRONMENT: production
         run: alembic upgrade head
-      - name: Test SQLite development backend
+      - name: Test SQLite
         env:
           DATABASE_URL: sqlite:///./factory-ci.db
           ENVIRONMENT: development
@@ -62,7 +58,7 @@ jobs:
           DATABASE_URL: postgresql+psycopg://factory:factory-ci-password@localhost:5432/factory
           ENVIRONMENT: production
         run: alembic upgrade head
-      - name: Test PostgreSQL production backend
+      - name: Test PostgreSQL
         env:
           DATABASE_URL: postgresql+psycopg://factory:factory-ci-password@localhost:5432/factory
           ENVIRONMENT: development

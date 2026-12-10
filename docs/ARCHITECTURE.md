@@ -1,41 +1,27 @@
-# Roadmap
+# Architecture
 
-## M0 — Foundation
-- [x] Repository initialized
-- [x] FastAPI control-plane skeleton
-- [x] Persistent task records and guarded state transitions
-- [x] Container baseline and initial CI workflow
+## Control plane
 
-## M1 — Durable orchestration foundation
-- [x] Worker claim/heartbeat/complete protocol
-- [x] Expiring worker leases and abandoned-run recovery
-- [x] Bounded task retry attempts
-- [x] Append-only task audit events
-- [x] Initial repository allowlist
-- [x] Verify CI on GitHub Actions
-- [ ] Add PostgreSQL concurrency integration tests
+FastAPI owns task intake, repository allowlisting, guarded lifecycle transitions, worker leases, retry policy and append-only audit events. SQLite is intended for local development; PostgreSQL is the production queue database. Alembic manages schema migrations.
 
-## M2 — GitHub integration
-- [ ] GitHub App or least-privilege token
-- [ ] Per-task branch/worktree and cleanup
-- [ ] PR creation, check collection and review summaries
-- [ ] Enforce required checks before review completion
+## Worker runtime
 
-## M3 — Agent runtime
-- [x] Verify OpenMausBot 0.1.195 headless CLI interface
-- [x] Implement host-side OpenMausBot CLI worker adapter
-- [ ] Add callback/webhook contract and richer runtime event ingestion
-- [ ] Private isolated desktop/workspace per task
-- [ ] Agent role templates and independent reviewer
-- [ ] Record model/provider selection and token/cost budgets per run
+The host-side worker starts an OpenMausBot headless CLI session for each task. It runs under the same OS user as the authenticated OpenMausBot session. Each attempt receives a separate conversation/export directory. The worker does not pass Factory or GitHub credentials into the agent child process.
 
-## M4 — Quality and release
-- [ ] Reusable test/lint/security gate profiles per repository
-- [ ] Staging deployment and smoke tests
-- [ ] Human approval record for production
-- [ ] Rollback and post-deploy health checks
+## Local-first quality gate
 
-## M5 — Operations
-- [ ] Web dashboard
-- [ ] OpenTelemetry metrics, traces and structured logs
-- [ ] Alerting, backups and disaster recovery
+The agent discovers and executes the target repository's required test/lint/type-check/security/build commands inside its task-local workspace. It sends a structured summary to the Factory API; the API stores the checks and refuses in_review completion unless all reported exit codes are zero. Local logs and artifacts stay on the worker machine and are not uploaded to GitHub. GitHub Actions is manual-only.
+
+The report is an agent attestation. It is not proof against a malicious or compromised agent. Independent reviewer execution and OS/container-enforced workspace isolation are still required for stronger trust.
+
+## Delivery metadata
+
+Each TaskRun can persist its local validation report, branch, commit SHA and pull-request URL. Factory-owned GitHub read integration is a separate control-plane credential and must never be exposed to the OpenMausBot process.
+
+## Safety boundaries
+
+- Repository allowlist is limited to the Chetap Print server and client.
+- Initial deployment is single-worker.
+- Worker can report in_review, blocked or failed; it cannot approve work as done.
+- Agents must not merge, deploy, alter branch protection or access production data.
+- Human approval and independent reviewer gates remain required before production changes.

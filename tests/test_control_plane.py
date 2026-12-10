@@ -122,7 +122,7 @@ def test_worker_claim_heartbeat_and_complete():
     events = client.get(f"/api/v1/tasks/{task['id']}/events")
     assert events.status_code == 200
     assert [event["event_type"] for event in events.json()] == [
-        "task.created", "task.claimed", "task.local_validation_reported", "task.run_completed",
+        "task.created", "task.claimed", "task.local_validation_reported", "task.independent_review_reported", "task.run_completed",
     ]
 
 
@@ -213,10 +213,10 @@ def test_retry_limit_marks_task_failed(monkeypatch):
 
 def test_policies_endpoint_requires_production_authentication(monkeypatch):
     monkeypatch.setattr(settings, "environment", "production")
-    monkeypatch.setattr(settings, "factory_api_key", "test-secret")
+    monkeypatch.setattr(settings, "factory_api_key", "test-secret-with-more-than-thirty-two-characters")
 
     assert client.get("/api/v1/policies").status_code == 401
-    response = client.get("/api/v1/policies", headers={"Authorization": "Bearer test-secret"})
+    response = client.get("/api/v1/policies", headers={"Authorization": "Bearer test-secret-with-more-than-thirty-two-characters"})
     assert response.status_code == 200
 
 
@@ -414,7 +414,7 @@ def test_done_requires_separate_commit_bound_human_approval(monkeypatch):
     )
     assert complete.status_code == 200
 
-    monkeypatch.setattr(settings, "factory_approval_key", "separate-approval-secret")
+    monkeypatch.setattr(settings, "factory_approval_key", "separate-approval-secret-with-more-than-32-chars")
     denied = client.post(
         f"/api/v1/tasks/{task['id']}/approve",
         json={"note": "Reviewed locally"},
@@ -425,7 +425,7 @@ def test_done_requires_separate_commit_bound_human_approval(monkeypatch):
     approved = client.post(
         f"/api/v1/tasks/{task['id']}/approve",
         json={"note": "Reviewed locally"},
-        headers={"X-Approval-Key": "separate-approval-secret", "X-Approver-Identity": "human@example.test"},
+        headers={"X-Approval-Key": "separate-approval-secret-with-more-than-32-chars", "X-Approver-Identity": "human@example.test"},
     )
     assert approved.status_code == 201
     assert approved.json()["commit_sha"] == commit_sha
@@ -535,3 +535,25 @@ def test_worker_reviewer_prompt_requires_independent_read_only_review():
     assert "Do not modify files" in prompt
     assert "changes_requested" in prompt
     assert "GitHub Actions" in prompt
+
+
+def test_worker_config_rejects_same_implementation_and_reviewer_bot(monkeypatch):
+    from workers.openmausbot_worker import WorkerConfig
+
+    monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
+    monkeypatch.setenv("OPENMAUSBOT_TARGET", "same-bot")
+    monkeypatch.setenv("OPENMAUSBOT_REVIEWER_TARGET", "same-bot")
+    with pytest.raises(RuntimeError, match="different bot"):
+        WorkerConfig.from_env()
+
+
+def test_human_approval_rejects_example_placeholder(monkeypatch):
+    monkeypatch.setattr(settings, "factory_approval_key", "replace-with-a-different-long-random-approval-secret")
+    task = create_task("Placeholder approval key")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "approval-worker"}).json()
+    response = client.post(
+        f"/api/v1/tasks/{task['id']}/approve",
+        json={"note": "should not pass"},
+        headers={"X-Approval-Key": settings.factory_approval_key, "X-Approver-Identity": "human"},
+    )
+    assert response.status_code == 401

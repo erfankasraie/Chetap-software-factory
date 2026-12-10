@@ -93,7 +93,7 @@ REQUIRED WORKFLOW
 6. If any required local check fails, fix it and rerun. Do not push, commit for review, or create a PR until every required local check passes.
 7. Only after the local gate passes, commit and open a draft PR if configured GitHub access permits. Never merge the PR.
 8. Return a machine-readable JSON report in finalReply with this exact shape:
-   {"local_validation":{"checks":[{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":12.3,"output_tail":"..."}],"workspace":"agent-local","branch_name":"{branch}","commit_sha":"<full git commit SHA>"},"branch_name":"{branch}","commit_sha":"<full git commit SHA>","pull_request_url":null,"changed_files":["..."]}
+   {{"local_validation":{{"checks":[{{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":12.3,"output_tail":"..."}}],"workspace":"agent-local","branch_name":"{branch}","commit_sha":"<full git commit SHA>"}},"branch_name":"{branch}","commit_sha":"<full git commit SHA>","pull_request_url":null,"changed_files":["..."]}}
 9. If blocked or any required check fails, report exact evidence and do not create a PR.
 
 SAFETY RULES

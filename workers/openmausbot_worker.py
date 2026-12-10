@@ -188,8 +188,8 @@ REVIEW REQUIREMENTS
 3. Look for correctness defects, regressions, security issues, secrets, unsafe migrations and missing tests.
 4. Run relevant repository tests locally in your own workspace when feasible. Do not trigger GitHub Actions or upload test logs/artifacts.
 5. Do not modify files, push commits, approve a GitHub PR, merge or deploy.
-6. Return finalReply as JSON with this shape:
-   {{"review":{{"decision":"approved"|"changes_requested","findings":["..."],"checks":[{{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":8.2,"output_tail":"..."}}]}}}}
+6. Return finalReply as valid JSON. The decision must be either approved or changes_requested. Example:
+   {{"review":{{"decision":"approved","findings":[],"checks":[{{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":8.2,"output_tail":"..."}}]}}}}
 7. Use changes_requested if any material defect exists, required local check fails, or the change cannot be inspected. Never approve based only on the implementer's summary.
 
 The review must be independent, evidence-based and concise.

@@ -244,6 +244,8 @@ def test_openmausbot_worker_does_not_pass_factory_secrets_to_agent(monkeypatch):
 
     monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
     monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    monkeypatch.setenv("FACTORY_GITHUB_TOKEN", "factory-github-secret")
+    monkeypatch.setenv("FACTORY_APPROVAL_KEY", "approval-secret")
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "http.extraheader")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "authorization: bearer github-secret")
@@ -251,6 +253,8 @@ def test_openmausbot_worker_does_not_pass_factory_secrets_to_agent(monkeypatch):
     env = safe_child_environment()
     assert "FACTORY_API_KEY" not in env
     assert "GITHUB_TOKEN" not in env
+    assert "FACTORY_GITHUB_TOKEN" not in env
+    assert "FACTORY_APPROVAL_KEY" not in env
     assert not any(key.startswith("GIT_CONFIG_") for key in env)
     assert env["OPENMAUSBOT_TOKEN"] == "maus-token"
 

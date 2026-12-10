@@ -323,3 +323,5 @@ def test_worker_parses_machine_readable_local_validation_report():
     ]}, "branch_name": "factory/example"}
     stdout = json.dumps({"state": "completed", "finalReply": json.dumps(report)})
     assert parse_agent_report(stdout)["local_validation"]["checks"][0]["exit_code"] == 0
+    fenced = json.dumps({"state": "completed", "finalReply": "Report follows:\n```json\n" + json.dumps(report) + "\n```"})
+    assert parse_agent_report(fenced)["branch_name"] == "factory/example"

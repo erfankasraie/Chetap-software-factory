@@ -273,6 +273,12 @@ def transition_task(task_id: UUID, payload: TaskTransition, session: Session = D
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     current = TaskStatus(task.status)
+    if payload.status == TaskStatus.DONE:
+        latest_run = session.scalar(
+            select(TaskRun).where(TaskRun.task_id == task.id).order_by(TaskRun.attempt.desc()).limit(1)
+        )
+        if not latest_run or latest_run.local_validation_status != "passed":
+            raise HTTPException(status_code=409, detail="A passing local validation report is required before done")
     if payload.status not in TRANSITIONS[current]:
         raise HTTPException(status_code=409, detail=f"Transition {current.value} -> {payload.status.value} is not allowed")
     task.status = payload.status.value
@@ -370,6 +376,11 @@ def report_local_validation(run_id: UUID, payload: WorkerValidation, session: Se
         raise HTTPException(status_code=409, detail="Task is no longer active")
     report = payload.model_dump()
     for check in report["checks"]:
+        check["command"] = re.sub(
+            r"(?i)(token|secret|password)(\\s*[=:]\\s*)[^\\s]+",
+            r"\\1\\2[REDACTED]",
+            check["command"],
+        )[:500]
         check["output_tail"] = re.sub(
             r"(?i)(authorization:\\s*bearer\\s+|token\\s*[=:]\\s*|password\\s*[=:]\\s*)[^\\s]+",
             r"\\1[REDACTED]",

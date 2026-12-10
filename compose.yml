@@ -6,6 +6,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://factory:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/factory
       FACTORY_API_KEY: ${FACTORY_API_KEY:?set FACTORY_API_KEY}
+      FACTORY_GITHUB_TOKEN: ${FACTORY_GITHUB_TOKEN:-}
       ENVIRONMENT: production
     depends_on:
       db:

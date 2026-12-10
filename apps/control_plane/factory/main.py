@@ -144,7 +144,12 @@ def db_session():
 def require_api_key(authorization: Annotated[str | None, Header()] = None) -> None:
     if settings.environment != "development":
         expected = f"Bearer {settings.factory_api_key}"
-        if authorization != expected or settings.factory_api_key == "dev-only-change-me":
+        if (
+            authorization != expected
+            or settings.factory_api_key == "dev-only-change-me"
+            or settings.factory_api_key.startswith("replace-with-")
+            or len(settings.factory_api_key) < 32
+        ):
             raise HTTPException(status_code=401, detail="Invalid or unconfigured factory API key")
 
 
@@ -156,6 +161,8 @@ def require_human_approval(
         not approver
         or approval_key != settings.factory_approval_key
         or settings.factory_approval_key == "dev-only-approval-change-me"
+        or settings.factory_approval_key.startswith("replace-with-")
+        or len(settings.factory_approval_key) < 32
     ):
         raise HTTPException(status_code=401, detail="A separately configured human approval credential is required")
     return approver
@@ -522,8 +529,8 @@ def report_independent_review(run_id: UUID, payload: WorkerReview, session: Sess
         raise HTTPException(status_code=409, detail="An approval requires at least one successful independent local check")
     report = payload.model_dump()
     for check in report["checks"]:
-        check["command"] = re.sub(r"(?i)(token|secret|password)(\\s*[=:]\\s*)[^\\s]+", r"\\1\\2[REDACTED]", check["command"])[:500]
-        check["output_tail"] = re.sub(r"(?i)(authorization:\\s*bearer\\s+|token\\s*[=:]\\s*|password\\s*[=:]\\s*)[^\\s]+", r"\\1[REDACTED]", check["output_tail"])[:2_000]
+        check["command"] = re.sub(r"(?i)(token|secret|password)(\s*[=:]\s*)[^\s]+", r"\1\2[REDACTED]", check["command"])[:500]
+        check["output_tail"] = re.sub(r"(?i)(authorization:\s*bearer\s+|token\s*[=:]\s*|password\s*[=:]\s*)[^\s]+", r"\1[REDACTED]", check["output_tail"])[:2_000]
     run.reviewer_status = payload.decision
     run.reviewer_target = payload.reviewer_target
     run.reviewer_report = report

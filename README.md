@@ -10,7 +10,7 @@ An auditable, AI-assisted software delivery control plane for Chetap Print.
 - Host-side OpenMausBot 0.1.195 headless CLI worker.
 - GitHub Actions CI using SHA-256-aware checkout.
 
-The first rollout is intentionally single-worker and PR-oriented. It does not merge or deploy to production. SQLite/PostgreSQL migrations, lint and automated tests run in CI; live OpenMausBot execution and Factory-owned GitHub check reconciliation remain pending.
+The first rollout is intentionally single-worker and PR-oriented. It does not merge or deploy to production. SQLite/PostgreSQL migrations, lint and automated tests run in CI; live OpenMausBot execution and Factory-owned GitHub check reconciliation remain pending. The complete acceptance sequence is documented in `docs/TEST_PLAN.md`.
 
 ## Documentation
 

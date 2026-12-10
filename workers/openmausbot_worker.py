@@ -86,11 +86,15 @@ FACTORY TASK
 
 REQUIRED WORKFLOW
 1. Read the repository's contribution instructions and relevant architecture docs first.
-2. Work only in the repository named above. Create an isolated Git worktree or clean clone and use branch {branch}.
-3. Inspect the current implementation before changing anything. Do not assume the reported cause is correct.
-4. Implement the smallest complete fix or feature, add/update automated tests, and run the relevant checks.
-5. Commit your changes and open a draft Pull Request if the configured GitHub access permits it. Never merge the PR.
-6. Report the branch, PR URL (if created), changed files, tests run and their exact outcomes. If blocked by missing access, approvals or unclear requirements, stop and explain what is needed.
+2. Work only in the repository named above. Create a fresh isolated local worktree or clean clone and use branch {branch}.
+3. Inspect the implementation and discover the repository's documented test, lint, type-check, security and build commands.
+4. Implement the smallest complete fix or feature and add/update automated tests.
+5. Run the required quality checks LOCALLY inside the isolated workspace. Execute the real commands, capture each exit code and duration, and do not upload logs, artifacts or test results to GitHub Actions or any remote CI service.
+6. If any required local check fails, fix it and rerun. Do not push, commit for review, or create a PR until every required local check passes.
+7. Only after the local gate passes, commit and open a draft PR if configured GitHub access permits. Never merge the PR.
+8. Return a machine-readable JSON report in finalReply with this exact shape:
+   {"local_validation":{"checks":[{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":12.3,"output_tail":"..."}],"workspace":"agent-local","branch_name":"{branch}","commit_sha":"<full git commit SHA>"},"branch_name":"{branch}","commit_sha":"<full git commit SHA>","pull_request_url":"<URL or null>","changed_files":["..."]}
+9. If blocked or any required check fails, report exact evidence and do not create a PR.
 
 SAFETY RULES
 - Do not access production systems, production databases, deployment credentials or customer data.
@@ -98,6 +102,8 @@ SAFETY RULES
 - Do not copy secrets into files, commits, chat messages or logs.
 - Do not modify repositories other than {task["repository"]}.
 - Do not claim tests passed unless you actually ran them and observed success.
+- Local tests must run before any push or PR. Never trigger, upload to, or rely on GitHub Actions as the local test gate.
+- Do not upload local test logs, reports or artifacts to GitHub. The Factory stores a concise command/exit-code summary locally in its own database.
 - Keep the work isolated from other tasks; do not reuse another task's worktree.
 - If an approval or human answer is required, ask for it rather than bypassing the gate.
 
@@ -129,6 +135,23 @@ def build_cli_command(config: WorkerConfig, task: dict[str, Any], run_dir: Path)
         "--export",
         str(export_dir),
     ]
+
+
+def parse_agent_report(stdout: str) -> dict[str, Any]:
+    try:
+        payload = json.loads(stdout)
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    reply = payload.get("finalReply") or payload.get("final_reply") or payload.get("result")
+    if isinstance(reply, dict):
+        return reply
+    if isinstance(reply, str):
+        try:
+            parsed = json.loads(reply)
+        except json.JSONDecodeError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
 
 
 def classify_cli_result(stdout: str, return_code: int) -> tuple[str, str]:
@@ -201,7 +224,25 @@ class FactoryWorker:
         task["attempt"] = run["attempt"]
         return task
 
-    def complete(self, run_id: str, outcome: str, summary: str) -> None:
+    def report_validation(self, run_id: str, report: dict[str, Any]) -> None:
+        validation = report.get("local_validation")
+        if not isinstance(validation, dict) or not isinstance(validation.get("checks"), list):
+            raise RuntimeError("Agent did not provide machine-readable local validation evidence")
+        response = self.client.post(
+            f"/api/v1/worker/runs/{run_id}/validation",
+            json={
+                "worker_id": self.config.worker_id,
+                "checks": validation["checks"],
+                "workspace": validation.get("workspace", "agent-local"),
+                "branch_name": validation.get("branch_name") or report.get("branch_name"),
+                "commit_sha": validation.get("commit_sha") or report.get("commit_sha"),
+            },
+        )
+        response.raise_for_status()
+        if response.json().get("local_validation_status") != "passed":
+            raise RuntimeError("One or more local quality checks failed")
+
+    def complete(self, run_id: str, outcome: str, summary: str, report: dict[str, Any] | None = None) -> None:
         response = self.client.post(
             f"/api/v1/worker/runs/{run_id}/complete",
             json={"worker_id": self.config.worker_id, "outcome": outcome, "summary": summary},
@@ -249,7 +290,15 @@ class FactoryWorker:
                 process.wait(timeout=10)
             stdout = stdout_path.read_text(encoding="utf-8")
             outcome, summary = classify_cli_result(stdout, process.returncode or 0)
-            self.complete(run_id, outcome, summary)
+            report = parse_agent_report(stdout)
+            if outcome == "in_review":
+                try:
+                    self.report_validation(run_id, report)
+                except Exception as validation_error:
+                    LOG.error("Local quality gate did not pass for task %s: %s", task_id, validation_error)
+                    outcome = "blocked"
+                    summary = f"Local quality gate not accepted: {type(validation_error).__name__}"
+            self.complete(run_id, outcome, summary, report)
             LOG.info("Task %s finished with outcome %s", task_id, outcome)
         except Exception as exc:
             if process is not None:

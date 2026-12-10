@@ -26,8 +26,9 @@
 ## M3 — Agent runtime and isolation
 - [x] OpenMausBot host-side worker adapter and per-attempt export directories
 - [ ] Enforce isolated OS/container workspace per task (not prompt-only)
-- [ ] Add independent reviewer target and reviewer result record
-- [ ] Verify local test report independently in reviewer workspace
+- [x] Add separate OpenMausBot reviewer target and structured review report
+- [x] Require independent local checks and reviewer approval before entering review
+- [ ] Verify reviewer workspace is OS/container isolated from implementer
 - [ ] Add per-worker identity stronger than the shared Factory API key
 - [ ] Record model/provider selection, token usage and cost budgets per run
 

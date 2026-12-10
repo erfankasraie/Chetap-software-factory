@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, create_engine, select
+from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, create_engine, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 
@@ -196,7 +196,11 @@ def get_run_or_404(session: Session, run_id: UUID) -> TaskRun:
 
 
 @app.get("/health")
-def health():
+def health(session: Session = Depends(db_session)):
+    try:
+        session.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
     return {"status": "ok", "service": "factory-control-plane", "version": app.version}
 
 
@@ -251,18 +255,22 @@ def transition_task(task_id: UUID, payload: TaskTransition, session: Session = D
 @app.post("/api/v1/worker/claim", dependencies=[Depends(require_api_key)])
 def claim_task(payload: WorkerClaim, session: Session = Depends(db_session)):
     now = now_utc()
-    # Recover abandoned leases before looking for new work.
-    active_runs = session.scalars(select(TaskRun).where(TaskRun.status == RunStatus.CLAIMED.value))
+    # Lock expired runs so concurrent claimers cannot recover the same lease twice.
+    active_runs = session.scalars(
+        select(TaskRun)
+        .where(TaskRun.status == RunStatus.CLAIMED.value, TaskRun.lease_expires_at <= now)
+        .order_by(TaskRun.lease_expires_at.asc())
+        .with_for_update(skip_locked=True)
+    )
     for run in active_runs:
-        if as_utc(run.lease_expires_at) <= now:
-            task = session.get(Task, run.task_id)
-            run.status = RunStatus.ABANDONED.value
-            run.finished_at = now
-            if task and task.status == TaskStatus.IN_PROGRESS.value:
-                previous = task.status
-                task.status = TaskStatus.QUEUED.value
-                task.updated_at = now
-                add_event(session, task.id, "lease-reaper", "task.lease_expired", previous, task.status, {"run_id": run.id, "worker_id": run.worker_id})
+        task = session.get(Task, run.task_id)
+        run.status = RunStatus.ABANDONED.value
+        run.finished_at = now
+        if task and task.status == TaskStatus.IN_PROGRESS.value:
+            previous = task.status
+            task.status = TaskStatus.QUEUED.value
+            task.updated_at = now
+            add_event(session, task.id, "lease-reaper", "task.lease_expired", previous, task.status, {"run_id": run.id, "worker_id": run.worker_id})
 
     candidates = session.scalars(
         select(Task).where(Task.status.in_([TaskStatus.QUEUED.value, TaskStatus.PLANNED.value]))
@@ -364,7 +372,7 @@ def list_task_events(task_id: UUID, session: Session = Depends(db_session)):
     } for event in events]
 
 
-@app.get("/api/v1/policies")
+@app.get("/api/v1/policies", dependencies=[Depends(require_api_key)])
 def policies():
     return {
         "production_deploy_requires_human_approval": True,

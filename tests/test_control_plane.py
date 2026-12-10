@@ -346,3 +346,27 @@ def test_local_validation_report_redacts_common_secrets():
     report = response.json()["local_validation_report"]["checks"][0]
     assert "secret-value" not in report["command"]
     assert "abcdef123456" not in report["output_tail"]
+
+
+def test_done_transition_requires_local_validation_even_for_api_user():
+    task = create_task("Human completion gate")
+    planned = client.post(
+        f"/api/v1/tasks/{task['id']}/transitions",
+        json={"status": "planned"},
+    )
+    assert planned.status_code == 200
+    started = client.post(
+        f"/api/v1/tasks/{task['id']}/transitions",
+        json={"status": "in_progress"},
+    )
+    assert started.status_code == 200
+    in_review = client.post(
+        f"/api/v1/tasks/{task['id']}/transitions",
+        json={"status": "in_review"},
+    )
+    assert in_review.status_code == 200
+    done = client.post(
+        f"/api/v1/tasks/{task['id']}/transitions",
+        json={"status": "done"},
+    )
+    assert done.status_code == 409

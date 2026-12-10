@@ -102,7 +102,9 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
-Base.metadata.create_all(engine)
+if settings.environment == "development":
+    Base.metadata.create_all(engine)
+
 app = FastAPI(title="Chetap Software Factory", version="0.2.0")
 
 

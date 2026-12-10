@@ -44,12 +44,18 @@ The worker expects the OpenMausBot headless CLI available in the same user's PAT
 
 For a persistent host service, adapt `deploy/chetap-factory-worker.service.example`: replace the Linux user and installation paths, create `/var/lib/chetap-factory` owned by that user, place the worker environment in `/etc/chetap-factory/worker.env` with mode `0600`, then install the unit and run `systemctl daemon-reload` and `systemctl enable --now chetap-factory-worker`. Keep the service under the same OS user that completed `openmausbot login`; do not put tokens in the unit file or repository.
 
-## Tests
+## Local-first quality gate
 
-```bash
-ruff check .
-pytest
-```
+Task-specific tests are executed locally by the agent before any push or PR. The Factory stores a concise report (command, exit code, duration and redacted output tail) in its own database. It does not upload test logs or artifacts to GitHub. GitHub Actions is manual-only.
+
+For the Factory repository, install development dependencies and run:
+
+    pip install -e ".[dev]"
+    python scripts/local_quality_gate.py
+
+Add --docker for local Compose validation and Docker image build. Set FACTORY_TEST_POSTGRES_URL to include PostgreSQL. Reports are written to the private, git-ignored .factory-local directory.
+
+See the Local Quality Gate document for the policy and Chetap repository workflow.
 
 ## Docker Compose
 

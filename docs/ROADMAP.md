@@ -25,7 +25,7 @@
 
 ## M3 — Agent runtime and isolation
 - [x] OpenMausBot host-side worker adapter and per-attempt export directories
-- [ ] Enforce isolated OS/container workspace per task (not prompt-only)
+- [ ] Enforce isolated OS/container workspace per task (currently the agent is instructed to create a fresh worktree, but OS isolation is not enforced)
 - [x] Add separate OpenMausBot reviewer target and structured review report
 - [x] Require independent local checks and reviewer approval before entering review
 - [ ] Verify reviewer workspace is OS/container isolated from implementer

@@ -8,6 +8,7 @@ from apps.control_plane.factory.main import (
     AuditEvent,
     RunStatus,
     SessionLocal,
+    TaskApproval,
     Task,
     TaskRun,
     app,
@@ -23,6 +24,7 @@ CLIENT_REPO = "erfankasraie/Chetap-print-client"
 def clean_database():
     with SessionLocal() as session:
         session.query(AuditEvent).delete()
+        session.query(TaskApproval).delete()
         session.query(TaskRun).delete()
         session.query(Task).delete()
         session.commit()
@@ -370,3 +372,105 @@ def test_done_transition_requires_local_validation_even_for_api_user():
         json={"status": "done"},
     )
     assert done.status_code == 409
+
+
+def test_done_requires_separate_commit_bound_human_approval(monkeypatch):
+    task = create_task("Human approval workflow")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "approval-worker"}).json()
+    run_id = claim["run"]["id"]
+    commit_sha = "abcdef0123456789abcdef0123456789abcdef01"
+    report = client.post(
+        f"/api/v1/worker/runs/{run_id}/validation",
+        json={"worker_id": "approval-worker", "checks": [
+            {"name": "pytest", "command": "pytest", "exit_code": 0, "duration_seconds": 4.0},
+        ], "branch_name": "factory/approval", "commit_sha": commit_sha},
+    )
+    assert report.status_code == 200
+    complete = client.post(
+        f"/api/v1/worker/runs/{run_id}/complete",
+        json={"worker_id": "approval-worker", "outcome": "in_review", "commit_sha": commit_sha},
+    )
+    assert complete.status_code == 200
+
+    monkeypatch.setattr(settings, "factory_approval_key", "separate-approval-secret")
+    denied = client.post(
+        f"/api/v1/tasks/{task['id']}/approve",
+        json={"note": "Reviewed locally"},
+        headers={"X-Approval-Key": "wrong", "X-Approver-Identity": "human@example.test"},
+    )
+    assert denied.status_code == 401
+
+    approved = client.post(
+        f"/api/v1/tasks/{task['id']}/approve",
+        json={"note": "Reviewed locally"},
+        headers={"X-Approval-Key": "separate-approval-secret", "X-Approver-Identity": "human@example.test"},
+    )
+    assert approved.status_code == 201
+    assert approved.json()["commit_sha"] == commit_sha
+
+    done = client.post(
+        f"/api/v1/tasks/{task['id']}/transitions",
+        json={"status": "done", "reason": "Human approved the current commit"},
+    )
+    assert done.status_code == 200
+    assert done.json()["status"] == "done"
+
+
+def test_github_pr_sync_is_read_only_and_checks_task_binding(monkeypatch):
+    task = create_task("GitHub metadata sync")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "github-worker"}).json()
+    run_id = claim["run"]["id"]
+    commit_sha = "1234567890abcdef1234567890abcdef12345678"
+    client.post(
+        f"/api/v1/worker/runs/{run_id}/validation",
+        json={"worker_id": "github-worker", "checks": [
+            {"name": "cargo test", "command": "cargo test", "exit_code": 0, "duration_seconds": 9.0},
+        ], "branch_name": "factory/github-sync", "commit_sha": commit_sha},
+    )
+    client.post(
+        f"/api/v1/worker/runs/{run_id}/complete",
+        json={
+            "worker_id": "github-worker",
+            "outcome": "in_review",
+            "branch_name": "factory/github-sync",
+            "commit_sha": commit_sha,
+            "pull_request_url": "https://github.com/erfankasraie/Chetap-print-server/pull/42",
+        },
+    )
+    monkeypatch.setattr(settings, "factory_github_token", "read-only-token")
+
+    class FakeResponse:
+        def __init__(self, value):
+            self.value = value
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.value
+
+    def fake_get(url, headers, timeout):
+        assert headers["Authorization"] == "Bearer read-only-token"
+        if url.endswith("/reviews"):
+            return FakeResponse([{"user": {"login": "reviewer"}, "state": "APPROVED"}])
+        return FakeResponse({
+            "head": {"sha": commit_sha, "ref": "factory/github-sync"},
+            "base": {"ref": "main"},
+            "state": "open",
+            "draft": True,
+            "merged": False,
+        })
+
+    monkeypatch.setattr("apps.control_plane.factory.main.httpx.get", fake_get)
+    response = client.post(f"/api/v1/tasks/{task['id']}/github-sync")
+    assert response.status_code == 200
+    assert response.json()["github_pr_state"] == "open"
+    assert response.json()["github_review_state"] == "approved"
+    assert response.json()["github_is_draft"] is True
+
+
+def test_github_pr_sync_is_disabled_without_factory_token(monkeypatch):
+    task = create_task("GitHub sync disabled")
+    monkeypatch.setattr(settings, "factory_github_token", "")
+    response = client.post(f"/api/v1/tasks/{task['id']}/github-sync")
+    assert response.status_code == 503

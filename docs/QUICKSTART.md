@@ -32,7 +32,7 @@ The worker runs on the host (not inside the API container) so it can use the sam
 1. Install the factory package in a virtual environment on the host: `pip install .`.
 2. Run `openmausbot login` as the same Linux user that will run the worker, then approve the terminal session in OpenMausBot.
 3. Run `openmausbot doctor --json` and confirm it reports healthy.
-4. Set the worker variables from `.env.example` in a private environment file. Set `FACTORY_API_KEY` to the same secret used by the API, and set `OPENMAUSBOT_TARGET` to the implementation bot and `OPENMAUSBOT_REVIEWER_TARGET` to a different, independently configured reviewer bot. The reviewer must have read access to the allowed repositories and must not share the implementer's role.
+4. Create a separate worker environment file from `deploy/worker.env.example` and keep it mode `0600`. Do not copy the API's GitHub token or human approval key into the worker environment. Set `FACTORY_API_KEY` to the same secret used by the API, and set `OPENMAUSBOT_TARGET` to the implementation bot and `OPENMAUSBOT_REVIEWER_TARGET` to a different, independently configured reviewer bot. The reviewer must have read access to the allowed repositories and must not share the implementer's role.
 5. Ensure that bot has the required Chetap repository access configured inside OpenMausBot. The Factory deliberately does not pass its API key or a GitHub token to the agent process.
 6. Run `chetap-factory-worker --check`, then `chetap-factory-worker`.
 

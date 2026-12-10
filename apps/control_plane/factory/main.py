@@ -378,7 +378,7 @@ def report_local_validation(run_id: UUID, payload: WorkerValidation, session: Se
     for check in report["checks"]:
         check["command"] = re.sub(
             r"(?i)(token|secret|password)(\s*[=:]\s*)[^\s]+",
-            r"\1\\2[REDACTED]",
+            r"\1\2[REDACTED]",
             check["command"],
         )[:500]
         check["output_tail"] = re.sub(

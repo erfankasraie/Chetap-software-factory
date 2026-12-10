@@ -12,7 +12,7 @@ The host-side worker starts an OpenMausBot headless CLI session for each task. I
 
 The agent discovers and executes the target repository's required test/lint/type-check/security/build commands inside its task-local workspace. It sends a structured summary to the Factory API; the API stores the checks and refuses in_review completion unless all reported exit codes are zero. Local logs and artifacts stay on the worker machine and are not uploaded to GitHub. GitHub Actions is manual-only.
 
-The report is an agent attestation. It is not proof against a malicious or compromised agent. Independent reviewer execution and OS/container-enforced workspace isolation are still required for stronger trust.
+The report is an agent attestation. It is not proof against a malicious or compromised agent. A distinct OpenMausBot reviewer now inspects the exact branch/commit and runs its own local checks before the task can enter review. The reviewer bot is separate by configuration, but OS/container-enforced per-task workspace isolation is still not implemented.
 
 ## Delivery metadata
 

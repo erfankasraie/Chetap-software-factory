@@ -314,16 +314,20 @@ class FactoryWorker:
                 stdout=stdout_file, stderr=stderr_file, text=True, start_new_session=True,
             )
             next_heartbeat = time.monotonic() + self.config.heartbeat_seconds
-            while process.poll() is None:
-                time.sleep(1)
-                if time.monotonic() >= next_heartbeat:
-                    heartbeat = self.client.post(
-                        f"/api/v1/worker/runs/{run_id}/heartbeat",
-                        json={"worker_id": self.config.worker_id, "lease_seconds": self.config.lease_seconds},
-                    )
-                    heartbeat.raise_for_status()
-                    next_heartbeat = time.monotonic() + self.config.heartbeat_seconds
-            process.wait(timeout=10)
+            try:
+                while process.poll() is None:
+                    time.sleep(1)
+                    if time.monotonic() >= next_heartbeat:
+                        heartbeat = self.client.post(
+                            f"/api/v1/worker/runs/{run_id}/heartbeat",
+                            json={"worker_id": self.config.worker_id, "lease_seconds": self.config.lease_seconds},
+                        )
+                        heartbeat.raise_for_status()
+                        next_heartbeat = time.monotonic() + self.config.heartbeat_seconds
+                process.wait(timeout=10)
+            except Exception:
+                terminate_process(process)
+                raise
         raw = stdout_path.read_text(encoding="utf-8")
         cli_outcome, _ = classify_cli_result(raw, process.returncode or 0)
         review_report = parse_agent_report(raw).get("review")

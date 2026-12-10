@@ -16,7 +16,9 @@ The first rollout is intentionally single-worker and PR-oriented. It does not me
 
 - [Quickstart](docs/QUICKSTART.md)
 - [Architecture and safety boundaries](docs/ARCHITECTURE.md)
-- [Implementation roadmap](docs/ROADMAP.md)\n- [Automated and live acceptance test plan](docs/TEST_PLAN.md)
+- [Implementation roadmap](docs/ROADMAP.md)
+- [Automated and live acceptance test plan](docs/TEST_PLAN.md)
+- [Local-first quality gate](docs/LOCAL_QUALITY_GATE.md)
 
 ## Local API
 

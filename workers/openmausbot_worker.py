@@ -35,7 +35,7 @@ class WorkerConfig:
 
     @classmethod
     def from_env(cls) -> "WorkerConfig":
-        required = ("FACTORY_API_KEY", "OPENMAUSBOT_TARGET")
+        required = ("FACTORY_API_KEY", "OPENMAUSBOT_TARGET", "OPENMAUSBOT_REVIEWER_TARGET")
         missing = [key for key in required if not os.getenv(key)]
         if missing:
             raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")

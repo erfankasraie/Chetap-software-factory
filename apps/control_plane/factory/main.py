@@ -377,16 +377,16 @@ def report_local_validation(run_id: UUID, payload: WorkerValidation, session: Se
     report = payload.model_dump()
     for check in report["checks"]:
         check["command"] = re.sub(
-            r"(?i)(token|secret|password)(\\s*[=:]\\s*)[^\\s]+",
-            r"\\1\\2[REDACTED]",
+            r"(?i)(token|secret|password)(\s*[=:]\s*)[^\s]+",
+            r"\1\\2[REDACTED]",
             check["command"],
         )[:500]
         check["output_tail"] = re.sub(
-            r"(?i)(authorization:\\s*bearer\\s+|token\\s*[=:]\\s*|password\\s*[=:]\\s*)[^\\s]+",
-            r"\\1[REDACTED]",
+            r"(?i)(authorization:\s*bearer\s+|token\s*[=:]\s*|password\s*[=:]\s*)[^\s]+",
+            r"\1[REDACTED]",
             check["output_tail"],
         )[:2_000]
-        check["output_tail"] = re.sub(r"(?i)(github_pat_|gh[pousr]_)[A-Za-z0-9_]+", r"\\1[REDACTED]", check["output_tail"])
+        check["output_tail"] = re.sub(r"(?i)(github_pat_|gh[pousr]_)[A-Za-z0-9_]+", r"\1[REDACTED]", check["output_tail"])
     passed = all(check.exit_code == 0 for check in payload.checks)
     run.local_validation_status = "passed" if passed else "failed"
     run.local_validation_report = report

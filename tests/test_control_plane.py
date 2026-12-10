@@ -274,7 +274,7 @@ def test_worker_config_rejects_unsafe_poll_interval(monkeypatch):
 
     monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
     monkeypatch.setenv("OPENMAUSBOT_TARGET", "factory-lead")
-    monkeypatch.delenv("OPENMAUSBOT_REVIEWER_TARGET", raising=False)
+    monkeypatch.setenv("OPENMAUSBOT_REVIEWER_TARGET", "factory-reviewer")
     monkeypatch.setenv("FACTORY_POLL_SECONDS", "0")
     with pytest.raises(RuntimeError, match="at least 1"):
         WorkerConfig.from_env()
@@ -558,3 +558,13 @@ def test_human_approval_rejects_example_placeholder(monkeypatch):
         headers={"X-Approval-Key": settings.factory_approval_key, "X-Approver-Identity": "human"},
     )
     assert response.status_code == 401
+
+
+def test_worker_config_requires_separate_reviewer_bot(monkeypatch):
+    from workers.openmausbot_worker import WorkerConfig
+
+    monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
+    monkeypatch.setenv("OPENMAUSBOT_TARGET", "factory-lead")
+    monkeypatch.delenv("OPENMAUSBOT_REVIEWER_TARGET", raising=False)
+    with pytest.raises(RuntimeError, match="OPENMAUSBOT_REVIEWER_TARGET"):
+        WorkerConfig.from_env()

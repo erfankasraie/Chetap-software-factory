@@ -364,6 +364,8 @@ def transition_task(task_id: UUID, payload: TaskTransition, session: Session = D
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     current = TaskStatus(task.status)
+    if payload.status == TaskStatus.IN_REVIEW:
+        raise HTTPException(status_code=409, detail="Only the worker may enter review after local checks and independent review")
     if payload.status == TaskStatus.DONE:
         latest_run = session.scalar(
             select(TaskRun).where(TaskRun.task_id == task.id).order_by(TaskRun.attempt.desc()).limit(1)
@@ -514,8 +516,10 @@ def report_independent_review(run_id: UUID, payload: WorkerReview, session: Sess
         raise HTTPException(status_code=409, detail="Task is no longer active")
     if run.local_validation_status != "passed":
         raise HTTPException(status_code=409, detail="Local validation must pass before independent review")
-    if payload.reviewer_target == "":
-        raise HTTPException(status_code=422, detail="Reviewer target is required")
+    if payload.decision == "approved" and (
+        not payload.checks or any(check.exit_code != 0 for check in payload.checks)
+    ):
+        raise HTTPException(status_code=409, detail="An approval requires at least one successful independent local check")
     report = payload.model_dump()
     for check in report["checks"]:
         check["command"] = re.sub(r"(?i)(token|secret|password)(\\s*[=:]\\s*)[^\\s]+", r"\\1\\2[REDACTED]", check["command"])[:500]

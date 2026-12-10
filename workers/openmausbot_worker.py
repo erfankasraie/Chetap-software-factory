@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import httpx
 
@@ -31,6 +31,7 @@ class WorkerConfig:
     lease_seconds: int
     heartbeat_seconds: int
     run_timeout: str
+    reviewer_target: str | None = None
 
     @classmethod
     def from_env(cls) -> "WorkerConfig":
@@ -57,6 +58,9 @@ class WorkerConfig:
         run_timeout = os.getenv("OPENMAUSBOT_TIMEOUT", "45m").strip()
         if not run_timeout:
             raise RuntimeError("OPENMAUSBOT_TIMEOUT must not be empty")
+        reviewer_target = os.getenv("OPENMAUSBOT_REVIEWER_TARGET", "").strip() or None
+        if reviewer_target and reviewer_target == os.getenv("OPENMAUSBOT_TARGET"):
+            raise RuntimeError("OPENMAUSBOT_REVIEWER_TARGET must be a different bot from OPENMAUSBOT_TARGET")
         return cls(
             api_url=api_url,
             api_key=os.environ["FACTORY_API_KEY"],
@@ -68,6 +72,7 @@ class WorkerConfig:
             lease_seconds=lease_seconds,
             heartbeat_seconds=heartbeat_seconds,
             run_timeout=run_timeout,
+            reviewer_target=reviewer_target,
         )
 
 
@@ -165,6 +170,32 @@ def parse_agent_report(stdout: str) -> dict[str, Any]:
     return {}
 
 
+def build_reviewer_prompt(task: dict[str, Any], report: dict[str, Any]) -> str:
+    return f"""You are the independent reviewer for a Chetap Software Factory engineering task.
+You are a separate agent. Do not trust the implementer's claims without inspecting the actual diff.
+
+TASK
+- Task ID: {task["id"]}
+- Repository: {task["repository"]}
+- Title: {task["title"]}
+- Branch: {report.get("branch_name") or "(not reported)"}
+- Commit: {report.get("commit_sha") or "(not reported)"}
+- Draft PR: {report.get("pull_request_url") or "(not created)"}
+
+REVIEW REQUIREMENTS
+1. Fetch/inspect the exact commit and diff independently in a fresh workspace.
+2. Check that changes are limited to the requested repository and task scope.
+3. Look for correctness defects, regressions, security issues, secrets, unsafe migrations and missing tests.
+4. Run relevant repository tests locally in your own workspace when feasible. Do not trigger GitHub Actions or upload test logs/artifacts.
+5. Do not modify files, push commits, approve a GitHub PR, merge or deploy.
+6. Return finalReply as JSON with this shape:
+   {{"review":{{"decision":"approved"|"changes_requested","findings":["..."],"checks":[{{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":8.2,"output_tail":"..."}}]}}}}
+7. Use changes_requested if any material defect exists, required local check fails, or the change cannot be inspected. Never approve based only on the implementer's summary.
+
+The review must be independent, evidence-based and concise.
+"""
+
+
 def classify_cli_result(stdout: str, return_code: int) -> tuple[str, str]:
     try:
         payload = json.loads(stdout)
@@ -253,6 +284,72 @@ class FactoryWorker:
         if response.json().get("local_validation_status") != "passed":
             raise RuntimeError("One or more local quality checks failed")
 
+    def run_independent_review(self, task: dict[str, Any], report: dict[str, Any], run_id: str, run_dir: Path) -> str:
+        target = self.config.reviewer_target
+        if not target:
+            raise RuntimeError("OPENMAUSBOT_REVIEWER_TARGET is not configured")
+        reviewer_dir = run_dir / "independent-review"
+        reviewer_dir.mkdir(mode=0o700)
+        prompt_file = reviewer_dir / "review-brief.md"
+        prompt_file.write_text(build_reviewer_prompt(task, report), encoding="utf-8")
+        os.chmod(prompt_file, 0o600)
+        export_dir = reviewer_dir / "openmausbot-export"
+        review_id = str(uuid5(NAMESPACE_URL, f"{task['id']}:review:{task['attempt']}"))
+        command = [
+            self.config.openmausbot_bin, "run", target,
+            "--message-file", str(prompt_file),
+            "--timeout", self.config.run_timeout,
+            "--on-input", "exit",
+            "--on-timeout", "stop",
+            "--strict", "--json", "--send-id", review_id,
+            "--export", str(export_dir),
+        ]
+        stdout_path = reviewer_dir / "review-result.json"
+        stderr_path = reviewer_dir / "review-stderr.log"
+        with stdout_path.open("w", encoding="utf-8") as stdout_file, stderr_path.open("w", encoding="utf-8") as stderr_file:
+            os.chmod(stdout_path, 0o600)
+            os.chmod(stderr_path, 0o600)
+            process = subprocess.Popen(
+                command, cwd=reviewer_dir, env=safe_child_environment(),
+                stdout=stdout_file, stderr=stderr_file, text=True, start_new_session=True,
+            )
+            next_heartbeat = time.monotonic() + self.config.heartbeat_seconds
+            while process.poll() is None:
+                time.sleep(1)
+                if time.monotonic() >= next_heartbeat:
+                    heartbeat = self.client.post(
+                        f"/api/v1/worker/runs/{run_id}/heartbeat",
+                        json={"worker_id": self.config.worker_id, "lease_seconds": self.config.lease_seconds},
+                    )
+                    heartbeat.raise_for_status()
+                    next_heartbeat = time.monotonic() + self.config.heartbeat_seconds
+            process.wait(timeout=10)
+        raw = stdout_path.read_text(encoding="utf-8")
+        cli_outcome, _ = classify_cli_result(raw, process.returncode or 0)
+        review_report = parse_agent_report(raw).get("review")
+        if cli_outcome != "in_review" or not isinstance(review_report, dict):
+            raise RuntimeError("Independent reviewer did not return a completed structured review")
+        decision = review_report.get("decision")
+        checks = review_report.get("checks")
+        findings = review_report.get("findings", [])
+        if decision not in {"approved", "changes_requested"} or not isinstance(checks, list) or not checks:
+            raise RuntimeError("Independent reviewer report is missing decision or local check evidence")
+        response = self.client.post(
+            f"/api/v1/worker/runs/{run_id}/review",
+            json={
+                "worker_id": self.config.worker_id,
+                "reviewer_target": target,
+                "decision": decision,
+                "findings": findings,
+                "checks": checks,
+            },
+        )
+        response.raise_for_status()
+        result = response.json().get("reviewer_status")
+        if result != "approved":
+            raise RuntimeError("Independent reviewer requested changes")
+        return result
+
     def complete(self, run_id: str, outcome: str, summary: str, report: dict[str, Any] | None = None) -> None:
         response = self.client.post(
             f"/api/v1/worker/runs/{run_id}/complete",
@@ -312,10 +409,11 @@ class FactoryWorker:
             if outcome == "in_review":
                 try:
                     self.report_validation(run_id, report)
-                except Exception as validation_error:
-                    LOG.error("Local quality gate did not pass for task %s: %s", task_id, validation_error)
+                    self.run_independent_review(task, report, run_id, run_dir)
+                except Exception as gate_error:
+                    LOG.error("Local quality or independent review gate did not pass for task %s: %s", task_id, gate_error)
                     outcome = "blocked"
-                    summary = f"Local quality gate not accepted: {type(validation_error).__name__}"
+                    summary = f"Quality/reviewer gate not accepted: {type(gate_error).__name__}"
             self.complete(run_id, outcome, summary, report)
             LOG.info("Task %s finished with outcome %s", task_id, outcome)
         except Exception as exc:

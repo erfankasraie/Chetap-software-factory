@@ -14,12 +14,14 @@
 - [x] Local Factory quality-gate runner with private report output
 - [ ] Run the local quality-gate script on the Chetap host and verify results
 
-## M2 — Factory-owned GitHub integration
-- [ ] Configure a least-privilege GitHub App installation credential for the Factory API only
-- [ ] Fetch PR metadata and review state server-side without exposing credentials to agents
-- [ ] Persist and reconcile PR/check status idempotently
-- [ ] Enforce branch/repository ownership and allowed PR base branches
-- [ ] Require successful local gate and authenticated human approval before marking work done
+## M2 — Factory-owned GitHub integration and approval
+- [x] Read-only GitHub PR/review synchronizer using a Factory API-only credential
+- [x] Validate PR repository, base branch, head branch and commit against the task record
+- [x] Persist PR state, draft state, review state and sync timestamp
+- [x] Separate human approval credential and immutable approval record bound to commit SHA
+- [x] Require passing local gate and human approval before marking work done
+- [ ] Configure a production GitHub App installation credential and validate live access
+- [ ] Add idempotent scheduled PR reconciliation
 
 ## M3 — Agent runtime and isolation
 - [x] OpenMausBot host-side worker adapter and per-attempt export directories
@@ -32,7 +34,7 @@
 ## M4 — Quality and release controls
 - [ ] Reusable local test/lint/security profiles for both Chetap Print repositories
 - [ ] Staging smoke tests
-- [ ] Authenticated human approval identity and immutable approval record
+- [ ] Production release approval and immutable audit trail
 - [ ] Rollback and post-deploy health checks
 
 ## M5 — Operations
@@ -40,4 +42,4 @@
 
 ## Release boundary
 
-The local validation report is agent-attested evidence, not cryptographic proof. The first rollout remains single-worker and must not be used for unattended production changes until per-task isolation, independent reviewer verification and human approval are enforced. See the Local Quality Gate and Test Plan documents.
+The local validation report is agent-attested evidence, not cryptographic proof. The first rollout remains single-worker and must not be used for unattended production changes until per-task isolation and independent reviewer verification are enforced. See the Local Quality Gate and Test Plan documents.

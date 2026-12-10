@@ -88,12 +88,23 @@ def test_worker_claim_heartbeat_and_complete():
     )
     assert heartbeat.status_code == 200
 
+    validation = client.post(
+        f"/api/v1/worker/runs/{payload['run']['id']}/validation",
+        json={"worker_id": "test-worker", "checks": [
+            {"name": "pytest", "command": "pytest", "exit_code": 0, "duration_seconds": 2.4, "output_tail": "all passed"},
+        ], "workspace": "test-worktree", "branch_name": "factory/test"},
+    )
+    assert validation.status_code == 200
+    assert validation.json()["local_validation_status"] == "passed"
+
     complete = client.post(
         f"/api/v1/worker/runs/{payload['run']['id']}/complete",
-        json={"worker_id": "test-worker", "outcome": "in_review", "summary": "Checks completed"},
+        json={"worker_id": "test-worker", "outcome": "in_review", "summary": "Checks completed", "branch_name": "factory/test", "commit_sha": "abcdef0123456789", "pull_request_url": "https://github.com/erfankasraie/Chetap-print-server/pull/42"},
     )
     assert complete.status_code == 200
     assert complete.json()["task"]["status"] == "in_review"
+    assert complete.json()["run"]["pull_request_url"].endswith("/pull/42")
+    assert complete.json()["run"]["local_validation_status"] == "passed"
 
     events = client.get(f"/api/v1/tasks/{task['id']}/events")
     assert events.status_code == 200
@@ -271,3 +282,43 @@ def test_postgres_concurrent_claimers_do_not_receive_the_same_task():
     claimed = [result["task"]["id"] for result in results if result["task"] is not None]
     assert claimed == [task["id"]]
     assert sum(result["task"] is None for result in results) == 1
+
+
+
+def test_in_review_requires_a_passing_local_validation_report():
+    create_task("Local quality gate required")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "gate-worker"}).json()
+    response = client.post(
+        f"/api/v1/worker/runs/{claim['run']['id']}/complete",
+        json={"worker_id": "gate-worker", "outcome": "in_review"},
+    )
+    assert response.status_code == 409
+    assert "local validation" in response.json()["detail"].lower()
+
+
+def test_failed_local_check_blocks_review_completion():
+    create_task("Failed local check blocks review")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "gate-worker"}).json()
+    report = client.post(
+        f"/api/v1/worker/runs/{claim['run']['id']}/validation",
+        json={"worker_id": "gate-worker", "checks": [
+            {"name": "pytest", "command": "pytest", "exit_code": 1, "duration_seconds": 3.1, "output_tail": "1 failed"},
+        ]},
+    )
+    assert report.status_code == 200
+    assert report.json()["local_validation_status"] == "failed"
+    complete = client.post(
+        f"/api/v1/worker/runs/{claim['run']['id']}/complete",
+        json={"worker_id": "gate-worker", "outcome": "in_review"},
+    )
+    assert complete.status_code == 409
+
+
+def test_worker_parses_machine_readable_local_validation_report():
+    from workers.openmausbot_worker import parse_agent_report
+
+    report = {"local_validation": {"checks": [
+        {"name": "cargo test", "command": "cargo test", "exit_code": 0, "duration_seconds": 7.5, "output_tail": "ok"},
+    ]}, "branch_name": "factory/example"}
+    stdout = json.dumps({"state": "completed", "finalReply": json.dumps(report)})
+    assert parse_agent_report(stdout)["local_validation"]["checks"][0]["exit_code"] == 0

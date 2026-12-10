@@ -11,7 +11,7 @@ For the Factory repository itself:
     pip install -e ".[dev]"
     python scripts/local_quality_gate.py
 
-Use --docker for local Compose validation and Docker image build. Set FACTORY_TEST_POSTGRES_URL to include PostgreSQL tests.
+Use --docker to start a temporary local PostgreSQL 16 container, run its migration/tests, validate Compose and build the Docker image. Set FACTORY_TEST_POSTGRES_URL to use an existing disposable PostgreSQL database instead.
 
 ## 2. GitHub Actions fallback
 

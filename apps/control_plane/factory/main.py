@@ -531,6 +531,10 @@ def report_independent_review(run_id: UUID, payload: WorkerReview, session: Sess
     for check in report["checks"]:
         check["command"] = re.sub(r"(?i)(token|secret|password)(\s*[=:]\s*)[^\s]+", r"\1\2[REDACTED]", check["command"])[:500]
         check["output_tail"] = re.sub(r"(?i)(authorization:\s*bearer\s+|token\s*[=:]\s*|password\s*[=:]\s*)[^\s]+", r"\1[REDACTED]", check["output_tail"])[:2_000]
+    report["findings"] = [
+        re.sub(r"(?i)(token|secret|password)(\s*[=:]\s*)[^\s]+", r"\1\2[REDACTED]", finding)[:1_000]
+        for finding in report["findings"]
+    ]
     run.reviewer_status = payload.decision
     run.reviewer_target = payload.reviewer_target
     run.reviewer_report = report

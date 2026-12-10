@@ -249,3 +249,25 @@ def test_worker_config_rejects_unsafe_poll_interval(monkeypatch):
     monkeypatch.setenv("FACTORY_POLL_SECONDS", "0")
     with pytest.raises(RuntimeError, match="at least 1"):
         WorkerConfig.from_env()
+
+
+
+def test_postgres_concurrent_claimers_do_not_receive_the_same_task():
+    from concurrent.futures import ThreadPoolExecutor
+
+    from apps.control_plane.factory.main import engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("PostgreSQL row-locking integration test")
+
+    task = create_task("Concurrent worker claim test")
+
+    def claim(worker_id):
+        return client.post("/api/v1/worker/claim", json={"worker_id": worker_id}).json()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(claim, ["concurrent-a", "concurrent-b"]))
+
+    claimed = [result["task"]["id"] for result in results if result["task"] is not None]
+    assert claimed == [task["id"]]
+    assert sum(result["task"] is None for result in results) == 1

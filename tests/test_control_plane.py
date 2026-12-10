@@ -325,3 +325,24 @@ def test_worker_parses_machine_readable_local_validation_report():
     assert parse_agent_report(stdout)["local_validation"]["checks"][0]["exit_code"] == 0
     fenced = json.dumps({"state": "completed", "finalReply": "Report follows:\n```json\n" + json.dumps(report) + "\n```"})
     assert parse_agent_report(fenced)["branch_name"] == "factory/example"
+
+
+def test_local_validation_report_redacts_common_secrets():
+    create_task("Local report redaction test")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "redact-worker"}).json()
+    response = client.post(
+        f"/api/v1/worker/runs/{claim['run']['id']}/validation",
+        json={"worker_id": "redact-worker", "checks": [
+            {
+                "name": "pytest",
+                "command": "pytest --token=secret-value",
+                "exit_code": 0,
+                "duration_seconds": 1.0,
+                "output_tail": "Authorization: Bearer abcdef123456 token=secret-value",
+            },
+        ]},
+    )
+    assert response.status_code == 200
+    report = response.json()["local_validation_report"]["checks"][0]
+    assert "secret-value" not in report["command"]
+    assert "abcdef123456" not in report["output_tail"]

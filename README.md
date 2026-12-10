@@ -10,7 +10,7 @@ An auditable, AI-assisted software delivery control plane for Chetap Print.
 - Host-side OpenMausBot 0.1.195 headless CLI worker.
 - Local-first quality gate with manual-only GitHub Actions fallback.
 
-The first rollout is intentionally single-worker and PR-oriented. It does not merge or deploy to production. Local quality checks run on the worker before any push; GitHub Actions is manual-only. The Factory records local validation evidence and delivery metadata. Live OpenMausBot execution, OS-level per-task isolation and independent reviewer verification remain pending.
+The first rollout is intentionally single-worker and PR-oriented. It does not merge or deploy to production. Local quality checks run on the worker before any push; GitHub Actions is manual-only. The Factory records local validation evidence, branch/commit/PR metadata and read-only GitHub review state. Marking work done requires a separate human approval credential bound to the reviewed commit. Live OpenMausBot execution, OS-level per-task isolation and independent reviewer verification remain pending.
 
 ## Documentation
 

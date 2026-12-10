@@ -88,6 +88,11 @@ class TaskRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     result_summary: Mapped[str] = mapped_column(Text, default="")
+    local_validation_status: Mapped[str] = mapped_column(String(20), default="not_run")
+    local_validation_report: Mapped[dict] = mapped_column(JSON, default=dict)
+    branch_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    commit_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pull_request_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class AuditEvent(Base):
@@ -143,10 +148,29 @@ class WorkerHeartbeat(BaseModel):
     lease_seconds: int = Field(default=300, ge=60, le=3600)
 
 
+class LocalCheck(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    command: str = Field(min_length=1, max_length=500)
+    exit_code: int
+    duration_seconds: float = Field(ge=0, le=86_400)
+    output_tail: str = Field(default="", max_length=2_000)
+
+
+class WorkerValidation(BaseModel):
+    worker_id: str = Field(min_length=2, max_length=120)
+    checks: list[LocalCheck] = Field(min_length=1, max_length=50)
+    workspace: str = Field(default="agent-local", max_length=120)
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{7,64}$")
+    branch_name: str | None = Field(default=None, max_length=200)
+
+
 class WorkerCompletion(BaseModel):
     worker_id: str = Field(min_length=2, max_length=120)
     outcome: str = Field(pattern=r"^(in_review|blocked|failed)$")
     summary: str = Field(default="", max_length=10_000)
+    branch_name: str | None = Field(default=None, max_length=200)
+    commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{7,64}$")
+    pull_request_url: str | None = Field(default=None, max_length=500)
 
 
 def now_utc() -> datetime:
@@ -187,6 +211,10 @@ def serialize_run(run: TaskRun) -> dict:
         "worker_id": run.worker_id, "status": run.status,
         "lease_expires_at": run.lease_expires_at, "created_at": run.created_at,
         "finished_at": run.finished_at, "result_summary": run.result_summary,
+        "local_validation_status": run.local_validation_status,
+        "local_validation_report": run.local_validation_report,
+        "branch_name": run.branch_name, "commit_sha": run.commit_sha,
+        "pull_request_url": run.pull_request_url,
     }
 
 
@@ -328,6 +356,33 @@ def heartbeat_run(run_id: UUID, payload: WorkerHeartbeat, session: Session = Dep
     return serialize_run(run)
 
 
+@app.post("/api/v1/worker/runs/{run_id}/validation", dependencies=[Depends(require_api_key)])
+def report_local_validation(run_id: UUID, payload: WorkerValidation, session: Session = Depends(db_session)):
+    run = get_run_or_404(session, run_id)
+    if run.status != RunStatus.CLAIMED.value or run.worker_id != payload.worker_id:
+        raise HTTPException(status_code=409, detail="Run is not active for this worker")
+    now = now_utc()
+    if as_utc(run.lease_expires_at) <= now:
+        raise HTTPException(status_code=409, detail="Run lease has expired")
+    task = session.get(Task, run.task_id)
+    if not task or task.status != TaskStatus.IN_PROGRESS.value:
+        raise HTTPException(status_code=409, detail="Task is no longer active")
+    report = payload.model_dump()
+    passed = all(check.exit_code == 0 for check in payload.checks)
+    run.local_validation_status = "passed" if passed else "failed"
+    run.local_validation_report = report
+    run.branch_name = payload.branch_name or run.branch_name
+    run.commit_sha = payload.commit_sha or run.commit_sha
+    add_event(
+        session, task.id, payload.worker_id, "task.local_validation_reported",
+        task.status, task.status,
+        {"run_id": run.id, "status": run.local_validation_status, "check_count": len(payload.checks), "workspace": payload.workspace},
+    )
+    session.commit()
+    session.refresh(run)
+    return serialize_run(run)
+
+
 @app.post("/api/v1/worker/runs/{run_id}/complete", dependencies=[Depends(require_api_key)])
 def complete_run(run_id: UUID, payload: WorkerCompletion, session: Session = Depends(db_session)):
     run = get_run_or_404(session, run_id)
@@ -341,9 +396,14 @@ def complete_run(run_id: UUID, payload: WorkerCompletion, session: Session = Dep
         raise HTTPException(status_code=404, detail="Task not found")
     if task.status != TaskStatus.IN_PROGRESS.value:
         raise HTTPException(status_code=409, detail="Task is no longer active")
+    if payload.outcome == "in_review" and run.local_validation_status != "passed":
+        raise HTTPException(status_code=409, detail="A passing local validation report is required before review")
     previous = task.status
     task.status = payload.outcome
     task.updated_at = now
+    run.branch_name = payload.branch_name or run.branch_name
+    run.commit_sha = payload.commit_sha or run.commit_sha
+    run.pull_request_url = payload.pull_request_url or run.pull_request_url
     run.status = RunStatus.COMPLETED.value
     run.finished_at = now
     run.result_summary = payload.summary

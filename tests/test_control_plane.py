@@ -274,6 +274,7 @@ def test_worker_config_rejects_unsafe_poll_interval(monkeypatch):
 
     monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
     monkeypatch.setenv("OPENMAUSBOT_TARGET", "factory-lead")
+    monkeypatch.delenv("OPENMAUSBOT_REVIEWER_TARGET", raising=False)
     monkeypatch.setenv("FACTORY_POLL_SECONDS", "0")
     with pytest.raises(RuntimeError, match="at least 1"):
         WorkerConfig.from_env()

@@ -93,7 +93,7 @@ REQUIRED WORKFLOW
 6. If any required local check fails, fix it and rerun. Do not push, commit for review, or create a PR until every required local check passes.
 7. Only after the local gate passes, commit and open a draft PR if configured GitHub access permits. Never merge the PR.
 8. Return a machine-readable JSON report in finalReply with this exact shape:
-   {"local_validation":{"checks":[{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":12.3,"output_tail":"..."}],"workspace":"agent-local","branch_name":"{branch}","commit_sha":"<full git commit SHA>"},"branch_name":"{branch}","commit_sha":"<full git commit SHA>","pull_request_url":"<URL or null>","changed_files":["..."]}
+   {"local_validation":{"checks":[{"name":"pytest","command":"pytest","exit_code":0,"duration_seconds":12.3,"output_tail":"..."}],"workspace":"agent-local","branch_name":"{branch}","commit_sha":"<full git commit SHA>"},"branch_name":"{branch}","commit_sha":"<full git commit SHA>","pull_request_url":null,"changed_files":["..."]}
 9. If blocked or any required check fails, report exact evidence and do not create a PR.
 
 SAFETY RULES
@@ -146,10 +146,21 @@ def parse_agent_report(stdout: str) -> dict[str, Any]:
     if isinstance(reply, dict):
         return reply
     if isinstance(reply, str):
+        candidate = reply.strip()
+        if candidate.startswith("```"):
+            candidate = candidate.split("\n", 1)[-1]
+            if candidate.endswith("```"):
+                candidate = candidate[:-3].strip()
         try:
-            parsed = json.loads(reply)
+            parsed = json.loads(candidate)
         except json.JSONDecodeError:
-            return {}
+            start, end = candidate.find("{"), candidate.rfind("}")
+            if start < 0 or end <= start:
+                return {}
+            try:
+                parsed = json.loads(candidate[start:end + 1])
+            except json.JSONDecodeError:
+                return {}
         return parsed if isinstance(parsed, dict) else {}
     return {}
 
@@ -245,7 +256,14 @@ class FactoryWorker:
     def complete(self, run_id: str, outcome: str, summary: str, report: dict[str, Any] | None = None) -> None:
         response = self.client.post(
             f"/api/v1/worker/runs/{run_id}/complete",
-            json={"worker_id": self.config.worker_id, "outcome": outcome, "summary": summary},
+            json={
+                "worker_id": self.config.worker_id,
+                "outcome": outcome,
+                "summary": summary,
+                "branch_name": (report or {}).get("branch_name"),
+                "commit_sha": (report or {}).get("commit_sha"),
+                "pull_request_url": (report or {}).get("pull_request_url"),
+            },
         )
         response.raise_for_status()
 

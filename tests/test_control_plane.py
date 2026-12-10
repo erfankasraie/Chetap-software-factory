@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -109,7 +110,7 @@ def test_worker_claim_heartbeat_and_complete():
     events = client.get(f"/api/v1/tasks/{task['id']}/events")
     assert events.status_code == 200
     assert [event["event_type"] for event in events.json()] == [
-        "task.created", "task.claimed", "task.run_completed",
+        "task.created", "task.claimed", "task.local_validation_reported", "task.run_completed",
     ]
 
 

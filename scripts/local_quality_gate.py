@@ -13,9 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET_PATTERNS = [
-    re.compile(r'(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*'),
-    re.compile(r'(?i)(github_pat_|gh[pousr]_)\\S+'),
-    re.compile(r'(?i)(token|secret|password)(\\s*[=:]\\s*)\\S+'),
+    re.compile(r'(?i)(bearer\s+)[A-Za-z0-9._~+/-]+=*'),
+    re.compile(r'(?i)(github_pat_|gh[pousr]_)\S+'),
+    re.compile(r'(?i)(token|secret|password)(\s*[=:]\s*)\S+'),
 ]
 
 def redact(value: str) -> str:

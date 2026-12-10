@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     max_task_attempts: int = 3
     factory_github_token: str = ""
+    factory_approval_key: str = "dev-only-approval-change-me"
 
 
 settings = Settings()
@@ -103,6 +104,17 @@ class TaskRun(Base):
     github_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class TaskApproval(Base):
+    __tablename__ = "task_approvals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
+    approver: Mapped[str] = mapped_column(String(120))
+    decision: Mapped[str] = mapped_column(String(20))
+    commit_sha: Mapped[str] = mapped_column(String(64))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -133,6 +145,19 @@ def require_api_key(authorization: Annotated[str | None, Header()] = None) -> No
             raise HTTPException(status_code=401, detail="Invalid or unconfigured factory API key")
 
 
+def require_human_approval(
+    approval_key: Annotated[str | None, Header(alias="X-Approval-Key")] = None,
+    approver: Annotated[str | None, Header(alias="X-Approver-Identity")] = None,
+) -> str:
+    if (
+        not approver
+        or approval_key != settings.factory_approval_key
+        or settings.factory_approval_key == "dev-only-approval-change-me"
+    ):
+        raise HTTPException(status_code=401, detail="A separately configured human approval credential is required")
+    return approver
+
+
 class TaskCreate(BaseModel):
     title: str = Field(min_length=4, max_length=200)
     description: str = Field(default="", max_length=20_000)
@@ -144,6 +169,10 @@ class TaskCreate(BaseModel):
 class TaskTransition(BaseModel):
     status: TaskStatus
     reason: str = Field(default="", max_length=2_000)
+
+
+class ApprovalRequest(BaseModel):
+    note: str = Field(default="", max_length=2_000)
 
 
 class WorkerClaim(BaseModel):
@@ -278,6 +307,39 @@ def get_task(task_id: UUID, session: Session = Depends(db_session)):
     return serialize_task(task)
 
 
+@app.post("/api/v1/tasks/{task_id}/approve", status_code=201, dependencies=[Depends(require_api_key)])
+def approve_task(
+    task_id: UUID,
+    payload: ApprovalRequest,
+    approver: str = Depends(require_human_approval),
+    session: Session = Depends(db_session),
+):
+    task = session.get(Task, str(task_id))
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.status != TaskStatus.IN_REVIEW.value:
+        raise HTTPException(status_code=409, detail="Only tasks in review can be approved")
+    run = session.scalar(
+        select(TaskRun).where(TaskRun.task_id == task.id).order_by(TaskRun.attempt.desc()).limit(1)
+    )
+    if not run or run.status != RunStatus.COMPLETED.value or run.local_validation_status != "passed" or not run.commit_sha:
+        raise HTTPException(status_code=409, detail="A completed run with passing local validation and a commit SHA is required")
+    approval = TaskApproval(
+        id=str(uuid4()), task_id=task.id, approver=approver, decision="approved",
+        commit_sha=run.commit_sha, note=payload.note,
+    )
+    session.add(approval)
+    add_event(
+        session, task.id, approver, "task.human_approved",
+        task.status, task.status, {"run_id": run.id, "commit_sha": run.commit_sha, "note": payload.note},
+    )
+    session.commit()
+    return {
+        "task_id": task.id, "approver": approver, "decision": "approved",
+        "commit_sha": run.commit_sha, "created_at": approval.created_at,
+    }
+
+
 @app.post("/api/v1/tasks/{task_id}/transitions", dependencies=[Depends(require_api_key)])
 def transition_task(task_id: UUID, payload: TaskTransition, session: Session = Depends(db_session)):
     task = session.get(Task, str(task_id))
@@ -290,6 +352,15 @@ def transition_task(task_id: UUID, payload: TaskTransition, session: Session = D
         )
         if not latest_run or latest_run.local_validation_status != "passed":
             raise HTTPException(status_code=409, detail="A passing local validation report is required before done")
+        latest_approval = session.scalar(
+            select(TaskApproval).where(TaskApproval.task_id == task.id).order_by(TaskApproval.created_at.desc()).limit(1)
+        )
+        if (
+            not latest_approval
+            or latest_approval.decision != "approved"
+            or latest_approval.commit_sha != latest_run.commit_sha
+        ):
+            raise HTTPException(status_code=409, detail="A human approval for the current commit is required before done")
     if payload.status not in TRANSITIONS[current]:
         raise HTTPException(status_code=409, detail=f"Transition {current.value} -> {payload.status.value} is not allowed")
     task.status = payload.status.value
@@ -534,6 +605,10 @@ def list_task_events(task_id: UUID, session: Session = Depends(db_session)):
 def policies():
     return {
         "production_deploy_requires_human_approval": True,
+        "human_approval_required_to_mark_done": True,
+        "local_tests_run_on_worker": True,
+        "github_actions_auto_triggered": False,
+        "factory_github_read_integration": bool(settings.factory_github_token),
         "merge_requires_ci_success": True,
         "agents_may_not_self_approve": True,
         "task_execution_requires_isolated_workspace": True,

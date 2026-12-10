@@ -1,10 +1,31 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
 from fastapi.testclient import TestClient
 
-from apps.control_plane.factory.main import app
+from apps.control_plane.factory.main import (
+    AuditEvent,
+    RunStatus,
+    SessionLocal,
+    Task,
+    TaskRun,
+    app,
+    settings,
+)
 
 client = TestClient(app)
 SERVER_REPO = "erfankasraie/Chetap-print-server"
 CLIENT_REPO = "erfankasraie/Chetap-print-client"
+
+
+@pytest.fixture(autouse=True)
+def clean_database():
+    with SessionLocal() as session:
+        session.query(AuditEvent).delete()
+        session.query(TaskRun).delete()
+        session.query(Task).delete()
+        session.commit()
+    yield
 
 
 def create_task(title="A valid factory task", repository=SERVER_REPO):
@@ -13,7 +34,14 @@ def create_task(title="A valid factory task", repository=SERVER_REPO):
     return response.json()
 
 
-def test_health():
+def expire_run(run_id):
+    with SessionLocal() as session:
+        run = session.get(TaskRun, run_id)
+        run.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=5)
+        session.commit()
+
+
+def test_health_checks_database():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
@@ -114,6 +142,60 @@ def test_cancelled_task_rejects_late_worker_updates():
     assert heartbeat.status_code == 409
 
 
+def test_expired_lease_is_recovered_and_retried():
+    task = create_task("Lease recovery test")
+    first = client.post("/api/v1/worker/claim", json={"worker_id": "worker-one"}).json()
+    expire_run(first["run"]["id"])
+
+    second = client.post("/api/v1/worker/claim", json={"worker_id": "worker-two"}).json()
+    assert second["task"]["id"] == task["id"]
+    assert second["run"]["attempt"] == 2
+
+    with SessionLocal() as session:
+        old_run = session.get(TaskRun, first["run"]["id"])
+        assert old_run.status == RunStatus.ABANDONED.value
+
+
+def test_expired_lease_cannot_be_renewed_or_completed():
+    create_task("Expired lease rejection test")
+    claim = client.post("/api/v1/worker/claim", json={"worker_id": "worker-one"}).json()
+    run_id = claim["run"]["id"]
+    expire_run(run_id)
+
+    heartbeat = client.post(
+        f"/api/v1/worker/runs/{run_id}/heartbeat",
+        json={"worker_id": "worker-one"},
+    )
+    complete = client.post(
+        f"/api/v1/worker/runs/{run_id}/complete",
+        json={"worker_id": "worker-one", "outcome": "in_review"},
+    )
+    assert heartbeat.status_code == 409
+    assert complete.status_code == 409
+
+
+def test_retry_limit_marks_task_failed(monkeypatch):
+    monkeypatch.setattr(settings, "max_task_attempts", 1)
+    task = create_task("Retry exhaustion test")
+    first = client.post("/api/v1/worker/claim", json={"worker_id": "worker-one"}).json()
+    expire_run(first["run"]["id"])
+
+    response = client.post("/api/v1/worker/claim", json={"worker_id": "worker-two"})
+    assert response.status_code == 200
+    assert response.json() == {"task": None, "run": None}
+    detail = client.get(f"/api/v1/tasks/{task['id']}")
+    assert detail.json()["status"] == "failed"
+
+
+def test_policies_endpoint_requires_production_authentication(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "factory_api_key", "test-secret")
+
+    assert client.get("/api/v1/policies").status_code == 401
+    response = client.get("/api/v1/policies", headers={"Authorization": "Bearer test-secret"})
+    assert response.status_code == 200
+
+
 def test_openmausbot_worker_builds_scoped_task_prompt():
     from workers.openmausbot_worker import build_task_prompt
 
@@ -123,10 +205,11 @@ def test_openmausbot_worker_builds_scoped_task_prompt():
         "title": "Fix upload validation",
         "repository": SERVER_REPO,
         "description": "More than six images fail with a misleading error.",
+        "attempt": 2,
     }
     prompt = build_task_prompt(task)
     assert SERVER_REPO in prompt
-    assert "factory/task-12345678" in prompt
+    assert "factory/task-12345678-attempt-2" in prompt
     assert "Do not deploy, merge" in prompt
     assert "Chetap-print-client" not in prompt
 
@@ -147,8 +230,22 @@ def test_openmausbot_worker_does_not_pass_factory_secrets_to_agent(monkeypatch):
 
     monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
     monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "http.extraheader")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "authorization: bearer github-secret")
     monkeypatch.setenv("OPENMAUSBOT_TOKEN", "maus-token")
     env = safe_child_environment()
     assert "FACTORY_API_KEY" not in env
     assert "GITHUB_TOKEN" not in env
+    assert not any(key.startswith("GIT_CONFIG_") for key in env)
     assert env["OPENMAUSBOT_TOKEN"] == "maus-token"
+
+
+def test_worker_config_rejects_unsafe_poll_interval(monkeypatch):
+    from workers.openmausbot_worker import WorkerConfig
+
+    monkeypatch.setenv("FACTORY_API_KEY", "factory-secret")
+    monkeypatch.setenv("OPENMAUSBOT_TARGET", "factory-lead")
+    monkeypatch.setenv("FACTORY_POLL_SECONDS", "0")
+    with pytest.raises(RuntimeError, match="at least 1"):
+        WorkerConfig.from_env()

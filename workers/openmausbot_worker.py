@@ -186,7 +186,7 @@ def classify_cli_result(stdout: str, return_code: int) -> tuple[str, str]:
 def safe_child_environment() -> dict[str, str]:
     env = os.environ.copy()
     # Never leak factory or GitHub credentials through inherited environment config.
-    blocked = {"FACTORY_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN"}
+    blocked = {"FACTORY_API_KEY", "FACTORY_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN"}
     for key in list(env):
         if key in blocked or key.startswith("GIT_CONFIG_"):
             env.pop(key, None)

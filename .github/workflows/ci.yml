@@ -15,7 +15,21 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: factory
+          POSTGRES_USER: factory
+          POSTGRES_PASSWORD: factory-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U factory -d factory"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - name: Checkout SHA-256 Git repository
         env:
@@ -31,5 +45,11 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[dev]"
-      - run: ruff check .
-      - run: pytest
+      - name: Lint
+        run: ruff check .
+      - name: Test SQLite development backend
+        run: pytest
+      - name: Test PostgreSQL production backend
+        env:
+          DATABASE_URL: postgresql+psycopg://factory:factory-ci-password@localhost:5432/factory
+        run: pytest

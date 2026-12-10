@@ -281,6 +281,10 @@ class FactoryWorker:
         response.raise_for_status()
         if response.json().get("status") != "ok":
             raise RuntimeError("Factory API health check returned an unexpected response")
+        policy_response = self.client.get("/api/v1/policies")
+        policy_response.raise_for_status()
+        if not policy_response.json().get("repository_allowlist"):
+            raise RuntimeError("Factory API policy response is missing its repository allowlist")
 
 
 def check_openmausbot(config: WorkerConfig) -> int:

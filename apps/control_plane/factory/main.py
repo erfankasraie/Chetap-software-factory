@@ -5,8 +5,10 @@ import re
 from enum import StrEnum
 from typing import Annotated
 from uuid import UUID, uuid4
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+import httpx
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, create_engine, select, text
@@ -19,6 +21,7 @@ class Settings(BaseSettings):
     factory_api_key: str = "dev-only-change-me"
     environment: str = "development"
     max_task_attempts: int = 3
+    factory_github_token: str = ""
 
 
 settings = Settings()
@@ -94,6 +97,10 @@ class TaskRun(Base):
     branch_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     commit_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
     pull_request_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    github_pr_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    github_review_state: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    github_is_draft: Mapped[bool | None] = mapped_column(nullable=True)
+    github_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditEvent(Base):
@@ -216,6 +223,10 @@ def serialize_run(run: TaskRun) -> dict:
         "local_validation_report": run.local_validation_report,
         "branch_name": run.branch_name, "commit_sha": run.commit_sha,
         "pull_request_url": run.pull_request_url,
+        "github_pr_state": run.github_pr_state,
+        "github_review_state": run.github_review_state,
+        "github_is_draft": run.github_is_draft,
+        "github_synced_at": run.github_synced_at,
     }
 
 
@@ -431,6 +442,72 @@ def complete_run(run_id: UUID, payload: WorkerCompletion, session: Session = Dep
     session.refresh(task)
     session.refresh(run)
     return {"task": serialize_task(task), "run": serialize_run(run)}
+
+
+@app.post("/api/v1/tasks/{task_id}/github-sync", dependencies=[Depends(require_api_key)])
+def sync_github_pull_request(task_id: UUID, session: Session = Depends(db_session)):
+    if not settings.factory_github_token:
+        raise HTTPException(status_code=503, detail="Factory GitHub read integration is not configured")
+    task = session.get(Task, str(task_id))
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    run = session.scalar(
+        select(TaskRun).where(TaskRun.task_id == task.id).order_by(TaskRun.attempt.desc()).limit(1)
+    )
+    if not run or not run.pull_request_url or not run.commit_sha:
+        raise HTTPException(status_code=409, detail="Task has no recorded pull request and commit")
+    parsed = urlparse(run.pull_request_url)
+    parts = parsed.path.strip("/").split("/")
+    if parsed.scheme != "https" or parsed.netloc != "github.com" or len(parts) != 4 or parts[2] != "pull" or not parts[3].isdigit():
+        raise HTTPException(status_code=422, detail="Pull request URL is not a canonical GitHub URL")
+    repository = f"{parts[0]}/{parts[1]}"
+    if repository != task.repository or repository not in ALLOWED_REPOSITORIES:
+        raise HTTPException(status_code=403, detail="Pull request repository does not match the task allowlist")
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {settings.factory_github_token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    api_root = f"https://api.github.com/repos/{repository}/pulls/{parts[3]}"
+    try:
+        pr_response = httpx.get(api_root, headers=headers, timeout=15.0)
+        pr_response.raise_for_status()
+        pr_data = pr_response.json()
+        reviews_response = httpx.get(f"{api_root}/reviews", headers=headers, timeout=15.0)
+        reviews_response.raise_for_status()
+        reviews = reviews_response.json()
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="GitHub read request failed") from exc
+    if pr_data.get("head", {}).get("sha") != run.commit_sha:
+        raise HTTPException(status_code=409, detail="GitHub pull request head does not match the task run commit")
+    if run.branch_name and pr_data.get("head", {}).get("ref") != run.branch_name:
+        raise HTTPException(status_code=409, detail="GitHub pull request branch does not match the task run branch")
+    if pr_data.get("base", {}).get("ref") != "main":
+        raise HTTPException(status_code=409, detail="Factory pull requests must target main")
+    latest_by_reviewer = {}
+    for review in reviews if isinstance(reviews, list) else []:
+        login = review.get("user", {}).get("login")
+        if login:
+            latest_by_reviewer[login] = review.get("state", "").upper()
+    states = set(latest_by_reviewer.values())
+    if "CHANGES_REQUESTED" in states:
+        review_state = "changes_requested"
+    elif "APPROVED" in states:
+        review_state = "approved"
+    else:
+        review_state = "pending"
+    run.github_pr_state = "merged" if pr_data.get("merged") else pr_data.get("state", "unknown")
+    run.github_review_state = review_state
+    run.github_is_draft = bool(pr_data.get("draft"))
+    run.github_synced_at = now_utc()
+    add_event(
+        session, task.id, "factory-github-read", "task.github_pr_synced",
+        task.status, task.status,
+        {"run_id": run.id, "pr_state": run.github_pr_state, "review_state": review_state, "draft": run.github_is_draft},
+    )
+    session.commit()
+    session.refresh(run)
+    return serialize_run(run)
 
 
 @app.get("/api/v1/tasks/{task_id}/runs", dependencies=[Depends(require_api_key)])

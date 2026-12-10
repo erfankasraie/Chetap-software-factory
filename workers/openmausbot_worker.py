@@ -10,6 +10,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
@@ -37,29 +38,42 @@ class WorkerConfig:
         missing = [key for key in required if not os.getenv(key)]
         if missing:
             raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")
+        api_url = os.getenv("FACTORY_API_URL", "http://127.0.0.1:8780").rstrip("/")
+        parsed_url = urlparse(api_url)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+            raise RuntimeError("FACTORY_API_URL must be an absolute HTTP(S) URL")
+        poll_seconds = float(os.getenv("FACTORY_POLL_SECONDS", "10"))
+        if poll_seconds < 1:
+            raise RuntimeError("FACTORY_POLL_SECONDS must be at least 1")
         lease_seconds = int(os.getenv("FACTORY_LEASE_SECONDS", "300"))
         heartbeat_seconds = int(os.getenv("FACTORY_HEARTBEAT_SECONDS", "60"))
         if not 60 <= lease_seconds <= 3600:
             raise RuntimeError("FACTORY_LEASE_SECONDS must be between 60 and 3600")
         if not 5 <= heartbeat_seconds < lease_seconds:
             raise RuntimeError("FACTORY_HEARTBEAT_SECONDS must be >= 5 and less than the lease")
+        worker_id = os.getenv("FACTORY_WORKER_ID", "openmausbot-worker-1")
+        if not 2 <= len(worker_id) <= 120:
+            raise RuntimeError("FACTORY_WORKER_ID must be between 2 and 120 characters")
+        run_timeout = os.getenv("OPENMAUSBOT_TIMEOUT", "45m").strip()
+        if not run_timeout:
+            raise RuntimeError("OPENMAUSBOT_TIMEOUT must not be empty")
         return cls(
-            api_url=os.getenv("FACTORY_API_URL", "http://127.0.0.1:8780").rstrip("/"),
+            api_url=api_url,
             api_key=os.environ["FACTORY_API_KEY"],
-            worker_id=os.getenv("FACTORY_WORKER_ID", "openmausbot-worker-1"),
+            worker_id=worker_id,
             openmausbot_bin=os.getenv("OPENMAUSBOT_BIN", "openmausbot"),
             openmausbot_target=os.environ["OPENMAUSBOT_TARGET"],
             export_root=Path(os.getenv("FACTORY_EXPORT_ROOT", "./factory-runs")).expanduser().resolve(),
-            poll_seconds=float(os.getenv("FACTORY_POLL_SECONDS", "10")),
+            poll_seconds=poll_seconds,
             lease_seconds=lease_seconds,
             heartbeat_seconds=heartbeat_seconds,
-            run_timeout=os.getenv("OPENMAUSBOT_TIMEOUT", "45m"),
+            run_timeout=run_timeout,
         )
 
 
 def build_task_prompt(task: dict[str, Any]) -> str:
     task_id = str(UUID(task["id"]))
-    branch = f"factory/task-{task_id[:8]}"
+    branch = f"factory/task-{task_id[:8]}-attempt-{int(task.get('attempt', 1))}"
     return f"""You are executing one assigned engineering task for Chetap Software Factory.
 
 FACTORY TASK
@@ -137,9 +151,11 @@ def classify_cli_result(stdout: str, return_code: int) -> tuple[str, str]:
 
 def safe_child_environment() -> dict[str, str]:
     env = os.environ.copy()
-    # Factory and GitHub credentials must never be inherited by the agent CLI.
-    for key in ("FACTORY_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "GIT_CONFIG_VALUE_0"):
-        env.pop(key, None)
+    # Never leak factory or GitHub credentials through inherited environment config.
+    blocked = {"FACTORY_API_KEY", "GITHUB_TOKEN", "GH_TOKEN", "GH_ENTERPRISE_TOKEN"}
+    for key in list(env):
+        if key in blocked or key.startswith("GIT_CONFIG_"):
+            env.pop(key, None)
     return env
 
 
@@ -260,6 +276,12 @@ class FactoryWorker:
                 LOG.exception("Factory API unavailable; retrying after poll interval")
                 time.sleep(self.config.poll_seconds)
 
+    def check_api(self) -> None:
+        response = self.client.get("/health")
+        response.raise_for_status()
+        if response.json().get("status") != "ok":
+            raise RuntimeError("Factory API health check returned an unexpected response")
+
 
 def check_openmausbot(config: WorkerConfig) -> int:
     result = subprocess.run(
@@ -284,15 +306,22 @@ def check_openmausbot(config: WorkerConfig) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Chetap Software Factory OpenMausBot worker")
-    parser.add_argument("--check", action="store_true", help="Check OpenMausBot connectivity and readiness")
+    parser.add_argument("--check", action="store_true", help="Check OpenMausBot and Factory API readiness")
     args = parser.parse_args()
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
     config = WorkerConfig.from_env()
-    if args.check:
-        raise SystemExit(check_openmausbot(config))
     if check_openmausbot(config) != 0:
         raise SystemExit(1)
     worker = FactoryWorker(config)
+    try:
+        worker.check_api()
+        LOG.info("Factory API is reachable")
+    except Exception:
+        worker.close()
+        raise
+    if args.check:
+        worker.close()
+        return
     try:
         worker.run_forever()
     finally:

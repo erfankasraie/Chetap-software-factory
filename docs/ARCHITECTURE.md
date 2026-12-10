@@ -16,7 +16,7 @@ The report is an agent attestation. It is not proof against a malicious or compr
 
 ## Delivery metadata
 
-Each TaskRun can persist its local validation report, branch, commit SHA and pull-request URL. Factory-owned GitHub read integration is a separate control-plane credential and must never be exposed to the OpenMausBot process.
+Each TaskRun can persist its local validation report, branch, commit SHA and pull-request URL. Factory-owned GitHub integration uses an optional read-only installation token in the API container only. It validates PR repository, base branch, head branch and commit before storing PR/review metadata; it never uploads local tests or artifacts. The token is never passed to the OpenMausBot process.
 
 ## Safety boundaries
 
@@ -24,4 +24,4 @@ Each TaskRun can persist its local validation report, branch, commit SHA and pul
 - Initial deployment is single-worker.
 - Worker can report in_review, blocked or failed; it cannot approve work as done.
 - Agents must not merge, deploy, alter branch protection or access production data.
-- Human approval and independent reviewer gates remain required before production changes.
+- Marking a task done requires a separate human approval credential and an approval record bound to the exact commit SHA. Independent reviewer verification and production release approval remain separate controls.

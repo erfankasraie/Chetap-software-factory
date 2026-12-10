@@ -8,7 +8,7 @@ An auditable, AI-assisted software delivery control plane for Chetap Print.
 - Durable worker claim/heartbeat/completion protocol with expiring leases.
 - Task audit events, bounded retries and repository allowlist.
 - Host-side OpenMausBot 0.1.195 headless CLI worker.
-- GitHub Actions CI using SHA-256-aware checkout.
+- Local-first quality gate with manual-only GitHub Actions fallback.
 
 The first rollout is intentionally single-worker and PR-oriented. It does not merge or deploy to production. Local quality checks run on the worker before any push; GitHub Actions is manual-only. The Factory records local validation evidence and delivery metadata. Live OpenMausBot execution, OS-level per-task isolation and independent reviewer verification remain pending.
 

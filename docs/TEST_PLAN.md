@@ -1,64 +1,43 @@
 # Chetap Software Factory — Test Plan
 
-## 1. Automated CI gate
+## 1. Local-first gate (default)
 
-Every push and pull request runs one combined workflow:
+All task-specific tests run on the worker's local, isolated workspace before any push or PR. The agent inspects the target repository's engineering instructions and CI definitions, runs focused tests and required full tests/lint/type-check/security/build commands locally, and reports each command, exit code, duration and a short redacted output tail. A task cannot enter in_review unless every reported local check has exit code 0. No GitHub Actions run or test artifact upload is permitted as part of this default gate.
 
-1. SHA-256-aware repository checkout.
-2. Python 3.12 dependency installation.
-3. Ruff lint.
-4. Alembic migration from an empty SQLite database.
-5. Full pytest suite against SQLite.
-6. Alembic migration from an empty PostgreSQL 16 database.
-7. Full pytest suite against PostgreSQL, including concurrent worker-claim locking.
+The report is agent-attested, not cryptographic proof. Independent reviewer execution remains required for stronger assurance.
 
-The suite covers:
-- Task creation, allowlist enforcement and guarded state transitions.
-- Worker claim, ownership, heartbeat and completion.
-- Cancellation races and rejection of late worker updates.
-- Expired lease recovery, retry attempt increments and retry exhaustion.
-- Audit event creation.
-- Production API-key enforcement on protected endpoints.
-- OpenMausBot prompt scope, result classification and credential filtering.
-- Worker environment validation.
-- Concurrent PostgreSQL claims: two workers must not receive the same queued task.
+For the Factory repository itself:
 
-## 2. Live host acceptance gate
+    pip install -e ".[dev]"
+    python scripts/local_quality_gate.py
 
-Run only after CI is green. Use a disposable task and a non-production branch.
+Use --docker for local Compose validation and Docker image build. Set FACTORY_TEST_POSTGRES_URL to include PostgreSQL tests.
 
-### API and worker preflight
+## 2. GitHub Actions fallback
 
-1. Start the Factory API and PostgreSQL stack with a unique API key.
-2. Run `openmausbot doctor --json` as the Linux user that owns the signed-in OpenMausBot session.
-3. Configure the worker environment file with mode `0600`; do not commit it.
-4. Run `chetap-factory-worker --check`. This checks the OpenMausBot runtime, Factory health endpoint and authenticated Factory policy endpoint.
-5. Start exactly one worker for the first live run.
+The workflow is workflow_dispatch only. It never runs automatically on push or pull request. Manual use is an explicit exception to the local-only policy and must be requested by a human.
 
-### End-to-end task
+## 3. API test coverage
 
-1. Submit a canary task to one of the two allowlisted Chetap Print repositories.
-2. Confirm the task enters `in_progress`, a run is created and its attempt number is 1.
-3. Confirm the worker starts a separate OpenMausBot conversation and creates a per-attempt export directory.
-4. Confirm heartbeats extend the lease while the CLI is active.
-5. Confirm the agent changes only the requested repository, runs the repository checks and reports exact outcomes.
-6. Confirm a draft PR is reported when GitHub access permits it.
-7. Confirm the Factory records the run summary and moves the task to `in_review`, `blocked` or `failed`—never directly to `done`.
-8. Confirm task events and run history are queryable through the protected API.
+- Task lifecycle, allowlist and audit history.
+- Worker ownership, heartbeat, completion and cancellation races.
+- Lease expiry, recovery and retry exhaustion.
+- Local validation report persistence and failed-check rejection.
+- No transition to review without a passing local report.
+- OpenMausBot report parsing, prompt scope and secret filtering.
+- PostgreSQL concurrent claims.
 
-### Safety and recovery checks
+## 4. Live host acceptance
 
-- Cancel a running canary task and verify late heartbeat/completion calls are rejected.
-- Expire a disposable run lease and verify the next claim abandons the old run and increments the attempt.
-- Verify retry exhaustion marks the task failed.
-- Verify an invalid API key cannot access protected endpoints.
-- Verify the agent process does not inherit Factory or GitHub token environment variables.
-- Verify no merge, deployment or production access occurs.
+1. Run openmausbot doctor --json as the signed-in Linux user.
+2. Start the Factory API and one worker.
+3. Submit a disposable task to an allowlisted repository.
+4. Confirm the agent runs all repository-required checks locally before push.
+5. Confirm local reports appear in Factory run details and no GitHub Actions workflow is triggered.
+6. Confirm draft PR metadata is recorded.
+7. Verify a failed or missing local report prevents in_review.
+8. Verify cancellation, lease recovery and API authentication.
 
-## 3. Current status and release boundary
+## 5. Release boundary
 
-- Automated CI: green on SQLite and PostgreSQL at the latest validated branch commit.
-- Live OpenMausBot host test: pending; requires the user's Chetap host and configured bot session.
-- Factory-owned GitHub check collection, enforced per-task OS/container isolation, independent reviewer and authenticated human approval: not yet implemented.
-
-Do not treat the CI result as production readiness. Keep the PR in draft until the live host acceptance gate and remaining M2–M4 controls are complete.
+Automated tests previously passed on SQLite and PostgreSQL. The latest local-validation changes must be run through scripts/local_quality_gate.py before merging. Live OpenMausBot, independent reviewer, Factory-owned GitHub reconciliation and per-task OS/container isolation remain pending.

@@ -102,6 +102,9 @@ class TaskRun(Base):
     github_review_state: Mapped[str | None] = mapped_column(String(30), nullable=True)
     github_is_draft: Mapped[bool | None] = mapped_column(nullable=True)
     github_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewer_status: Mapped[str] = mapped_column(String(24), default="pending")
+    reviewer_report: Mapped[dict] = mapped_column(JSON, default=dict)
+    reviewer_target: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
 
 class TaskApproval(Base):
@@ -201,6 +204,14 @@ class WorkerValidation(BaseModel):
     branch_name: str | None = Field(default=None, max_length=200)
 
 
+class WorkerReview(BaseModel):
+    worker_id: str = Field(min_length=2, max_length=120)
+    reviewer_target: str = Field(min_length=2, max_length=120)
+    decision: str = Field(pattern=r"^(approved|changes_requested)$")
+    findings: list[str] = Field(default_factory=list, max_length=100)
+    checks: list[LocalCheck] = Field(default_factory=list, max_length=50)
+
+
 class WorkerCompletion(BaseModel):
     worker_id: str = Field(min_length=2, max_length=120)
     outcome: str = Field(pattern=r"^(in_review|blocked|failed)$")
@@ -256,6 +267,9 @@ def serialize_run(run: TaskRun) -> dict:
         "github_review_state": run.github_review_state,
         "github_is_draft": run.github_is_draft,
         "github_synced_at": run.github_synced_at,
+        "reviewer_status": run.reviewer_status,
+        "reviewer_report": run.reviewer_report,
+        "reviewer_target": run.reviewer_target,
     }
 
 
@@ -322,8 +336,12 @@ def approve_task(
     run = session.scalar(
         select(TaskRun).where(TaskRun.task_id == task.id).order_by(TaskRun.attempt.desc()).limit(1)
     )
-    if not run or run.status != RunStatus.COMPLETED.value or run.local_validation_status != "passed" or not run.commit_sha:
-        raise HTTPException(status_code=409, detail="A completed run with passing local validation and a commit SHA is required")
+    if (
+        not run or run.status != RunStatus.COMPLETED.value
+        or run.local_validation_status != "passed" or run.reviewer_status != "approved"
+        or not run.commit_sha
+    ):
+        raise HTTPException(status_code=409, detail="A completed run with passing local validation, independent review and a commit SHA is required")
     approval = TaskApproval(
         id=str(uuid4()), task_id=task.id, approver=approver, decision="approved",
         commit_sha=run.commit_sha, note=payload.note,
@@ -484,6 +502,36 @@ def report_local_validation(run_id: UUID, payload: WorkerValidation, session: Se
     return serialize_run(run)
 
 
+@app.post("/api/v1/worker/runs/{run_id}/review", dependencies=[Depends(require_api_key)])
+def report_independent_review(run_id: UUID, payload: WorkerReview, session: Session = Depends(db_session)):
+    run = get_run_or_404(session, run_id)
+    if run.status != RunStatus.CLAIMED.value or run.worker_id != payload.worker_id:
+        raise HTTPException(status_code=409, detail="Run is not active for this worker")
+    if as_utc(run.lease_expires_at) <= now_utc():
+        raise HTTPException(status_code=409, detail="Run lease has expired")
+    task = session.get(Task, run.task_id)
+    if not task or task.status != TaskStatus.IN_PROGRESS.value:
+        raise HTTPException(status_code=409, detail="Task is no longer active")
+    if run.local_validation_status != "passed":
+        raise HTTPException(status_code=409, detail="Local validation must pass before independent review")
+    if payload.reviewer_target == "":
+        raise HTTPException(status_code=422, detail="Reviewer target is required")
+    report = payload.model_dump()
+    for check in report["checks"]:
+        check["command"] = re.sub(r"(?i)(token|secret|password)(\\s*[=:]\\s*)[^\\s]+", r"\\1\\2[REDACTED]", check["command"])[:500]
+        check["output_tail"] = re.sub(r"(?i)(authorization:\\s*bearer\\s+|token\\s*[=:]\\s*|password\\s*[=:]\\s*)[^\\s]+", r"\\1[REDACTED]", check["output_tail"])[:2_000]
+    run.reviewer_status = payload.decision
+    run.reviewer_target = payload.reviewer_target
+    run.reviewer_report = report
+    add_event(
+        session, task.id, payload.reviewer_target, "task.independent_review_reported",
+        task.status, task.status, {"run_id": run.id, "decision": payload.decision, "finding_count": len(payload.findings)},
+    )
+    session.commit()
+    session.refresh(run)
+    return serialize_run(run)
+
+
 @app.post("/api/v1/worker/runs/{run_id}/complete", dependencies=[Depends(require_api_key)])
 def complete_run(run_id: UUID, payload: WorkerCompletion, session: Session = Depends(db_session)):
     run = get_run_or_404(session, run_id)
@@ -499,6 +547,8 @@ def complete_run(run_id: UUID, payload: WorkerCompletion, session: Session = Dep
         raise HTTPException(status_code=409, detail="Task is no longer active")
     if payload.outcome == "in_review" and run.local_validation_status != "passed":
         raise HTTPException(status_code=409, detail="A passing local validation report is required before review")
+    if payload.outcome == "in_review" and run.reviewer_status != "approved":
+        raise HTTPException(status_code=409, detail="Independent reviewer approval is required before review")
     previous = task.status
     task.status = payload.outcome
     task.updated_at = now
@@ -606,6 +656,7 @@ def policies():
     return {
         "production_deploy_requires_human_approval": True,
         "human_approval_required_to_mark_done": True,
+        "independent_reviewer_required": True,
         "local_tests_run_on_worker": True,
         "github_actions_auto_triggered": False,
         "factory_github_read_integration": bool(settings.factory_github_token),

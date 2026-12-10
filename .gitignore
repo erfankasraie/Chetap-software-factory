@@ -8,3 +8,4 @@ factory.db
 .coverage
 dist/
 build/
+.factory-local/

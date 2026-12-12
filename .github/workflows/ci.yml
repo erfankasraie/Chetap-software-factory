@@ -1,0 +1,72 @@
+name: Factory CI
+
+# Local quality gates run on the worker machine. GitHub Actions is opt-in only
+# and must never be treated as the pre-push test gate.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: factory
+          POSTGRES_USER: factory
+          POSTGRES_PASSWORD: factory-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U factory -d factory"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout SHA-256 Git repository
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH_HEADER" fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Apply SQLite schema migrations
+        env:
+          DATABASE_URL: sqlite:///./factory-ci.db
+          ENVIRONMENT: production
+        run: alembic upgrade head
+      - name: Test SQLite
+        env:
+          DATABASE_URL: sqlite:///./factory-ci.db
+          ENVIRONMENT: development
+        run: pytest
+      - name: Apply PostgreSQL schema migrations
+        env:
+          DATABASE_URL: postgresql+psycopg://factory:factory-ci-password@localhost:5432/factory
+          ENVIRONMENT: production
+        run: alembic upgrade head
+      - name: Test PostgreSQL
+        env:
+          DATABASE_URL: postgresql+psycopg://factory:factory-ci-password@localhost:5432/factory
+          ENVIRONMENT: development
+        run: pytest
+      - name: Validate Compose configuration
+        env:
+          POSTGRES_PASSWORD: factory-ci-password
+          FACTORY_API_KEY: factory-ci-api-key
+        run: docker compose config --quiet
+      - name: Build production API image
+        run: docker build --tag chetap-factory-ci .

@@ -618,6 +618,11 @@ async fn run_agent(state_dir: &Path, interval_seconds: u64) -> AgentResult<()> {
     let client = http_client()?;
     let interval = Duration::from_secs(interval_seconds);
 
+    #[cfg(unix)]
+    let mut terminate = tokio::signal::unix::signal(
+        tokio::signal::unix::SignalKind::terminate(),
+    )?;
+
     println!(
         "Host Agent running: agent={} interval={}s; no command-execution capability is enabled.",
         state.agent_id, interval_seconds
@@ -634,6 +639,21 @@ async fn run_agent(state_dir: &Path, interval_seconds: u64) -> AgentResult<()> {
             }
         }
 
+        #[cfg(unix)]
+        tokio::select! {
+            _ = sleep(interval) => {}
+            signal = tokio::signal::ctrl_c() => {
+                signal?;
+                println!("Host Agent stopped.");
+                return Ok(());
+            }
+            _ = terminate.recv() => {
+                println!("Host Agent received SIGTERM and stopped.");
+                return Ok(());
+            }
+        }
+
+        #[cfg(not(unix))]
         tokio::select! {
             _ = sleep(interval) => {}
             signal = tokio::signal::ctrl_c() => {

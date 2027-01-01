@@ -164,6 +164,7 @@ export function IntegrationsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [deviceFlow, setDeviceFlow] = useState<DeviceFlow | null>(null);
   const [cloudflareWaitingSince, setCloudflareWaitingSince] = useState<number | null>(null);
+  const [cloudflareAuthorizationUrl, setCloudflareAuthorizationUrl] = useState<string | null>(null);
   const [cloudflareScopes, setCloudflareScopes] = useState<string[]>([
     "openid",
     "account.read",
@@ -309,12 +310,12 @@ export function IntegrationsPanel() {
         method: "POST",
       });
       setDeviceFlow(flow);
-      if (popup) {
-        popup.location.href = flow.verification_uri;
-      } else {
-        window.location.href = flow.verification_uri;
-      }
-      setNotice("کد را در صفحه GitHub وارد و دسترسی‌های درخواستی را تأیید کنید.");
+      if (popup) popup.location.href = flow.verification_uri;
+      setNotice(
+        popup
+          ? "کد را در صفحه GitHub وارد و دسترسی‌های درخواستی را تأیید کنید."
+          : "مرورگر پنجره جدید را مسدود کرد؛ از لینک تأیید داخل پنل استفاده کن."
+      );
     } catch (cause) {
       popup?.close();
       setError(cause instanceof Error ? cause.message : "شروع اتصال GitHub ناموفق بود.");
@@ -338,15 +339,17 @@ export function IntegrationsPanel() {
           body: JSON.stringify({ scopes: cloudflareScopes }),
         },
       );
+      setCloudflareAuthorizationUrl(result.authorization_url);
       if (popup) {
         popup.location.href = result.authorization_url;
+        setCloudflareWaitingSince(Date.now());
+        setNotice("در پنجره Cloudflare وارد شو و دسترسی‌ها را تأیید کن.");
       } else {
-        window.location.href = result.authorization_url;
+        setNotice("مرورگر پنجره جدید را مسدود کرد؛ لینک ورود Cloudflare در همین پنل آماده است.");
       }
-      setCloudflareWaitingSince(Date.now());
-      setNotice("در پنجره Cloudflare وارد شوید و دسترسی‌ها را تأیید کنید.");
     } catch (cause) {
       popup?.close();
+      setCloudflareAuthorizationUrl(null);
       setError(cause instanceof Error ? cause.message : "شروع اتصال Cloudflare ناموفق بود.");
     } finally {
       setBusy(null);
@@ -631,6 +634,12 @@ export function IntegrationsPanel() {
               <span><strong>dns.write</strong><small>مدیریت DNS؛ هر تغییر نیازمند تأیید جداگانه است</small></span>
             </label>
           </div>
+          {cloudflareAuthorizationUrl && cloudflareWaitingSince === null && (
+            <div className="install-hint">
+              <span>برای ادامه، لینک مجوز Cloudflare را در یک پنجره جدید باز کن.</span>
+              <a href={cloudflareAuthorizationUrl} target="_blank" rel="noreferrer">بازکردن صفحه مجوز Cloudflare ↗</a>
+            </div>
+          )}
           <div className="provider-footer">
             <button className="button button-primary cloudflare-button" onClick={() => void startCloudflare()} disabled={!snapshot?.providers.cloudflare_configured || busy === "cloudflare" || cloudflareWaitingSince !== null}>
               {busy === "cloudflare" ? "در حال شروع…" : cloudflareWaitingSince !== null ? "منتظر تأیید Cloudflare…" : "اتصال Cloudflare"}

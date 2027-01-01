@@ -1,0 +1,26 @@
+schema_version: 1
+
+project:
+  key: sample-worker
+  name: Sample Background Worker
+
+components:
+  - key: events-worker
+    name: Events Worker
+    type: worker
+    root: services/events
+    triggers:
+      - services/events/**
+    depends_on: []
+    tests:
+      quick:
+        - id: lint-worker
+          tool: python.ruff
+          working_directory: .
+          inputs:
+            paths:
+              - .
+    contracts:
+      consumes:
+        - id: com.example.orders.events
+          version: v1.2

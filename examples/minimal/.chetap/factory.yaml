@@ -1,0 +1,56 @@
+schema_version: 1
+
+project:
+  key: sample-rust-service
+  name: Sample Rust Service
+  version: 1.0.0
+
+repository:
+  provider: github
+  default_branch: main
+
+components:
+  - key: api
+    name: API
+    type: service
+    root: .
+    triggers:
+      - src/**
+      - tests/**
+      - Cargo.toml
+      - Cargo.lock
+    depends_on: []
+    build:
+      - id: release-build
+        tool: rust.cargo
+        inputs:
+          subcommand: build
+          package: api
+          locked: true
+        timeout_seconds: 1200
+    tests:
+      quick:
+        - id: quick-tests
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: api
+            locked: true
+          timeout_seconds: 600
+      full:
+        - id: workspace-tests
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            all_targets: true
+            locked: true
+          timeout_seconds: 1800
+      lint:
+        - id: clippy
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: api
+            all_targets: true
+            locked: true
+          timeout_seconds: 900

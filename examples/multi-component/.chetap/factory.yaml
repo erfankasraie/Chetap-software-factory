@@ -1,0 +1,96 @@
+schema_version: 1
+
+project:
+  key: sample-print-platform
+  name: Sample Print Platform
+  version: 1.0.0
+
+repository:
+  provider: github
+  default_branch: main
+
+components:
+  - key: server-api
+    name: Server API
+    type: service
+    root: .
+    triggers:
+      - app/**
+      - migrations/**
+      - tests/**
+      - pyproject.toml
+      - Dockerfile
+    depends_on: []
+    build:
+      - id: api-image
+        tool: container.build
+        inputs:
+          dockerfile: Dockerfile
+          context: .
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: api-quick
+          tool: python.pytest
+          inputs:
+            paths:
+              - tests/test_health.py
+              - tests/test_auth.py
+            quiet: true
+          timeout_seconds: 600
+      full:
+        - id: api-full
+          tool: python.pytest
+          inputs:
+            paths:
+              - tests
+            quiet: true
+          timeout_seconds: 3600
+      lint:
+        - id: api-lint
+          tool: python.ruff
+          inputs:
+            paths:
+              - app
+              - tests
+          timeout_seconds: 600
+    contracts:
+      provides:
+        - id: com.chetap.print.server-api
+          version: v1
+
+  - key: customer-portal
+    name: Customer Portal
+    type: web_application
+    root: customer-portal
+    triggers:
+      - customer-portal/**
+    depends_on:
+      - server-api
+    build:
+      - id: portal-build
+        tool: node.npm_script
+        working_directory: .
+        inputs:
+          script: build
+          package_manager: npm
+        timeout_seconds: 1200
+    tests:
+      quick:
+        - id: portal-test
+          tool: node.npm_script
+          inputs:
+            script: test
+            package_manager: npm
+          timeout_seconds: 900
+      full:
+        - id: portal-ci
+          tool: node.npm_script
+          inputs:
+            script: test:ci
+            package_manager: npm
+          timeout_seconds: 1800
+    contracts:
+      consumes:
+        - id: com.chetap.print.server-api
+          version: v1

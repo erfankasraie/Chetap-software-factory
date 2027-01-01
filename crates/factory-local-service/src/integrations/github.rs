@@ -354,10 +354,18 @@ pub(crate) async fn load_github_tokens(
         return Err(api_error(StatusCode::UNAUTHORIZED, "reconnect_required"));
     }
 
-    let refreshed = client
-        .refresh_user_token(refresh_token)
-        .await
-        .map_err(github_error)?;
+    let refreshed = match client.refresh_user_token(refresh_token).await {
+        Ok(tokens) => tokens,
+        Err(GitHubProviderError::AuthorizationRejected | GitHubProviderError::HttpStatus(401)) => {
+            let _ = state
+                .store
+                .lock()
+                .await
+                .mark_provider_connection_needs_attention(&connection.id);
+            return Err(api_error(StatusCode::UNAUTHORIZED, "reconnect_required"));
+        }
+        Err(error) => return Err(github_error(error)),
+    };
     let (access_expiry, refresh_expiry) = refreshed.expiry_timestamps(now);
     let refreshed_tokens = refreshed
         .into_core_token_set(now)

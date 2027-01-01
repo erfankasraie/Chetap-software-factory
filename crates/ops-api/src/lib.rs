@@ -129,7 +129,8 @@ async fn list_audit_events(
     headers: HeaderMap,
     Query(query): Query<AuditQuery>,
 ) -> auth::ApiResult<Json<Value>> {
-    let _viewer = auth::authenticate(&headers, &state.pool).await?;
+    let viewer = auth::authenticate(&headers, &state.pool).await?;
+    auth::require_any_role(&viewer, &["owner", "admin", "operator"])?;
     let limit = query.limit.unwrap_or(20).clamp(1, 50);
 
     let events = sqlx::query_scalar::<_, SqlJson<Value>>(

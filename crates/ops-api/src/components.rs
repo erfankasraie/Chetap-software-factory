@@ -518,6 +518,13 @@ mod tests {
         ).expect("impact should be conservative");
         assert!(plan.requires_full_validation);
         assert!(plan.manual_gates.contains(&"client-hardware-acceptance".to_owned()));
+        let manual = plan
+            .affected_components
+            .iter()
+            .find(|component| component.key == "client-hardware-acceptance")
+            .expect("hardware acceptance component should be affected");
+        assert!(manual.manual);
+        assert_eq!(manual.manual_gates.len(), 4);
     }
 
 

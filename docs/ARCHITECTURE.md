@@ -6,8 +6,8 @@ Chetap Software Factory is a local-first application with one shared Rust Core. 
 
 ```text
        Tauri Desktop        CLI       Local Web Console
-              \             |              /
-               \            |             /
+              \\             |              /
+               \\            |             /
                     Rust Core
                        |
        +---------------+----------------+
@@ -18,17 +18,17 @@ Chetap Software Factory is a local-first application with one shared Rust Core. 
        +---------------+----------------+
                        |
               Local Execution Engine
-                /              \
+                /              \\
         Native Processes     Optional OCI
         Build / Test         Docker / Podman
-                \              /
+                \\              /
                  Preview Runtime
                        |
                Artifact & Release
                   Store
                        |
                 Deploy Orchestrator
-                 /             \
+                 /             \\
           Local Targets      Remote Targets
                               SSH / Broker
 
@@ -76,7 +76,7 @@ Typed deployment plans, target adapters, preflight, activation, health verificat
 Optional provider adapters. Provider SDKs and credentials must not leak into the core domain model.
 
 ### Existing transitional crates
-- `ops-api`: refactor its reusable authentication, audit, and typed API foundations into the local service; remove mandatory remote-control-plane assumptions.
+- `ops-api`: refactor its reusable typed API, auth, audit, and policy foundations into the local service; remove mandatory remote-control-plane assumptions.
 - `ops-agent`: do not require it for local execution. Reassess it as a constrained remote deployment endpoint only if SSH-only deployment cannot meet a documented requirement.
 - Runner protocol: preserve useful lease, identity, and bounded-execution lessons, but do not make remote runners part of the product's normal execution path.
 
@@ -112,6 +112,18 @@ Large artifacts and logs live in the filesystem/object store; SQLite stores meta
 - Evidence for a dirty working tree must include a stable diff/content digest or be marked non-reproducible.
 - Provider operations are optional and use least-privilege credentials.
 - A new commit invalidates prior commit-specific validation and review approval.
+
+## Provider connections and credentials
+
+The Integrations experience is implemented by Rust provider adapters behind Core-owned interfaces. See [Provider Connections](PROVIDER-CONNECTIONS.md) for the accepted GitHub and Cloudflare connection flows.
+
+- GitHub uses a Chetap-owned GitHub App with Device Flow for local desktop/CLI authorization; users then select App installations and repositories.
+- Cloudflare uses OAuth Authorization Code with PKCE and a short-lived loopback callback. A narrowly scoped API token is an advanced fallback only until the product OAuth client is registered.
+- Public client IDs may be shipped in the application; client secrets and private signing keys must never be embedded in desktop binaries.
+- Access/refresh tokens and API tokens live in the OS credential manager. SQLite stores opaque references and non-secret metadata only.
+- The local service performs token exchange, refresh, revocation, and provider API calls. The UI never receives raw credentials.
+- Connections grant capabilities, not blanket permission to act. Writes remain explicit and auditable.
+- Provider credentials are never inherited by untrusted build/test subprocesses.
 
 ## Artifact and release invariants
 

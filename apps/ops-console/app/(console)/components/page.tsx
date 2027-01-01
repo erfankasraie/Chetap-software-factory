@@ -117,20 +117,19 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
         <>
           <section className="component-grid">
             {catalog.components.map((component) => {
-              const definition = component.manifest;
-              const status = operationalLabel(definition.operational_status, githubConfigured);
-              const quickCount = definition.profiles.quick?.length ?? 0;
-              const fullCount = definition.profiles.full?.length ?? 0;
+              const status = operationalLabel(component.operational_status, githubConfigured);
+              const hasQuick = component.profiles.includes("quick");
+              const hasFull = component.profiles.includes("full");
               return (
                 <article className="panel component-card" key={component.id}>
                   <div className="component-card-heading">
                     <div>
                       <span className="page-kicker">{component.repository}</span>
-                      <h2>{definition.name}</h2>
+                      <h2>{component.name}</h2>
                     </div>
                     <StatusPill label={status.label} tone={status.tone} />
                   </div>
-                  <p className="component-description">{definition.description}</p>
+                  <p className="component-description">{component.description}</p>
                   <div className="component-key-row">
                     <code>{component.key}</code>
                     <span>{kindLabel(component.kind)}</span>
@@ -138,8 +137,8 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
                   <div className="component-meta-grid">
                     <div><small>مسیر ریشه</small><strong dir="ltr">{component.root_path}</strong></div>
                     <div><small>شاخه پایه</small><strong dir="ltr">{component.default_branch}</strong></div>
-                    <div><small>Quick commands</small><strong>{new Intl.NumberFormat("fa-IR").format(quickCount)}</strong></div>
-                    <div><small>Full commands</small><strong>{new Intl.NumberFormat("fa-IR").format(fullCount)}</strong></div>
+                    <div><small>Quick profile</small><strong>{hasQuick ? "فعال" : "ندارد"}</strong></div>
+                    <div><small>Full profile</small><strong>{hasFull ? "فعال" : "ندارد"}</strong></div>
                   </div>
                   {component.dependencies.length > 0 ? (
                     <div className="component-detail-block">
@@ -148,16 +147,16 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
                     </div>
                   ) : null}
                   <div className="component-detail-block">
-                    <small>مسیرهای محرک · {definition.trigger_paths.length}</small>
+                    <small>مسیرهای محرک · {component.trigger_paths.length}</small>
                     <div className="component-chip-list">
-                      {definition.trigger_paths.slice(0, 4).map((path) => <code key={path}>{path}</code>)}
-                      {definition.trigger_paths.length > 4 ? <span>+{definition.trigger_paths.length - 4}</span> : null}
+                      {component.trigger_paths.slice(0, 4).map((path) => <code key={path}>{path}</code>)}
+                      {component.trigger_paths.length > 4 ? <span>+{component.trigger_paths.length - 4}</span> : null}
                     </div>
                   </div>
-                  {definition.manual_gates.length > 0 ? (
+                  {component.manual_gates.length > 0 ? (
                     <div className="component-manual-gates">
                       <strong>گیت پذیرش دستی</strong>
-                      {definition.manual_gates.map((gate) => <small key={gate}>{gate}</small>)}
+                      {component.manual_gates.map((gate) => <small key={gate}>{gate}</small>)}
                     </div>
                   ) : null}
                   <div className="component-card-footer">

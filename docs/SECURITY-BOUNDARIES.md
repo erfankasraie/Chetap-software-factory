@@ -28,7 +28,7 @@ Chetap Software Factory runs on a developer-controlled machine but frequently ha
 - Store tokens in the OS credential manager/keychain; SQLite may contain only opaque credential references and non-secret connection metadata.
 - Never put credentials in browser storage, URLs, repository files, environment dumps, process arguments, build/test child-process environments, logs, crash reports, or diagnostic bundles.
 - The local service owns OAuth callbacks, token exchange, refresh, revocation, and provider API calls; the UI receives only safe connection metadata.
-- Validate OAuth state and PKCE; bind callback listeners to loopback on an ephemeral port and close them immediately after use.
+- Validate OAuth state and PKCE; bind callback handling to the exact pre-registered loopback host, fixed port, and path, and reject unexpected Host values. Use one-time, short-lived transactions. Cloudflare HTTP loopback compatibility remains a release gate; do not weaken callback validation if the provider rejects it.
 - Use least-privilege scopes and explicit resource selection. Do not request broad permissions by default.
 - Redact authorization headers and token-shaped values at every logging boundary.
 - Disconnect deletes local credential material and metadata and offers provider-side revocation where supported.

@@ -45,7 +45,7 @@ Subsequent sessions use:
 - `GET /api/v1/auth/me` with `Authorization: Bearer <token>`.
 - `POST /api/v1/auth/logout` to revoke the current session.
 
-Session tokens are random opaque values. Only SHA-256 digests are persisted. Passwords are hashed with Argon2id.
+Session tokens are random opaque values. Only SHA-256 digests are persisted. Passwords are hashed with Argon2id. Login attempts are throttled by the SHA-256 digest of the normalized email identity: at most five unsuccessful attempts are accepted in a 15-minute window, and a successful login clears that identity's failure counter. Further attempts receive HTTP 429 until the window expires. This is not source-IP throttling; do not expose the API publicly until a trusted proxy and network-level access policy are configured.
 
 ## Host Agent enrollment and heartbeat
 

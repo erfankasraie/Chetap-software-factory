@@ -94,6 +94,7 @@ async fn list_components(
                     ), '[]'::json),
                     'build_step_count', jsonb_array_length(COALESCE(component.manifest->'build', '[]'::jsonb)),
                     'manual_gates', COALESCE(component.manifest->'manual_gates', '[]'::jsonb),
+                    'delivery', component.manifest->'delivery',
                     'repository', repository.full_name,
                     'default_branch', repository.default_branch,
                     'repository_available', repository.available,

@@ -315,6 +315,11 @@ if ! grep -q "Heartbeat accepted: agent=$agent_binary_id sequence=1" <<< "$agent
   exit 1
 fi
 docker rm "$agent_container" >/dev/null
+python3 - "$agent_state_dir/agent-state.json" <<'PY'
+import json, sys
+state = json.load(open(sys.argv[1], encoding="utf-8"))
+assert state["sequence"] == 1, state
+PY
 printf 'Ready: Rust Host Agent enrollment, private-key storage, and signed heartbeat\n'
 
 curl --connect-timeout 2 --max-time 10 --fail --silent \

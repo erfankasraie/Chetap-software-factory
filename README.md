@@ -80,7 +80,7 @@ Build the host-side Agent with `cargo build --release -p chetap-ops-agent`. Its 
 This is the initial foundation, not a production operations system.
 
 - The console currently uses clearly labelled demonstration data.
-- The Rust Host Agent binary and restricted systemd unit template are implemented, but no production Host Agent, runner, GitHub App, Cloudflare account, or production server is connected.
+- The Rust Host Agent binary and restricted systemd unit template are implemented, including local key protection, single-process locking, graceful SIGTERM handling, and signed heartbeats; no production Host Agent, runner, GitHub App, Cloudflare account, or production server is connected.
 - PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
 - The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, and host inventory endpoints.
 - No deploy, merge, rollback, host-shell, arbitrary command execution, or destructive action is exposed by this foundation.

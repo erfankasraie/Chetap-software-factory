@@ -44,6 +44,7 @@ export type OpsSystem = {
     hosts: number;
     agents: number;
     repositories: number;
+    components: number;
     jobs: number;
   };
   capabilities: Record<string, boolean>;

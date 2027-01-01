@@ -38,7 +38,7 @@ pub(crate) struct AppState {
     pub(crate) github: Option<GitHubAppClient>,
     pub(crate) cloudflare: Option<CloudflareOAuthClient>,
     pub(crate) pending_github:
-        Arc<Mutex<std::collections::HashMap<String, chetap_factory_provider_github::DeviceAuthorization>>>,
+        Arc<Mutex<std::collections::HashMap<String, PendingGitHubDeviceFlow>>>,
     pub(crate) pending_cloudflare:
         Arc<Mutex<std::collections::HashMap<String, PendingCloudflareAuthorization>>>,
 }
@@ -46,6 +46,11 @@ pub(crate) struct AppState {
 pub(crate) struct PendingCloudflareAuthorization {
     pub(crate) transaction: chetap_factory_core::OAuthTransaction,
     pub(crate) requested_scopes: Vec<String>,
+}
+
+pub(crate) struct PendingGitHubDeviceFlow {
+    pub(crate) authorization: chetap_factory_provider_github::DeviceAuthorization,
+    pub(crate) next_poll_at_unix: i64,
 }
 
 #[derive(Clone)]

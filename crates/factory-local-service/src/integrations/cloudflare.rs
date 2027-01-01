@@ -17,7 +17,7 @@ use crate::{
     AppState,
     PendingCloudflareAuthorization,
     integrations::{
-        ApiError, api_error, get_connection, unix_now,
+        ApiError, api_error, get_connection, preserve_refresh_token, unix_now,
     },
 };
 
@@ -378,16 +378,7 @@ pub(crate) async fn load_cloudflare_tokens(
         .into_core_token_set(now)
         .map_err(cloudflare_error)?;
 
-    // Some OAuth providers rotate refresh tokens, while others omit the field
-    // when the existing refresh token remains valid. Never discard a working
-    // credential merely because the response omitted an optional field.
-    if refreshed_tokens.refresh_token.is_none() {
-        refreshed_tokens.refresh_token = tokens.refresh_token.take();
-    }
-    if refreshed_tokens.refresh_token_expires_at_unix.is_none() {
-        refreshed_tokens.refresh_token_expires_at_unix =
-            tokens.refresh_token_expires_at_unix;
-    }
+    preserve_refresh_token(&mut tokens, &mut refreshed_tokens);
 
     client
         .authenticated_user(&refreshed_tokens.access_token)

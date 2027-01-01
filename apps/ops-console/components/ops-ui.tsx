@@ -7,8 +7,8 @@ export function DataModeNotice() {
     <section className="data-mode-notice" role="note">
       <span className="notice-mark">i</span>
       <div>
-        <strong>نسخه پایه — داده زنده هنوز متصل نیست</strong>
-        <p>اعداد، میزبان‌ها، اجراها و محیط‌های این پنل نمایشی‌اند. هنوز هیچ PR، Runner، سرور یا حساب Cloudflare به این نسخه وصل نشده است.</p>
+        <strong>این بخش هنوز داده زنده ندارد</strong>
+        <p>محتوای این صفحه برای نمایش ساختار رابط کاربری است. اتصال GitHub، Runner، رجیستری آرتیفکت و Cloudflare هنوز فعال نشده و هیچ عملیات واقعی در این بخش انجام نمی‌شود.</p>
       </div>
     </section>
   );

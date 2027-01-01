@@ -229,6 +229,10 @@ export function IntegrationsPanel() {
         if (result.status === "connected") {
           setNotice("حساب GitHub با نام " + result.login + " متصل شد.");
           setDeviceFlow(null);
+          setSelections((current) => ({
+            ...current,
+            [result.connection.id]: result.connection.resources,
+          }));
           await refresh();
           return;
         }
@@ -280,7 +284,12 @@ export function IntegrationsPanel() {
           setSelections((current) => {
             const next = { ...current };
             for (const connection of data.connections) {
-              if (!next[connection.id]) next[connection.id] = connection.resources;
+              const isNewCloudflareConnection =
+                connection.provider === "cloudflare" &&
+                connection.connected_at_unix >= Math.floor(cloudflareWaitingSince / 1000) - 2;
+              if (isNewCloudflareConnection || !next[connection.id]) {
+                next[connection.id] = connection.resources;
+              }
             }
             return next;
           });
@@ -512,6 +521,11 @@ export function IntegrationsPanel() {
     try {
       await api("/api/v1/integrations/" + encodeURIComponent(connection.id), {
         method: "DELETE",
+      });
+      setSelections((current) => {
+        const next = { ...current };
+        delete next[connection.id];
+        return next;
       });
       await refresh();
       setNotice("اتصال قطع شد و اعتبارنامه محلی حذف شد.");

@@ -117,6 +117,7 @@ export function ComponentImpactForm({
                 <div className="component-impact-tags">
                   <span>{component.recommended_profile}</span>
                   {component.manual ? <span className="manual-tag">Manual Gate</span> : null}
+                  {component.manual_gates.map((gate) => <small className="component-manual-gate-detail" key={gate}>{gate}</small>)}
                 </div>
               </article>
             ))}

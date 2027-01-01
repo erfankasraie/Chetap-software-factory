@@ -41,9 +41,9 @@ Use Cloudflare OAuth 2.0 Authorization Code with PKCE (S256), the supported flow
 4. The UI displays the authenticated Cloudflare identity and lets the user select the accounts and zones that Factory may use.
 5. Factory records the granted scopes and verifies the connection with a harmless read-only request.
 
-Cloudflare OAuth requires a registered OAuth client for the product. To serve arbitrary Factory users, Chetap must make the client public; Cloudflare requires a verified client URL domain and the required public-client metadata before that change. The client ID is public configuration; the client secret must not be shipped in a desktop app. Use only the PKCE public-client flow and an exactly registered redirect URI. This registration and verification is a release prerequisite, not something each end user should have to do. Until it is complete, the UI may offer a clearly marked advanced fallback for a user-created, narrowly scoped Cloudflare API token. That token must be verified and stored in the OS credential store; never ask for a Global API Key.
+Cloudflare OAuth requires a registered OAuth client for the product. Use response type `code`, grant types `authorization_code` and `refresh_token`, and token endpoint authentication method `none` for the public PKCE client. To serve arbitrary Factory users, Chetap must make the client public; Cloudflare requires a client name, logo, Client URL, scopes, and verified Client URL domain before that change. The client ID is public configuration; the client secret must not be shipped in a desktop app. Public visibility is permanent. Use an exactly registered redirect URI. Cloudflare's current self-managed OAuth documentation shows an HTTPS redirect example and does not explicitly confirm loopback HTTP support; accepting the app's fixed loopback callback is therefore a release gate. If rejected, implement a reviewed HTTPS callback relay.
 
-Request scopes incrementally for concrete capabilities (for example, Workers/Pages deployment, DNS management, or Tunnel management). Do not request all account permissions by default. Resource selection is separate from OAuth scopes: users must choose the accounts/zones/projects the Factory should operate on.
+Request scopes incrementally for concrete capabilities (for example, Workers script deployment or DNS management). Treat Cloudflare's live `GET /oauth/scopes` response as the source of truth for scope IDs; do not hardcode guessed scope names. The local UI currently makes `openid` and account discovery mandatory, with zone read and optional Worker/DNS write permissions. Resource selection is separate from OAuth scopes: users must choose the accounts/zones/projects the Factory should operate on.
 
 ## Shared credential and session model
 
@@ -87,10 +87,10 @@ Chetap must register and maintain the GitHub App and Cloudflare OAuth client, pu
 
 The first Core slice now provides:
 - A provider-neutral connection record with typed GitHub/Cloudflare capabilities, granted scopes, selected resources, expiry, and explicit `pending_verification`, `connected`, and `needs_attention` states.
-- SQLite schema migration from version 1 to version 2 for provider connection metadata.
+- SQLite schema migrations through version 3 for provider connection metadata and separate access/refresh-token lifetimes.
 - An OS credential-store interface and a `SystemCredentialStore` backed by the platform keychain/credential manager/Secret Service. There is no plaintext-file fallback.
 - A short-lived in-memory OAuth transaction primitive with cryptographic state, PKCE S256 verifier/challenge, constant-time state comparison, expiration checks, and secret redaction/zeroization.
 - Token-set serialization into the secure credential store, zeroization of temporary serialized buffers, and opaque credential references in SQLite.
 - Explicit return of replaced/removed credential references so callers can delete the old keychain entries during reconnect/disconnect.
 
-The OAuth HTTP exchanges, GitHub device polling, Cloudflare PKCE callback/token exchange, provider resource discovery, local-service endpoints, and Settings UI are not implemented yet. The Core storage primitives must not be presented as a working account connection until those pieces and provider verification are complete.
+The current code also contains GitHub Device Flow, Cloudflare PKCE exchange, local loopback API routes, token refresh, account/zone/repository discovery, parent-resource validation, disconnect, and a standalone Integrations Console. This is an implementation slice, not yet a release-ready integration: provider app registration, Cloudflare loopback redirect compatibility, format/build/test/Clippy, and a per-installation local session handshake still need validation.

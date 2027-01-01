@@ -6,6 +6,7 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [x] Approve Local-First, Desktop + CLI + local web console product direction.
 - [x] Define shared Rust Core and optional provider adapters.
 - [x] Preserve the existing Factory Manifest and dependency-aware component model.
+- [x] Define GitHub and Cloudflare first-party connection flows and credential boundaries.
 - [ ] Audit the current workspace and identify reusable versus transitional Ops code.
 - [ ] Establish the Apache-2.0 licensing and third-party attribution review.
 - [ ] Define supported OS and minimum runtime requirements.
@@ -14,10 +15,12 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 ## Milestone 1 — Local Core Foundation
 - [x] Introduce the initial shared Rust Core crate and project-registry API (broader service interfaces remain in progress).
 - [x] Introduce the first SQLite schema migration and local database path support (OS data-directory integration is in the CLI).
-- [ ] Complete project/repository registration and local Git status discovery.\n- [x] Add initial local Git working-tree registration and list/unregister operations.
+- [ ] Complete project/repository registration and local Git status discovery.
+- [x] Add initial local Git working-tree registration and list/unregister operations.
 - [ ] Integrate the existing Manifest crate with exact-commit and working-tree validation.
 - [x] Add an initial CLI backed by the shared Core (project add/list/remove).
-- [ ] Provide structured events, logs, cancellation, and operation history.\n- [ ] Run local formatting, tests, and Clippy for the first Core/CLI slice.
+- [ ] Provide structured events, logs, cancellation, and operation history.
+- [ ] Run local formatting, tests, and Clippy for the first Core/CLI slice.
 - [ ] Prove offline project discovery and manifest validation.
 
 ## Milestone 2 — Native Local Execution
@@ -68,7 +71,6 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [ ] Establish community issue templates and reproducible bug-report bundles.
 
 ## Release gates
-
 - No mandatory hosted runner, cloud account, or VPS.
 - No public listener by default.
 - No manifest-driven arbitrary shell execution.

@@ -1,7 +1,4 @@
-use std::{
-    fs,
-    path::PathBuf,
-};
+use std::{fs, path::PathBuf};
 
 use axum::{
     Json,
@@ -18,8 +15,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    PendingExecutionPlan,
-    integrations::{ApiError, api_error, unix_now},
+    integrations::{ApiError, PendingExecutionPlan, api_error, unix_now},
 };
 
 const PLAN_LIFETIME_SECONDS: i64 = 300;
@@ -140,7 +136,7 @@ pub(crate) async fn projects_list(
                         })
                         .collect(),
                 ),
-                Err(error) => ( "unavailable", Some(error), Vec::new() ),
+                Err(error) => ("unavailable", Some(error), Vec::new()),
             };
 
         summaries.push(ProjectSummary {
@@ -190,7 +186,10 @@ pub(crate) async fn execution_plan_create(
         .map_err(|_| api_error(StatusCode::UNPROCESSABLE_ENTITY, "execution_plan_invalid"))?;
 
     if plan.steps().is_empty() || plan.steps().len() > MAX_PLAN_STEPS {
-        return Err(api_error(StatusCode::UNPROCESSABLE_ENTITY, "execution_plan_step_limit"));
+        return Err(api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "execution_plan_step_limit",
+        ));
     }
 
     let now = unix_now()?;
@@ -221,7 +220,10 @@ pub(crate) async fn execution_plan_create(
         let mut pending = state.pending_execution_plans.lock().await;
         pending.retain(|_, value| value.expires_at_unix > now);
         if pending.len() >= MAX_PENDING_PLANS {
-            return Err(api_error(StatusCode::TOO_MANY_REQUESTS, "too_many_pending_execution_plans"));
+            return Err(api_error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too_many_pending_execution_plans",
+            ));
         }
         pending.insert(
             plan_id.clone(),
@@ -254,7 +256,10 @@ pub(crate) async fn execution_plan_run(
     Json(request): Json<ExecuteRequest>,
 ) -> Result<Json<ExecutionResponse>, (StatusCode, Json<ApiError>)> {
     if !request.confirmed {
-        return Err(api_error(StatusCode::BAD_REQUEST, "explicit_confirmation_required"));
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "explicit_confirmation_required",
+        ));
     }
 
     // Only one local native run may execute at a time. The owned guard is moved

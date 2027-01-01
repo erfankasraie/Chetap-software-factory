@@ -38,6 +38,9 @@ jobs:
           test "$actual_sha" = "$EXPECTED_SHA"
           echo "Validated source head: $actual_sha"
 
+      - name: Validate host deployment script syntax
+        run: bash -n scripts/deploy.sh
+
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:

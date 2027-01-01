@@ -7,7 +7,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::credential_store::CredentialRef;
+use crate::credential_store::{CredentialRef, CredentialStore, CredentialStoreError};
 
 use super::{FactoryCoreError, LocalStore};
 
@@ -136,6 +136,19 @@ pub struct ProviderConnectionSaveResult {
     pub replaced_credential_ref: Option<CredentialRef>,
 }
 
+impl ProviderConnectionSaveResult {
+    /// Remove the previous OS credential after the replacement metadata is committed.
+    pub fn cleanup_replaced_credential(
+        &self,
+        credential_store: &impl CredentialStore,
+    ) -> Result<(), CredentialStoreError> {
+        if let Some(reference) = self.replaced_credential_ref.as_ref() {
+            credential_store.delete_secret(reference)?;
+        }
+        Ok(())
+    }
+}
+
 /// A persisted provider connection. The credential reference is intentionally
 /// private and its Debug implementation is redacted by CredentialRef.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -252,6 +265,45 @@ impl LocalStore {
             .map_err(Into::into)
     }
 
+    /// Replace the selected resources and enabled product capabilities for an account.
+    /// OAuth scopes remain the provider-authorized upper bound; capabilities can only narrow it.
+    pub fn update_provider_selection(
+        &mut self,
+        connection_id: &str,
+        capabilities: Vec<ProviderCapability>,
+        resources: Vec<ProviderResource>,
+    ) -> Result<bool, FactoryCoreError> {
+        let Some(connection) = self.get_provider_connection(connection_id)? else {
+            return Ok(false);
+        };
+        validate_selection(connection.provider, &capabilities, &resources)?;
+        let capabilities_json = serde_json::to_string(&capabilities)?;
+        let resources_json = serde_json::to_string(&resources)?;
+        let changed = self.connection.execute(
+            "UPDATE factory_provider_connections
+             SET capabilities_json = ?2, resources_json = ?3
+             WHERE id = ?1",
+            params![connection_id, capabilities_json, resources_json],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Mark expired credentials as requiring user attention before provider requests run.
+    pub fn mark_expired_provider_connections_needs_attention(
+        &mut self,
+        now_unix: i64,
+    ) -> Result<usize, FactoryCoreError> {
+        let changed = self.connection.execute(
+            "UPDATE factory_provider_connections
+             SET status = 'needs_attention'
+             WHERE expires_at_unix IS NOT NULL
+               AND expires_at_unix <= ?1
+               AND status != 'needs_attention'",
+            params![now_unix],
+        )?;
+        Ok(changed)
+    }
+
     /// Mark a connection healthy only after a real provider API verification succeeds.
     pub fn mark_provider_connection_verified(
         &mut self,
@@ -325,6 +377,9 @@ fn validate_draft(draft: &ProviderConnectionDraft) -> Result<(), FactoryCoreErro
     validate_text(&draft.external_account_id, 1, 256)?;
     validate_text(&draft.display_name, 1, 160)?;
 
+    if draft.granted_scopes.len() > 64 {
+        return Err(FactoryCoreError::InvalidProviderMetadata);
+    }
     let mut scopes = HashSet::new();
     for scope in &draft.granted_scopes {
         validate_text(scope, 1, 128)?;
@@ -332,17 +387,28 @@ fn validate_draft(draft: &ProviderConnectionDraft) -> Result<(), FactoryCoreErro
             return Err(FactoryCoreError::InvalidProviderMetadata);
         }
     }
+    validate_selection(draft.provider, &draft.capabilities, &draft.resources)
+}
 
-    let mut capabilities = HashSet::new();
-    for capability in &draft.capabilities {
-        if capability.provider() != draft.provider || !capabilities.insert(*capability) {
+fn validate_selection(
+    provider: ProviderKind,
+    capabilities: &[ProviderCapability],
+    resources: &[ProviderResource],
+) -> Result<(), FactoryCoreError> {
+    if capabilities.len() > 32 || resources.len() > 500 {
+        return Err(FactoryCoreError::InvalidProviderMetadata);
+    }
+
+    let mut capability_set = HashSet::new();
+    for capability in capabilities {
+        if capability.provider() != provider || !capability_set.insert(*capability) {
             return Err(FactoryCoreError::InvalidProviderMetadata);
         }
     }
 
     let mut resource_ids = HashSet::new();
-    for resource in &draft.resources {
-        if resource.kind.provider() != draft.provider {
+    for resource in resources {
+        if resource.kind.provider() != provider {
             return Err(FactoryCoreError::InvalidProviderMetadata);
         }
         validate_text(&resource.external_id, 1, 512)?;
@@ -493,6 +559,40 @@ mod tests {
             Some(first.connection.credential_ref.clone())
         );
         assert_eq!(store.list_provider_connections().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn expired_connection_is_marked_for_attention() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let saved = store
+            .save_provider_connection(draft(
+                ProviderKind::Cloudflare,
+                "cf-user-8",
+                ProviderResourceKind::CloudflareZone,
+                ProviderCapability::CloudflareReadZones,
+            ))
+            .expect("save")
+            .connection;
+        store
+            .mark_provider_connection_verified(&saved.id, 1_800_000_000, Some(1_900_000_000))
+            .expect("verify");
+
+        assert_eq!(
+            store
+                .mark_expired_provider_connections_needs_attention(1_900_000_000)
+                .expect("expire"),
+            1
+        );
+        assert_eq!(
+            store
+                .get_provider_connection(&saved.id)
+                .expect("get")
+                .expect("record")
+                .status,
+            ProviderConnectionStatus::NeedsAttention
+        );
     }
 
     #[test]

@@ -14,7 +14,7 @@ use uuid::Uuid;
 use zeroize::Zeroize;
 
 use crate::{
-    AppState,
+    AppState, PendingGitHubDeviceFlow,
     integrations::{
         ApiError, ConnectionSummary, api_error, get_connection, unix_now,
     },
@@ -52,7 +52,14 @@ pub(crate) async fn github_device_start(
     let mut pending = state.pending_github.lock().await;
     let now = unix_now()?;
     pending.retain(|_, flow| flow.expires_at_unix > now);
-    pending.insert(flow_id, authorization);
+    let interval_seconds = authorization.interval_seconds;
+    pending.insert(
+        flow_id,
+        PendingGitHubDeviceFlow {
+            authorization,
+            next_poll_at_unix: now + i64::try_from(interval_seconds).unwrap_or(5),
+        },
+    );
     Ok(Json(response))
 }
 
@@ -107,7 +114,7 @@ pub(crate) async fn github_device_poll(
         api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured")
     })?;
 
-    let mut authorization = state
+    let mut flow = state
         .pending_github
         .lock()
         .await
@@ -115,18 +122,32 @@ pub(crate) async fn github_device_poll(
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "device_flow_not_found"))?;
 
     let now = unix_now()?;
-    let poll = client
-        .poll_device_authorization(&mut authorization, now)
+    if now < flow.next_poll_at_unix {
+        let remaining = u64::try_from(flow.next_poll_at_unix - now).unwrap_or(1);
+        let interval_seconds = remaining.max(1);
+        state.pending_github.lock().await.insert(flow_id, flow);
+        return Ok(Json(DevicePollResponse::Pending { interval_seconds }));
+    }
+
+    let poll = match client
+        .poll_device_authorization(&mut flow.authorization, now)
         .await
-        .map_err(github_error)?;
+    {
+        Ok(poll) => poll,
+        Err(error) => {
+            state.pending_github.lock().await.insert(flow_id, flow);
+            return Err(github_error(error));
+        }
+    };
 
     match poll {
         DevicePollOutcome::Pending { interval_seconds } => {
+            flow.next_poll_at_unix = now + i64::try_from(interval_seconds).unwrap_or(5);
             state
                 .pending_github
                 .lock()
                 .await
-                .insert(flow_id, authorization);
+                .insert(flow_id, flow);
             Ok(Json(DevicePollResponse::Pending { interval_seconds }))
         }
         DevicePollOutcome::Expired => Ok(Json(DevicePollResponse::Expired)),

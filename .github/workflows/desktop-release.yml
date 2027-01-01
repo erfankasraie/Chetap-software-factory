@@ -15,6 +15,7 @@ concurrency:
 jobs:
   release:
     name: Signed release (${{ matrix.platform }})
+    environment: release
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

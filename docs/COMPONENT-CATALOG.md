@@ -8,7 +8,7 @@ The source of truth is:
 
 - \`manifests/chetap-print.components.json\`
 - Schema version: \`1\`
-- Manifest version: \`2027.01.01.2\`
+- Manifest version: \`2027.01.01.3\`
 
 The manifest is versioned with the Ops code. API startup does not execute its commands. An Owner, Admin or Operator can synchronize its validated metadata into PostgreSQL using the Component Catalog page.
 
@@ -45,7 +45,7 @@ The API accepts a repository name and up to 500 changed paths at \`POST /api/v1/
 - Directory prefixes include descendants.
 - The Client legacy-compatibility component deliberately uses a broad wildcard while migration coverage remains coarse.
 - Any unmatched path or broad fallback forces Full validation for the repository rather than silently under-selecting tests.
-- A change to a dependency includes its downstream consumers. For example, Server API changes include the Customer Portal and declared support components; the Client compatibility suite is also included because it depends on the shared API contract.
+- A change to a dependency includes its downstream consumers. For example, Server API changes include the Customer Portal, declared support components, the Client compatibility suite, and the Rust protocol crate because they depend on the shared API contract.
 - Manual hardware gates are returned as manual requirements and are never converted into unattended CI jobs.
 
 Impact analysis is rejected with HTTP 409 until the database catalog version and SHA-256 digest match the built-in manifest. Synchronize the catalog after changing its manifest.

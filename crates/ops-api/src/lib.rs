@@ -1,10 +1,12 @@
 mod agents;
 mod auth;
 mod component_api;
+mod deployer;
 mod components;
 mod github;
 mod jobs;
 mod repositories;
+mod releases;
 mod runners;
 
 pub use github::GitHubAppConfig;
@@ -48,6 +50,7 @@ pub fn app_with_github(
         .merge(component_api::routes())
         .merge(jobs::routes())
         .merge(runners::routes())
+        .merge(releases::routes())
         .with_state(AppState {
             pool,
             bootstrap_token,
@@ -73,7 +76,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM _sqlx_migrations
-            WHERE version = 7 AND success = true
+            WHERE version = 8 AND success = true
         )",
     )
     .fetch_one(&state.pool)
@@ -94,7 +97,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
             Json(json!({
                 "status": "not_ready",
                 "reason": "database_or_schema_unavailable",
-                "required": ["postgresql", "ops_core_migrations", "auth_security_github_and_component_catalog_migrations"]
+                "required": ["postgresql", "ops_core_migrations", "auth_security_github_component_catalog_and_release_control_migrations"]
             })),
         )
     }
@@ -105,6 +108,9 @@ async fn system_overview(
     headers: HeaderMap,
 ) -> auth::ApiResult<Json<Value>> {
     let _viewer = auth::authenticate(&headers, &state.pool).await?;
+    let deployer_available = deployer::is_available().await;
+    let artifact_registration_enabled = deployer_available
+        && std::env::var("OPS_ARTIFACT_ATTESTATION_SECRET").is_ok_and(|secret| secret.len() >= 32);
     let hosts = count_rows(&state.pool, "ops_hosts").await.map_err(|_| {
         auth::error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -173,8 +179,9 @@ async fn system_overview(
             "repository_sync": state.github_app.is_some(),
             "ci_execution": false,
             "preview_provisioning": false,
-            "release_promotion": false,
-            "rollback": false,
+            "release_artifact_registration": artifact_registration_enabled,
+            "release_promotion": deployer_available,
+            "rollback": deployer_available,
             "host_mutations": false
         }
     })))

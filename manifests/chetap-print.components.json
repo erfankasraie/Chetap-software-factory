@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
-  "manifest_version": "2027.01.01.7",
+  "manifest_version": "2027.01.01.8",
   "product_key": "chetap-print",
-  "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
+  "description": "Versioned component map for Chetap Print Server and device-client repositories. Compose delivery metadata carries the complete production overlay set; production changes remain gated by a restricted host broker and independent approval.",
   "repositories": [
     {
       "repository_id": "1327264648",
@@ -140,7 +140,12 @@
             "artifact_key": "server-api-image",
             "strategy": "compose_service",
             "compose_files": [
-              "compose.production.yml"
+              "compose.production.yml",
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml",
+              "deploy/compose.conversion-worker.yml",
+              "deploy/compose.object-storage.yml",
+              "deploy/compose.release-builder.yml"
             ],
             "services": [
               "api"
@@ -224,7 +229,12 @@
             "artifact_key": "server-api-image",
             "strategy": "compose_service",
             "compose_files": [
-              "compose.production.yml"
+              "compose.production.yml",
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml",
+              "deploy/compose.conversion-worker.yml",
+              "deploy/compose.object-storage.yml",
+              "deploy/compose.release-builder.yml"
             ],
             "services": [
               "api"
@@ -339,7 +349,12 @@
             "artifact_key": "customer-portal-image",
             "strategy": "compose_service",
             "compose_files": [
-              "compose.production.yml"
+              "compose.production.yml",
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml",
+              "deploy/compose.conversion-worker.yml",
+              "deploy/compose.object-storage.yml",
+              "deploy/compose.release-builder.yml"
             ],
             "services": [
               "customer-portal"
@@ -434,7 +449,11 @@
             "strategy": "compose_service",
             "compose_files": [
               "compose.production.yml",
-              "deploy/compose.conversion-worker.yml"
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml",
+              "deploy/compose.conversion-worker.yml",
+              "deploy/compose.object-storage.yml",
+              "deploy/compose.release-builder.yml"
             ],
             "services": [
               "conversion-worker"
@@ -560,7 +579,10 @@
             "compose_files": [
               "compose.production.yml",
               "deploy/compose.mqtt-runtime.yml",
-              "deploy/docker-compose.emqx.yml"
+              "deploy/docker-compose.emqx.yml",
+              "deploy/compose.conversion-worker.yml",
+              "deploy/compose.object-storage.yml",
+              "deploy/compose.release-builder.yml"
             ],
             "services": [
               "mqtt-worker"
@@ -655,6 +677,9 @@
             "strategy": "compose_service",
             "compose_files": [
               "compose.production.yml",
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml",
+              "deploy/compose.conversion-worker.yml",
               "deploy/compose.object-storage.yml",
               "deploy/compose.release-builder.yml"
             ],
@@ -739,6 +764,9 @@
             "strategy": "compose_service",
             "compose_files": [
               "compose.production.yml",
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml",
+              "deploy/compose.conversion-worker.yml",
               "deploy/compose.object-storage.yml",
               "deploy/compose.release-builder.yml"
             ],

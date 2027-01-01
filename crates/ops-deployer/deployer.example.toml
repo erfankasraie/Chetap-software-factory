@@ -1,0 +1,52 @@
+socket_path = "/run/chetap-ops-deployer/ops.sock"
+docker_binary = "/usr/bin/docker"
+project_directory = "/srv/chetap-print-server"
+env_file = "/srv/chetap-print-server/.env"
+command_timeout_seconds = 180
+
+# Allow only verified production runtime targets. The complete Compose overlay
+# set preserves the API's production env, volumes, networks and dependencies.
+[[targets]]
+release_unit = "server-api-runtime"
+service = "api"
+compose_files = [
+  "compose.production.yml",
+  "deploy/compose.mqtt-runtime.yml",
+  "deploy/docker-compose.emqx.yml",
+  "deploy/compose.conversion-worker.yml",
+  "deploy/compose.object-storage.yml",
+  "deploy/compose.release-builder.yml",
+]
+required_dependencies = ["db", "redis", "object-storage"]
+healthcheck_required = true
+health_timeout_seconds = 180
+
+[[targets]]
+release_unit = "customer-portal-runtime"
+service = "customer-portal"
+compose_files = [
+  "compose.production.yml",
+  "deploy/compose.mqtt-runtime.yml",
+  "deploy/docker-compose.emqx.yml",
+  "deploy/compose.conversion-worker.yml",
+  "deploy/compose.object-storage.yml",
+  "deploy/compose.release-builder.yml",
+]
+required_dependencies = []
+healthcheck_required = true
+health_timeout_seconds = 180
+
+[[targets]]
+release_unit = "mqtt-worker-runtime"
+service = "mqtt-worker"
+compose_files = [
+  "compose.production.yml",
+  "deploy/compose.mqtt-runtime.yml",
+  "deploy/docker-compose.emqx.yml",
+  "deploy/compose.conversion-worker.yml",
+  "deploy/compose.object-storage.yml",
+  "deploy/compose.release-builder.yml",
+]
+required_dependencies = ["db", "emqx"]
+healthcheck_required = false
+health_timeout_seconds = 120

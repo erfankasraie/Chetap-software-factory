@@ -405,3 +405,63 @@ export function freshnessPresentation(freshness: string): { label: string; tone:
       return { label: "بدون heartbeat", tone: "muted" };
   }
 }
+
+export type OpsReleaseTarget = {
+  repository_full_name: string;
+  component_key: string;
+  release_unit: string;
+  artifact_key: string;
+  strategy: string;
+  compose_files: string[];
+  services: string[];
+  compose_profiles: string[];
+  broker_target_ready: boolean;
+  observed_image_id: string | null;
+  observed_state: string | null;
+  observed_health: string | null;
+  current_image_id: string | null;
+  previous_image_id: string | null;
+  current_artifact_id: string | null;
+  previous_artifact_id: string | null;
+  state_updated_at: string | null;
+};
+export type OpsReleaseArtifact = {
+  id: string;
+  repository_full_name: string;
+  release_unit: string;
+  artifact_key: string;
+  image_id: string;
+  source_commit_sha: string;
+  manifest_version: string;
+  validation_run_url: string;
+  registered_at: string;
+};
+export type OpsReleaseOperation = {
+  id: string;
+  release_unit: string;
+  operation: "promote" | "rollback" | string;
+  target_image_id: string;
+  expected_current_image_id: string;
+  status: string;
+  reason: string | null;
+  result_code: string | null;
+  result_summary: string | null;
+  requested_by: string | null;
+  approved_by: string | null;
+  created_at: string;
+  approved_at: string | null;
+  finished_at: string | null;
+};
+export type OpsReleaseOverview = {
+  executor: { configured: boolean; available: boolean };
+  targets: OpsReleaseTarget[];
+  artifacts: OpsReleaseArtifact[];
+  operations: OpsReleaseOperation[];
+};
+
+export async function getOpsReleases(): Promise<OpsReleaseOverview | null> {
+  const response = await authenticatedGet<OpsReleaseOverview>("/api/v1/releases", true);
+  if (!response || !response.executor || !Array.isArray(response.targets)
+      || !Array.isArray(response.artifacts) || !Array.isArray(response.operations)) return null;
+  return response;
+}

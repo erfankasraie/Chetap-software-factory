@@ -411,3 +411,99 @@ export async function revokeRunnerAction(formData: FormData): Promise<void> {
   if (!response.ok) redirect("/runners?request=revoke-failed");
   redirect("/runners?request=revoked");
 }
+
+
+export async function requestReleaseOperationAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+  const operation = String(formData.get("operation") ?? "");
+  const repositoryFullName = String(formData.get("repository_full_name") ?? "");
+  const releaseUnit = String(formData.get("release_unit") ?? "");
+  const artifactId = String(formData.get("artifact_id") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!["promote", "rollback"].includes(operation)
+      || repositoryFullName !== "erfankasraie/Chetap-print-server"
+      || !/^[a-z][a-z0-9-]{0,79}$/.test(releaseUnit)
+      || (operation === "promote" && !/^[0-9a-f-]{36}$/i.test(artifactId))
+      || reason.length > 500) {
+    redirect("/releases?request=invalid");
+  }
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/releases/operations", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({
+        operation, repository_full_name: repositoryFullName, release_unit: releaseUnit,
+        artifact_id: operation === "promote" ? artifactId : null, reason: reason || null,
+      }),
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/releases?request=unavailable");
+  }
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({})) as { error?: { code?: unknown } };
+    const code = typeof payload.error?.code === "string" ? payload.error.code : "failed";
+    redirect("/releases?request=" + encodeURIComponent(code));
+  }
+  redirect("/releases?request=requested");
+}
+
+export async function approveReleaseOperationAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+  const id = String(formData.get("operation_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) redirect("/releases?request=invalid");
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/releases/operations/" + encodeURIComponent(id) + "/approve", {
+      method: "POST", headers: { Authorization: "Bearer " + token }, cache: "no-store",
+    });
+  } catch {
+    redirect("/releases?request=unavailable");
+  }
+  if (!response.ok) redirect("/releases?request=approval-failed");
+  redirect("/releases?request=approved");
+}
+
+export async function rejectReleaseOperationAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+  const id = String(formData.get("operation_id") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !reason || reason.length > 500) {
+    redirect("/releases?request=invalid");
+  }
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/releases/operations/" + encodeURIComponent(id) + "/reject", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ reason }), cache: "no-store",
+    });
+  } catch {
+    redirect("/releases?request=unavailable");
+  }
+  if (!response.ok) redirect("/releases?request=rejection-failed");
+  redirect("/releases?request=rejected");
+}
+
+export async function reconcileReleaseStateAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+  const releaseUnit = String(formData.get("release_unit") ?? "");
+  if (!/^[a-z][a-z0-9-]{0,79}$/.test(releaseUnit)) redirect("/releases?request=invalid");
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/releases/reconcile", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ release_unit: releaseUnit }), cache: "no-store",
+    });
+  } catch {
+    redirect("/releases?request=unavailable");
+  }
+  if (!response.ok) redirect("/releases?request=reconcile-failed");
+  redirect("/releases?request=reconciled");
+}

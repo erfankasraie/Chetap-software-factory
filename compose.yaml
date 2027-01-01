@@ -1,0 +1,64 @@
+name: chetap-ops
+
+services:
+  console:
+    build:
+      context: ./apps/ops-console
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_CONSOLE_HOST_PORT:-13000}:3000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: crates/ops-api/Dockerfile
+    environment:
+      OPS_API_PORT: "8080"
+      RUST_LOG: info
+    ports:
+      - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_API_HOST_PORT:-18080}:8080"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: chetap_ops
+      POSTGRES_USER: chetap_ops
+      POSTGRES_PASSWORD: ${OPS_POSTGRES_PASSWORD:?Copy .env.example to .env and set OPS_POSTGRES_PASSWORD}
+    ports:
+      - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_POSTGRES_HOST_PORT:-15432}:5432"
+    volumes:
+      - ops-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chetap_ops -d chetap_ops"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["cache"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ops-redis-data:/data
+    restart: unless-stopped
+
+volumes:
+  ops-postgres-data:
+  ops-redis-data:

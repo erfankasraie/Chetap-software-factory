@@ -1,0 +1,8 @@
+# Keep local build contexts small and avoid copying secrets or generated output.
+.git
+.env
+.env.*
+!.env.example
+**/node_modules
+**/.next
+**/target

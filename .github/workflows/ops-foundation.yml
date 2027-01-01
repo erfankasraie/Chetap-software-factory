@@ -1,0 +1,76 @@
+name: Ops Foundation Quality
+
+# Manual-only by design: run the first quality gate deliberately instead of
+# consuming CI minutes on every push while this foundation is being validated.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-foundation-quality
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust format, tests, lint and release build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build release binaries
+        run: cargo build --workspace --release
+
+  console:
+    name: Console type-check and production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/ops-console
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Build Next.js
+        run: npm run build
+
+  compose:
+    name: Build and smoke-test local Compose topology
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build services and verify runtime behavior
+        run: bash scripts/compose-smoke.sh

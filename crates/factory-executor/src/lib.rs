@@ -3,7 +3,7 @@ use std::{
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
-    process::{Command, ExitStatus, Stdio},
+    process::{Command, Stdio},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -545,19 +545,20 @@ fn expand_paths(
             .then_with(|| left.0.cmp(&right.0))
     });
 
-    let mut selected = Vec::<PathBuf>::new();
+    let mut selected = Vec::<(PathBuf, bool)>::new();
     for (candidate, is_directory) in matches {
-        if selected
+        if selected.iter().any(|(parent, parent_is_directory)| {
+            *parent_is_directory
+                && candidate != *parent
+                && candidate.starts_with(parent)
+        }) {
+            continue;
+        }
+        if !selected
             .iter()
-            .any(|parent| candidate != *parent && candidate.starts_with(parent))
+            .any(|(existing, _)| existing == &candidate)
         {
-            continue;
-        }
-        if !selected.contains(&candidate) {
-            selected.push(candidate);
-        }
-        if !is_directory {
-            continue;
+            selected.push((candidate, is_directory));
         }
     }
 
@@ -567,7 +568,10 @@ fn expand_paths(
         });
     }
 
-    Ok(selected)
+    Ok(selected
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect())
 }
 
 fn build_glob_set<'a>(

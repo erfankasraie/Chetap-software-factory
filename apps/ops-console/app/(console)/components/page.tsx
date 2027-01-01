@@ -54,6 +54,11 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
   const canSync = Boolean(user?.roles.some((role) => ["owner", "admin", "operator"].includes(role)));
   const declaredRepositories = catalog?.declared_repositories ?? [];
   const githubConfigured = integration?.configured === true;
+  const catalogCurrent = Boolean(
+    catalog?.catalog
+      && catalog.catalog.manifest_version === catalog.source_manifest.version
+      && catalog.catalog.manifest_sha256 === catalog.source_manifest.sha256,
+  );
   const syncMessage = query.sync === "success"
     ? "کاتالوگ نسخه‌دار همگام شد؛ " + (query.count ?? "0") + " component ثبت شد."
     : query.sync === "forbidden"
@@ -87,6 +92,7 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
             <span className="page-kicker">نسخه Manifest</span>
             <strong>{catalog.catalog.manifest_version}</strong>
             <small>SHA-256 · <bdi dir="ltr">{catalog.catalog.manifest_sha256.slice(0, 16)}…</bdi></small>
+            <StatusPill label={catalogCurrent ? "همگام با Manifest" : "نیازمند همگام‌سازی"} tone={catalogCurrent ? "positive" : "warning"} />
           </article>
           <article className="panel component-summary-card">
             <span className="page-kicker">مخازن تعریف‌شده</span>
@@ -170,8 +176,16 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
         </>
       )}
 
-      {declaredRepositories.length > 0 ? (
+      {catalogCurrent && declaredRepositories.length > 0 ? (
         <ComponentImpactForm repositories={declaredRepositories} />
+      ) : declaredRepositories.length > 0 ? (
+        <section className="component-not-synced">
+          <div>
+            <strong>تحلیل اثر تغییرات تا همگام‌سازی نسخهٔ جاری غیرفعال است.</strong>
+            <p>نسخهٔ موجود در PostgreSQL با Manifest فعلی این شاخه یکسان نیست؛ ابتدا همگام‌سازی را اجرا کن.</p>
+          </div>
+          <span className="subtle-tag">Impact قفل است</span>
+        </section>
       ) : null}
 
       <section className="component-safety-note">

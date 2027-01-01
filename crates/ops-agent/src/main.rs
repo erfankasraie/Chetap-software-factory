@@ -805,4 +805,21 @@ mod tests {
 
         fs::remove_dir_all(directory).expect("remove test directory");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn agent_state_lock_prevents_a_second_process_from_starting() {
+        use super::{acquire_agent_lock, ensure_state_dir};
+        use std::fs;
+
+        let directory = std::env::temp_dir().join(format!("chetap-agent-lock-{}", Uuid::new_v4()));
+        ensure_state_dir(&directory).expect("create private state directory");
+
+        let first = acquire_agent_lock(&directory).expect("acquire first lock");
+        assert!(acquire_agent_lock(&directory).is_err());
+        drop(first);
+        assert!(acquire_agent_lock(&directory).is_ok());
+
+        fs::remove_dir_all(directory).expect("remove test state directory");
+    }
 }

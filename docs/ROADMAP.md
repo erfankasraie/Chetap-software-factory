@@ -19,6 +19,7 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [x] Add initial local Git working-tree registration and list/unregister operations.
 - [ ] Integrate the existing Manifest crate with exact-commit and working-tree validation.
 - [x] Add an initial CLI backed by the shared Core (project add/list/remove).
+- [x] Add provider-neutral connection metadata, typed capabilities, SQLite persistence, and an OS credential-store abstraction.
 - [ ] Provide structured events, logs, cancellation, and operation history.
 - [ ] Run local formatting, tests, and Clippy for the first Core/CLI slice.
 - [ ] Prove offline project discovery and manifest validation.

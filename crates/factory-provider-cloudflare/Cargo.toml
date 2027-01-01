@@ -6,7 +6,6 @@ license.workspace = true
 description = "Cloudflare OAuth PKCE and account discovery adapter for Chetap Software Factory"
 
 [dependencies]
-base64 = "0.22"
 chetap-factory-core = { path = "../factory-core" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }

@@ -18,7 +18,7 @@ Conversion Worker, Release Builder and Release Signer are deliberately not allow
 
 ## Host prerequisites
 
-Use a stable, root-controlled checkout of `erfankasraie/Chetap-print-server`. The example path is `/srv/chetap-print-server`; replace it with the actual production checkout path. The broker reads the production `.env` file because Compose needs the same interpolation values as the production deployment script. Its service identity therefore has access to the entire production environment file.
+Use a stable, root-controlled checkout of `erfankasraie/Chetap-print-server`. The example path is `/srv/chetap-print-server`; replace it with the actual production checkout path. The broker reads the production `.env` file because Compose needs the same interpolation values as the production deployment script. Its service identity therefore has access to the entire production environment file. It also maintains persistent per-unit Compose overrides under `/var/lib/chetap-ops-deployer/compose-overrides`; the normal Chetap Print `deploy/production.sh` reads these exact files for status, migration and other Compose operations. A full `deploy` or `update` intentionally clears all three allow-listed overrides before rebuilding the complete production stack, then the Ops Console must reconcile the new live image IDs.
 
 Create a dedicated socket group. Its numeric GID must match `OPS_DEPLOYER_GID` in the Ops Compose environment. The example uses 10001, which is also the API container's group ID:
 

@@ -4,11 +4,11 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use chetap_factory_core::{ProviderCapability, ProviderTokenSet};
 use reqwest::{Client, Url, header};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use zeroize::Zeroize;
-use chetap_factory_core::{ProviderCapability, ProviderTokenSet};
 
 const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
 const ACCESS_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
@@ -82,9 +82,7 @@ impl GitHubAppClient {
             .map_err(|_| GitHubProviderError::Transport)?;
 
         if !response.status().is_success() {
-            return Err(GitHubProviderError::HttpStatus(
-                response.status().as_u16(),
-            ));
+            return Err(GitHubProviderError::HttpStatus(response.status().as_u16()));
         }
         let payload: DeviceAuthorizationPayload = response
             .json()
@@ -140,19 +138,14 @@ impl GitHubAppClient {
             .form(&[
                 ("client_id", self.client_id.as_str()),
                 ("device_code", authorization.device_code.as_str()),
-                (
-                    "grant_type",
-                    "urn:ietf:params:oauth:grant-type:device_code",
-                ),
+                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
             ])
             .send()
             .await
             .map_err(|_| GitHubProviderError::Transport)?;
 
         if !response.status().is_success() {
-            return Err(GitHubProviderError::HttpStatus(
-                response.status().as_u16(),
-            ));
+            return Err(GitHubProviderError::HttpStatus(response.status().as_u16()));
         }
         let payload: DeviceTokenPayload = response
             .json()
@@ -207,9 +200,7 @@ impl GitHubAppClient {
             .map_err(|_| GitHubProviderError::Transport)?;
 
         if !response.status().is_success() {
-            return Err(GitHubProviderError::HttpStatus(
-                response.status().as_u16(),
-            ));
+            return Err(GitHubProviderError::HttpStatus(response.status().as_u16()));
         }
         let payload: DeviceTokenPayload = response
             .json()
@@ -280,9 +271,7 @@ impl GitHubAppClient {
             .map_err(|_| GitHubProviderError::Transport)?;
 
         if !response.status().is_success() {
-            return Err(GitHubProviderError::HttpStatus(
-                response.status().as_u16(),
-            ));
+            return Err(GitHubProviderError::HttpStatus(response.status().as_u16()));
         }
 
         response
@@ -389,12 +378,12 @@ impl GitHubTokenResponse {
         if self.access_token.is_empty() || self.token_type.is_empty() {
             return Err(GitHubProviderError::InvalidResponse);
         }
-        let expires_at_unix = self.expires_in.and_then(|seconds| {
-            now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
-        });
-        let refresh_token_expires_at_unix = self.refresh_token_expires_in.and_then(|seconds| {
-            now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
-        });
+        let expires_at_unix = self
+            .expires_in
+            .and_then(|seconds| now_unix.checked_add(seconds.min(i64::MAX as u64) as i64));
+        let refresh_token_expires_at_unix = self
+            .refresh_token_expires_in
+            .and_then(|seconds| now_unix.checked_add(seconds.min(i64::MAX as u64) as i64));
         Ok(ProviderTokenSet {
             access_token: std::mem::take(&mut self.access_token),
             refresh_token: self.refresh_token.take(),
@@ -408,9 +397,9 @@ impl GitHubTokenResponse {
         let access = self
             .expires_in
             .and_then(|seconds| now_unix.checked_add(seconds.min(i64::MAX as u64) as i64));
-        let refresh = self.refresh_token_expires_in.and_then(|seconds| {
-            now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
-        });
+        let refresh = self
+            .refresh_token_expires_in
+            .and_then(|seconds| now_unix.checked_add(seconds.min(i64::MAX as u64) as i64));
         (access, refresh)
     }
 }
@@ -533,12 +522,11 @@ pub struct GitHubRepository {
     pub archived: bool,
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::GitHubInstallation;
-    use std::collections::HashMap;
     use chetap_factory_core::ProviderCapability;
+    use std::collections::HashMap;
 
     fn installation(permissions: &[(&str, &str)]) -> GitHubInstallation {
         GitHubInstallation {

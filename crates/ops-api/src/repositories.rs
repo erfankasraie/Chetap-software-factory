@@ -1,10 +1,10 @@
-use chrono::{DateTime, Utc};
 use axum::{
     extract::{Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
 };
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::types::Json as SqlJson;
@@ -12,9 +12,12 @@ use sqlx::types::Json as SqlJson;
 use crate::{auth, github, AppState};
 
 fn parse_github_timestamp(value: Option<&str>) -> Result<Option<DateTime<Utc>>, ()> {
-    value.map(|value| DateTime::parse_from_rfc3339(value)
-        .map(|timestamp| timestamp.with_timezone(&Utc))
-        .map_err(|_| ()))
+    value
+        .map(|value| {
+            DateTime::parse_from_rfc3339(value)
+                .map(|timestamp| timestamp.with_timezone(&Utc))
+                .map_err(|_| ())
+        })
         .transpose()
 }
 
@@ -22,7 +25,10 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/repositories", get(list_repositories))
         .route("/api/v1/integrations/github", get(github_status))
-        .route("/api/v1/integrations/github/sync", post(sync_github_repositories))
+        .route(
+            "/api/v1/integrations/github/sync",
+            post(sync_github_repositories),
+        )
 }
 
 #[derive(Deserialize)]
@@ -39,6 +45,7 @@ async fn list_repositories(
     let _viewer = auth::authenticate(&headers, &state.pool).await?;
     let limit = query.limit.unwrap_or(100).clamp(1, 100);
     let offset = query.offset.unwrap_or(0).clamp(0, 4_900);
+
     let repositories = sqlx::query_scalar::<_, SqlJson<Value>>(
         "SELECT COALESCE(json_agg(json_build_object(
             'id', repository.id,
@@ -67,14 +74,28 @@ async fn list_repositories(
     .bind(offset)
     .fetch_one(&state.pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_inventory_unavailable", "Could not read the repository inventory."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "repository_inventory_unavailable",
+            "Could not read the repository inventory.",
+        )
+    })?;
 
     let total = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM ops_repositories WHERE provider = 'github' AND available = true",
+        "SELECT COUNT(*)
+         FROM ops_repositories
+         WHERE provider = 'github' AND available = true",
     )
     .fetch_one(&state.pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_inventory_unavailable", "Could not count the repository inventory."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "repository_inventory_unavailable",
+            "Could not count the repository inventory.",
+        )
+    })?;
 
     Ok(Json(json!({
         "repositories": repositories.0,
@@ -91,20 +112,35 @@ async fn github_status(
     let _viewer = auth::authenticate(&headers, &state.pool).await?;
     let status = sqlx::query_as::<_, (Option<String>, Option<String>, Option<String>, i32)>(
         "SELECT last_attempt_at::text, last_success_at::text, last_error_code, repositories_seen
-         FROM ops_integration_sync_state WHERE provider = 'github'",
+         FROM ops_integration_sync_state
+         WHERE provider = 'github'",
     )
     .fetch_optional(&state.pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "integration_status_unavailable", "Could not read GitHub integration status."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "integration_status_unavailable",
+            "Could not read GitHub integration status.",
+        )
+    })?;
 
     let (last_attempt_at, last_success_at, last_error_code, repositories_seen) =
         status.unwrap_or((None, None, None, 0));
     let repository_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM ops_repositories WHERE provider = 'github' AND available = true",
+        "SELECT COUNT(*)
+         FROM ops_repositories
+         WHERE provider = 'github' AND available = true",
     )
     .fetch_one(&state.pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_inventory_unavailable", "Could not count the repository inventory."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "repository_inventory_unavailable",
+            "Could not count the repository inventory.",
+        )
+    })?;
 
     Ok(Json(json!({
         "configured": state.github_app.is_some(),
@@ -150,6 +186,7 @@ async fn sync_github_repositories(
             .bind(actor.user_id.to_string())
             .execute(&state.pool)
             .await;
+
             return Err(auth::error(
                 StatusCode::BAD_GATEWAY,
                 "github_inventory_unavailable",
@@ -158,26 +195,48 @@ async fn sync_github_repositories(
         }
     };
 
-    let mut transaction = state.pool.begin().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The repository inventory database is unavailable."))?;
+    let mut transaction = state.pool.begin().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The repository inventory database is unavailable.",
+        )
+    })?;
     let mut provider_ids = Vec::with_capacity(repositories.len());
 
     for repository in &repositories {
         let provider_id = repository.id.to_string();
         provider_ids.push(provider_id.clone());
         let visibility = match repository.visibility.as_deref() {
-            Some("public" | "private" | "internal") => repository.visibility.as_deref().unwrap_or("unknown"),
+            Some("public" | "private" | "internal") => {
+                repository.visibility.as_deref().unwrap_or("unknown")
+            }
             _ if repository.private => "private",
             _ => "public",
         };
         let default_branch = repository.default_branch.as_deref().unwrap_or("—");
-        let pushed_at = parse_github_timestamp(repository.pushed_at.as_deref())
-            .map_err(|_| auth::error(StatusCode::BAD_GATEWAY, "github_invalid_metadata", "GitHub returned an invalid repository timestamp; no inventory changes were applied."))?;
-        let provider_updated_at = parse_github_timestamp(repository.updated_at.as_deref())
-            .map_err(|_| auth::error(StatusCode::BAD_GATEWAY, "github_invalid_metadata", "GitHub returned an invalid repository timestamp; no inventory changes were applied."))?;
-        let html_url = repository.html_url.as_deref()
+        let pushed_at = parse_github_timestamp(repository.pushed_at.as_deref()).map_err(|_| {
+            auth::error(
+                StatusCode::BAD_GATEWAY,
+                "github_invalid_metadata",
+                "GitHub returned an invalid repository timestamp; no inventory changes were applied.",
+            )
+        })?;
+        let provider_updated_at =
+            parse_github_timestamp(repository.updated_at.as_deref()).map_err(|_| {
+                auth::error(
+                    StatusCode::BAD_GATEWAY,
+                    "github_invalid_metadata",
+                    "GitHub returned an invalid repository timestamp; no inventory changes were applied.",
+                )
+            })?;
+        let html_url = repository
+            .html_url
+            .as_deref()
             .filter(|value| value.starts_with("https://github.com/") && !value.contains('@'));
-        let clone_url = repository.clone_url.as_deref()
+        let clone_url = repository
+            .clone_url
+            .as_deref()
             .filter(|value| value.starts_with("https://github.com/") && !value.contains('@'));
 
         sqlx::query(
@@ -187,7 +246,7 @@ async fn sync_github_repositories(
                 provider_updated_at, available
              ) VALUES (
                 'github', $1, $2, $3, $4, $5, now(), $6, $7, $8, $9,
-                $10::timestamptz, $11::timestamptz, true
+                $10, $11, true
              )
              ON CONFLICT (provider, provider_id) DO UPDATE SET
                 full_name = EXCLUDED.full_name,
@@ -217,7 +276,13 @@ async fn sync_github_repositories(
         .bind(provider_updated_at)
         .execute(&mut *transaction)
         .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_persistence_failed", "The repository inventory could not be saved; the previous inventory was preserved."))?;
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "repository_persistence_failed",
+                "The repository inventory could not be saved; the previous inventory was preserved.",
+            )
+        })?;
     }
 
     sqlx::query(
@@ -228,7 +293,13 @@ async fn sync_github_repositories(
     .bind(&provider_ids)
     .execute(&mut *transaction)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_persistence_failed", "The repository inventory could not be reconciled; the previous inventory was preserved."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "repository_persistence_failed",
+            "The repository inventory could not be reconciled; the previous inventory was preserved.",
+        )
+    })?;
 
     let repository_count = i32::try_from(repositories.len()).unwrap_or(i32::MAX);
     sqlx::query(
@@ -240,7 +311,13 @@ async fn sync_github_repositories(
     .bind(repository_count)
     .execute(&mut *transaction)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "integration_state_update_failed", "Could not update GitHub integration status."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "integration_state_update_failed",
+            "Could not update GitHub integration status.",
+        )
+    })?;
 
     sqlx::query(
         "INSERT INTO ops_audit_events
@@ -252,10 +329,21 @@ async fn sync_github_repositories(
     .bind(repository_count)
     .execute(&mut *transaction)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "audit_write_failed", "Could not record the GitHub synchronization event."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "audit_write_failed",
+            "Could not record the GitHub synchronization event.",
+        )
+    })?;
 
-    transaction.commit().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_commit_failed", "Could not commit the GitHub repository inventory."))?;
+    transaction.commit().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "repository_commit_failed",
+            "Could not commit the GitHub repository inventory.",
+        )
+    })?;
 
     Ok(Json(json!({
         "status": "synchronized",

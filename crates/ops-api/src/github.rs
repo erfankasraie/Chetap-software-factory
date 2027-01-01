@@ -1,10 +1,12 @@
 use std::{
+    collections::HashMap,
     env, fs,
     path::Path,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use reqwest::{Client, redirect::Policy};
 use serde::{Deserialize, Serialize};
@@ -144,7 +146,66 @@ struct AppJwtClaims {
 #[derive(Deserialize)]
 struct InstallationTokenResponse {
     token: String,
+    #[serde(default)]
+    permissions: HashMap<String, String>,
 }
+
+struct InstallationAccessToken {
+    token: Zeroizing<String>,
+    permissions: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepositoryManifestFetchError {
+    InvalidRepository,
+    ContentsPermissionRequired,
+    RepositoryUnavailable,
+    RateLimited,
+    ProviderUnavailable,
+    InvalidResponse,
+}
+
+impl RepositoryManifestFetchError {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::InvalidRepository => "invalid_repository_metadata",
+            Self::ContentsPermissionRequired => "contents_permission_required",
+            Self::RepositoryUnavailable => "repository_unavailable",
+            Self::RateLimited => "provider_rate_limited",
+            Self::ProviderUnavailable => "provider_unavailable",
+            Self::InvalidResponse => "provider_invalid_response",
+        }
+    }
+}
+
+pub struct RepositoryManifestFile {
+    pub commit_sha: String,
+    pub blob_sha: String,
+    pub content: String,
+}
+
+pub struct RepositoryManifestRead {
+    pub commit_sha: String,
+    pub file: Option<RepositoryManifestFile>,
+}
+
+#[derive(Deserialize)]
+struct CommitListEntry {
+    sha: String,
+}
+
+#[derive(Deserialize)]
+struct RepositoryContentFile {
+    #[serde(rename = "type")]
+    object_type: String,
+    encoding: String,
+    path: String,
+    sha: String,
+    size: usize,
+    content: String,
+}
+
+const MAX_CONTENT_RESPONSE_BYTES: usize = 512 * 1024;
 
 #[derive(Debug, Deserialize)]
 pub struct InstallationRepository {
@@ -196,7 +257,7 @@ fn github_client() -> Result<Client, String> {
 async fn installation_token(
     client: &Client,
     config: &GitHubAppConfig,
-) -> Result<Zeroizing<String>, String> {
+) -> Result<InstallationAccessToken, String> {
     let jwt = app_jwt(config)?;
     let response = client
         .post(format!(
@@ -222,7 +283,10 @@ async fn installation_token(
     if payload.token.is_empty() {
         return Err("GitHub returned an empty installation token".to_owned());
     }
-    Ok(Zeroizing::new(payload.token))
+    Ok(InstallationAccessToken {
+        token: Zeroizing::new(payload.token),
+        permissions: payload.permissions,
+    })
 }
 
 pub async fn fetch_installation_repositories(
@@ -235,7 +299,7 @@ pub async fn fetch_installation_repositories(
     for page in 1..=MAX_PAGES {
         let response = client
             .get(format!("{GITHUB_API}/installation/repositories"))
-            .bearer_auth(token.as_str())
+            .bearer_auth(token.token.as_str())
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .query(&[("per_page", PAGE_SIZE), ("page", page)])
@@ -280,6 +344,201 @@ pub async fn fetch_installation_repositories(
     }
 
     Err("GitHub repository inventory exceeded the pagination safety limit".to_owned())
+}
+
+
+
+/// Resolve the selected repository's default-branch head and read the Manifest
+/// from that exact immutable commit. The App token must have Contents: read.
+pub async fn fetch_repository_manifest(
+    config: &GitHubAppConfig,
+    full_name: &str,
+    default_branch: &str,
+) -> Result<RepositoryManifestRead, RepositoryManifestFetchError> {
+    let Some((owner, repository)) = split_repository_full_name(full_name) else {
+        return Err(RepositoryManifestFetchError::InvalidRepository);
+    };
+    if default_branch.trim().is_empty()
+        || default_branch.len() > 255
+        || default_branch.chars().any(char::is_control)
+    {
+        return Err(RepositoryManifestFetchError::InvalidRepository);
+    }
+
+    let client = github_client().map_err(|_| RepositoryManifestFetchError::ProviderUnavailable)?;
+    let token = installation_token(&client, config)
+        .await
+        .map_err(|_| RepositoryManifestFetchError::ProviderUnavailable)?;
+
+    let contents_permission = token.permissions.get("contents").map(String::as_str);
+    if !matches!(contents_permission, Some("read" | "write")) {
+        return Err(RepositoryManifestFetchError::ContentsPermissionRequired);
+    }
+
+    let commits_url = format!("{GITHUB_API}/repos/{owner}/{repository}/commits");
+    let commits_response = client
+        .get(commits_url)
+        .bearer_auth(token.token.as_str())
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .query(&[("sha", default_branch), ("per_page", "1")])
+        .send()
+        .await
+        .map_err(|_| RepositoryManifestFetchError::ProviderUnavailable)?;
+
+    if commits_response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+        || commits_response.status() == reqwest::StatusCode::FORBIDDEN
+    {
+        return Err(RepositoryManifestFetchError::RateLimited);
+    }
+    if commits_response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(RepositoryManifestFetchError::RepositoryUnavailable);
+    }
+    if !commits_response.status().is_success() {
+        return Err(RepositoryManifestFetchError::ProviderUnavailable);
+    }
+
+    let commits = commits_response
+        .json::<Vec<CommitListEntry>>()
+        .await
+        .map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
+    let commit_sha = commits
+        .first()
+        .map(|commit| commit.sha.as_str())
+        .filter(|sha| is_git_object_sha(sha))
+        .ok_or(RepositoryManifestFetchError::InvalidResponse)?
+        .to_ascii_lowercase();
+
+    let content_url = format!(
+        "{GITHUB_API}/repos/{owner}/{repository}/contents/.chetap/factory.yaml"
+    );
+    let content_response = client
+        .get(content_url)
+        .bearer_auth(token.token.as_str())
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .query(&[("ref", commit_sha.as_str())])
+        .send()
+        .await
+        .map_err(|_| RepositoryManifestFetchError::ProviderUnavailable)?;
+
+    if content_response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(RepositoryManifestRead {
+            commit_sha,
+            file: None,
+        });
+    }
+    if content_response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+        || content_response.status() == reqwest::StatusCode::FORBIDDEN
+    {
+        return Err(RepositoryManifestFetchError::RateLimited);
+    }
+    if !content_response.status().is_success() {
+        return Err(RepositoryManifestFetchError::ProviderUnavailable);
+    }
+    if content_response
+        .content_length()
+        .is_some_and(|length| length > MAX_CONTENT_RESPONSE_BYTES as u64)
+    {
+        return Err(RepositoryManifestFetchError::InvalidResponse);
+    }
+
+    let response_body = content_response
+        .bytes()
+        .await
+        .map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
+    if response_body.len() > MAX_CONTENT_RESPONSE_BYTES {
+        return Err(RepositoryManifestFetchError::InvalidResponse);
+    }
+
+    let payload: RepositoryContentFile = serde_json::from_slice(&response_body)
+        .map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
+    if payload.object_type != "file"
+        || payload.encoding != "base64"
+        || payload.path != ".chetap/factory.yaml"
+        || !is_git_object_sha(&payload.sha)
+        || payload.size > chetap_factory_manifest::MAX_MANIFEST_BYTES
+    {
+        return Err(RepositoryManifestFetchError::InvalidResponse);
+    }
+
+    let compact_base64 = payload
+        .content
+        .chars()
+        .filter(|character| !character.is_ascii_whitespace())
+        .collect::<String>();
+    let decoded = STANDARD
+        .decode(compact_base64.as_bytes())
+        .map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
+    if decoded.len() > chetap_factory_manifest::MAX_MANIFEST_BYTES
+        || decoded.len() != payload.size
+    {
+        return Err(RepositoryManifestFetchError::InvalidResponse);
+    }
+    let content = String::from_utf8(decoded)
+        .map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
+
+    Ok(RepositoryManifestRead {
+        commit_sha: commit_sha.clone(),
+        file: Some(RepositoryManifestFile {
+            commit_sha,
+            blob_sha: payload.sha.to_ascii_lowercase(),
+            content,
+        }),
+    })
+}
+
+fn split_repository_full_name(value: &str) -> Option<(&str, &str)> {
+    let (owner, repository) = value.split_once('/')?;
+    let valid_owner = !owner.is_empty()
+        && owner.len() <= 100
+        && owner.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        && !owner.starts_with('-')
+        && !owner.ends_with('-');
+    let valid_repository = !repository.is_empty()
+        && repository.len() <= 100
+        && repository.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
+        })
+        && !repository.starts_with('-')
+        && !repository.starts_with('.')
+        && !repository.ends_with('-')
+        && !repository.ends_with('.')
+        && !repository.contains("..");
+    (valid_owner && valid_repository).then_some((owner, repository))
+}
+
+fn is_git_object_sha(value: &str) -> bool {
+    matches!(value.len(), 40 | 64)
+        && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+#[cfg(test)]
+mod manifest_fetch_tests {
+    use super::{is_git_object_sha, split_repository_full_name};
+
+    #[test]
+    fn repository_names_are_validated_before_building_api_urls() {
+        assert_eq!(
+            split_repository_full_name("chetap/print-server"),
+            Some(("chetap", "print-server"))
+        );
+        assert_eq!(
+            split_repository_full_name("owner/repo.name_2"),
+            Some(("owner", "repo.name_2"))
+        );
+        assert!(split_repository_full_name("owner/repo/extra").is_none());
+        assert!(split_repository_full_name("../owner/repo").is_none());
+        assert!(split_repository_full_name("owner/repo?x=1").is_none());
+    }
+
+    #[test]
+    fn git_object_sha_accepts_sha1_and_sha256_only() {
+        assert!(is_git_object_sha(&"a".repeat(40)));
+        assert!(is_git_object_sha(&"b".repeat(64)));
+        assert!(!is_git_object_sha(&"c".repeat(39)));
+        assert!(!is_git_object_sha(&"g".repeat(40)));
+    }
 }
 
 #[cfg(test)]

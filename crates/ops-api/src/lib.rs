@@ -7,6 +7,7 @@ mod github;
 mod jobs;
 mod releases;
 mod repositories;
+mod repository_manifests;
 mod runners;
 
 pub use github::GitHubAppConfig;
@@ -47,6 +48,7 @@ pub fn app_with_github(
         .merge(auth::routes())
         .merge(agents::routes())
         .merge(repositories::routes())
+        .merge(repository_manifests::routes())
         .merge(component_api::routes())
         .merge(jobs::routes())
         .merge(runners::routes())
@@ -177,6 +179,7 @@ async fn system_overview(
         },
         "capabilities": {
             "repository_sync": state.github_app.is_some(),
+            "repository_manifest_discovery": state.github_app.is_some(),
             "ci_execution": false,
             "preview_provisioning": false,
             "release_artifact_registration": artifact_registration_enabled,

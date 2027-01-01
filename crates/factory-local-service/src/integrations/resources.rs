@@ -6,7 +6,7 @@ use axum::{
     http::StatusCode,
 };
 use chetap_factory_core::{
-    ProviderCapability, ProviderKind, ProviderResource, ProviderResourceKind,
+    CredentialStore, ProviderCapability, ProviderKind, ProviderResource, ProviderResourceKind,
 };
 use chetap_factory_provider_github::GitHubInstallation;
 use serde::{Deserialize, Serialize};

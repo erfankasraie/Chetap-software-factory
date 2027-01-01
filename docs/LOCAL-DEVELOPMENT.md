@@ -105,11 +105,23 @@ The isolated smoke test builds the Agent image and runs an actual enrollment + h
 
 The Agent has no shell, Docker, remote job, command execution, update, file transfer, or host-mutation capability.
 
+## GitHub App repository inventory
+
+GitHub support is optional and remains disconnected until explicitly configured. Follow [GITHUB-APP.md](GITHUB-APP.md) to create a dedicated App with only Repository Metadata: Read-only permission, install it on selected repositories, and mount its private key read-only into the API container.
+
+The connected routes are authenticated:
+
+- GET /api/v1/integrations/github — configuration and last-sync status.
+- GET /api/v1/repositories?limit=100&offset=0 — paginated metadata inventory.
+- POST /api/v1/integrations/github/sync — Owner/Admin/Operator only.
+
+The sync fetches the complete bounded installation inventory before opening a database transaction. A failed or incomplete provider response does not change the previous inventory. Repositories removed from the App installation are marked unavailable, not deleted. The API does not fetch repository contents, PRs, checks, Actions, or make GitHub writes.
+
 ## Current integration boundary
 
-The Console uses API-validated HttpOnly sessions and renders live PostgreSQL host/Agent inventory with the last heartbeat telemetry available from the Agent. Preview and release sections remain demo-only. The Rust Host Agent binary is implemented; its integrated Compose smoke validation and production host rollout remain pending.
+The Console uses API-validated HttpOnly sessions and renders live PostgreSQL host/Agent inventory with the last heartbeat telemetry available from the Agent. It also renders the optional read-only GitHub repository inventory. Preview and release sections remain demo-only. The Host Agent smoke test passed on redlab at the pre-GitHub integration revision (user-reported); the expanded smoke test for the latest repository-inventory changes and the manual hosted quality workflow still require validation.
 
-GitHub and Cloudflare remain disconnected. No CI jobs are dispatched, no arbitrary commands or Docker operations are exposed, and no production host is connected.
+No CI jobs are dispatched, no arbitrary commands or Docker operations are exposed, and no production host is connected.
 
 ## Manual quality workflow
 

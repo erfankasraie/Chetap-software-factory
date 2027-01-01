@@ -395,3 +395,24 @@ components:
       consumes:
         - id: com.chetap.factory.local-api
           version: v1
+
+  - key: factory-desktop
+    name: Factory Desktop Shell
+    type: tooling
+    root: apps/factory-desktop
+    triggers:
+      - apps/factory-desktop/**
+      - apps/factory-console/**
+      - crates/factory-local-service/**
+      - Cargo.toml
+      - Cargo.lock
+    depends_on:
+      - factory-console
+      - factory-local-service
+    build: []
+    tests: {}
+    contracts:
+      provides: []
+      consumes:
+        - id: com.chetap.factory.local-api
+          version: v1

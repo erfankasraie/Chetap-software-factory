@@ -387,6 +387,12 @@ mod tests {
         let agent_id = Uuid::from_u128(1);
         let body = br#"{"sequence":1}"#;
         let message = heartbeat_signing_message(agent_id, body);
+        let mut expected_message = b"chetap-ops-agent-heartbeat-v1\n".to_vec();
+        expected_message.extend_from_slice(agent_id.to_string().as_bytes());
+        expected_message.push(b'\n');
+        expected_message.extend_from_slice(body);
+        assert_eq!(message, expected_message);
+
         let signature = signing_key.sign(&message);
 
         assert!(signing_key

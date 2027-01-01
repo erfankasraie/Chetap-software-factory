@@ -1,0 +1,77 @@
+name: Local-first provider quality
+
+on:
+  push:
+    branches:
+      - feat/local-first-software-factory
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-first-provider-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust core and provider adapters
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Test local Factory crates
+        run: >
+          cargo test
+          -p chetap-factory-core
+          -p chetap-factory-cli
+          -p chetap-factory-provider-github
+          -p chetap-factory-provider-cloudflare
+          -p chetap-factory-local-service
+
+      - name: Run Clippy
+        run: >
+          cargo clippy
+          -p chetap-factory-core
+          -p chetap-factory-cli
+          -p chetap-factory-provider-github
+          -p chetap-factory-provider-cloudflare
+          -p chetap-factory-local-service
+          --all-targets
+          -- -D warnings
+
+  console:
+    name: Factory Integrations Console
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/factory-console/package.json
+
+      - name: Install dependencies
+        working-directory: apps/factory-console
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Build console
+        working-directory: apps/factory-console
+        run: npm run build

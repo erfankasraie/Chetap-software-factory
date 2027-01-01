@@ -103,7 +103,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     println!("No projects registered.");
                 } else {
                     for project in projects {
-                        println!("{}\t{}\t{}", project.id, project.name, project.root_path.display());
+                        println!(
+                            "{}\t{}\t{}",
+                            project.id,
+                            project.name,
+                            project.root_path.display()
+                        );
                     }
                 }
             }
@@ -129,7 +134,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let workspace_root = project.root_path.canonicalize()?;
             let manifest_path = fs::canonicalize(workspace_root.join(MANIFEST_PATH))?;
             if !manifest_path.starts_with(&workspace_root) || !manifest_path.is_file() {
-                return Err("Manifest path must be a regular file inside the registered workspace.".into());
+                return Err(
+                    "Manifest path must be a regular file inside the registered workspace.".into(),
+                );
             }
             let manifest_size = fs::metadata(&manifest_path)?.len();
             if manifest_size > MAX_MANIFEST_BYTES as u64 {
@@ -167,7 +174,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             if !execute {
-                println!("Plan only; no process was started. Re-run with --execute to approve execution.");
+                println!(
+                    "Plan only; no process was started. Re-run with --execute to approve execution."
+                );
                 return Ok(());
             }
 

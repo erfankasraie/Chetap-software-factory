@@ -251,6 +251,7 @@ export type OpsImpactReleaseUnit = {
   compose_files: string[];
   services: string[];
   compose_profiles: string[];
+  rollback_mode: string;
   changed_components: string[];
 };
 

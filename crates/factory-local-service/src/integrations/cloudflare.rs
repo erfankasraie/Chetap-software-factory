@@ -12,7 +12,6 @@ use chetap_factory_provider_cloudflare::{
     CloudflareOAuthClient, CloudflareProviderError,
 };
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::{
     AppState,

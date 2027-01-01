@@ -376,10 +376,22 @@ pub(crate) async fn load_github_tokens(
         }
         Err(error) => return Err(github_error(error)),
     };
-    let (access_expiry, refresh_expiry) = refreshed.expiry_timestamps(now);
-    let refreshed_tokens = refreshed
+    let mut refreshed_tokens = refreshed
         .into_core_token_set(now)
         .map_err(github_error)?;
+
+    // Preserve an existing refresh token when the provider omits an optional
+    // replacement field. If a newly rotated token omits its lifetime, retain
+    // the previously known expiry as a conservative upper bound.
+    if refreshed_tokens.refresh_token.is_none() {
+        refreshed_tokens.refresh_token = tokens.refresh_token.take();
+    }
+    if refreshed_tokens.refresh_token_expires_at_unix.is_none() {
+        refreshed_tokens.refresh_token_expires_at_unix =
+            tokens.refresh_token_expires_at_unix;
+    }
+    let access_expiry = refreshed_tokens.expires_at_unix;
+    let refresh_expiry = refreshed_tokens.refresh_token_expires_at_unix;
 
     // Verify the rotated token before changing SQLite's active reference.
     client

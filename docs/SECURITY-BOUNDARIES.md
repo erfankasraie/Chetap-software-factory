@@ -51,7 +51,7 @@ Every privileged event records actor/service identity, selected repository/PR/SH
 
 ## Docker release broker
 - The API receives access only to the broker's Unix socket directory. It is never mounted into the API or Console.
-- The broker is a separate host process with a fixed TOML allow-list of release-unit IDs, one Compose service per unit, exact Compose files, dependency checks and bounded health timeouts. The request protocol accepts no shell command, arbitrary service, Compose path or Docker argument list.
+- The broker is a separate host process with a fixed TOML allow-list of release-unit IDs, one Compose service per unit, exact Compose files, dependency checks and bounded health timeouts. Broker Docker operations and the product's full production script coordinate through the same OS advisory lock at `/var/lib/chetap-ops-deployer/production.lock`. The request protocol accepts no shell command, arbitrary service, Compose path or Docker argument list.
 - The broker identity belongs to the Docker group on a rootful host. Docker-group membership is effectively host-root authority; keep the broker binary, configuration, unit account and socket group tightly controlled. Treat broker compromise as host compromise.
 - The API socket mount is read-only and group-scoped. Only the API service receives the matching supplemental group. Do not add the Console, Host Agent, Runner or job containers.
 - The current host allow-list is limited to `server-api-runtime`, `customer-portal-runtime` and `mqtt-worker-runtime`. Conversion Worker, Release Builder and Release Signer stay blocked until their production topology and data-safety requirements are reviewed.

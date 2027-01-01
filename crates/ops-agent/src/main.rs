@@ -173,10 +173,10 @@ fn ensure_state_dir(path: &Path) -> AgentResult<()> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if metadata.permissions().mode() & 0o077 != 0 {
+            if metadata.permissions().mode() & 0o7777 != 0o700 {
                 return Err(io_error(
                     ErrorKind::PermissionDenied,
-                    "Existing Agent state directory must already have owner-only permissions (0700).",
+                    "Existing Agent state directory must have exactly owner-only permissions (0700).",
                 )
                 .into());
             }
@@ -211,10 +211,10 @@ fn validate_private_file(path: &Path) -> AgentResult<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o077 != 0 {
+        if metadata.permissions().mode() & 0o7777 != 0o600 {
             return Err(io_error(
                 ErrorKind::PermissionDenied,
-                format!("{} permissions are too broad; expected owner-only access (0600).", path.display()),
+                format!("{} must have exactly owner-only permissions (0600).", path.display()),
             )
             .into());
         }
@@ -225,8 +225,19 @@ fn validate_private_file(path: &Path) -> AgentResult<()> {
 
 fn acquire_agent_lock(state_dir: &Path) -> AgentResult<File> {
     let path = state_dir.join("agent.lock");
-    if path.exists() {
-        validate_private_file(&path)?;
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err(io_error(
+                    ErrorKind::PermissionDenied,
+                    "Agent lock path must be a regular file, not a symlink.",
+                )
+                .into());
+            }
+            validate_private_file(&path)?;
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
     }
 
     let mut options = OpenOptions::new();
@@ -823,6 +834,24 @@ mod tests {
         assert_eq!(mode, 0o755);
 
         fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_lock_symlink_is_rejected_without_creating_its_target() {
+        use super::{acquire_agent_lock, ensure_state_dir};
+        use std::{fs, os::unix::fs::symlink};
+
+        let directory = std::env::temp_dir().join(format!("chetap-agent-dangling-{}", Uuid::new_v4()));
+        ensure_state_dir(&directory).expect("create private state directory");
+        let external_target = directory.with_extension("outside-lock-target");
+        symlink(&external_target, directory.join("agent.lock"))
+            .expect("create dangling lock symlink");
+
+        assert!(acquire_agent_lock(&directory).is_err());
+        assert!(!external_target.exists());
+
+        fs::remove_dir_all(&directory).expect("remove test state directory");
     }
 
     #[cfg(unix)]

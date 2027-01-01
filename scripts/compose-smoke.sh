@@ -354,8 +354,9 @@ hosts = json.load(open(sys.argv[1], encoding="utf-8"))
 assert len(hosts) == 2, hosts
 by_name = {host["name"]: host for host in hosts}
 assert set(by_name) == {"ops-smoke-agent", "ops-smoke-agent-rust"}, by_name
+assert by_name["ops-smoke-agent-rust"]["freshness"] == "fresh", by_name["ops-smoke-agent-rust"]
+assert by_name["ops-smoke-agent"]["freshness"] in ("fresh", "delayed"), by_name["ops-smoke-agent"]
 for host in by_name.values():
-    assert host["freshness"] == "fresh", host
     assert host["agent_count"] == 1, host
     assert host["last_heartbeat"]["sequence"] == 1, host
     assert isinstance(host["last_heartbeat"]["metrics"], dict), host

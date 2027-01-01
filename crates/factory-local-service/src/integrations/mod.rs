@@ -82,6 +82,7 @@ pub(crate) struct IntegrationsResponse {
 #[derive(Debug, Serialize)]
 pub(crate) struct ProviderAvailability {
     pub(crate) github_configured: bool,
+    pub(crate) github_app_install_url: Option<String>,
     pub(crate) cloudflare_configured: bool,
 }
 
@@ -102,6 +103,7 @@ pub(crate) async fn integrations_list(
     Ok(Json(IntegrationsResponse {
         providers: ProviderAvailability {
             github_configured: state.github.is_some(),
+            github_app_install_url: state.github_app_install_url.clone(),
             cloudflare_configured: state.cloudflare.is_some(),
         },
         connections: connections.iter().map(ConnectionSummary::from).collect(),

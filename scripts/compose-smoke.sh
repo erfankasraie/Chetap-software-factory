@@ -233,6 +233,16 @@ expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-s
 # Component catalog is private, then synchronizes the reviewed versioned manifest idempotently.
 expect_status 401 "$api_url/api/v1/components" "$temp_dir/components-unauthenticated.json"
 expect_status 200 "$api_url/api/v1/components" "$temp_dir/components-before-sync.json" -H "$auth_header"
+python3 - "$temp_dir/components-before-sync.json" <<'PY'
+import json, sys
+catalog = json.load(open(sys.argv[1], encoding="utf-8"))
+assert catalog["catalog"] is None, catalog
+assert catalog["components"] == [], catalog
+assert len(catalog["declared_repositories"]) == 2, catalog
+PY
+pre_sync_impact_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["app/api/v1/customer_orders.py"]}'
+expect_status 409 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-before-sync.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$pre_sync_impact_payload"
 expect_status 200 "$api_url/api/v1/components/sync" "$temp_dir/components-sync.json" \
   -X POST -H "$auth_header"
 expect_status 200 "$api_url/api/v1/components" "$temp_dir/components.json" -H "$auth_header"
@@ -250,7 +260,7 @@ assert len(components) == 11, components.keys()
 assert components["server-api"]["repository"] == "erfankasraie/Chetap-print-server"
 assert "server-admin-ui" in components["server-api"]["dependencies"]
 assert "server-api" in components["server-customer-portal"]["dependencies"]
-assert components["client-hardware-acceptance"]["manifest"]["kind"] == "manual_acceptance"
+assert components["client-hardware-acceptance"]["kind"] == "manual_acceptance"
 assert components["server-api"]["repository_available"] is False
 PY
 

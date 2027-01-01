@@ -138,7 +138,7 @@ async fn sync_github_repositories(
             _ if repository.private => "private",
             _ => "public",
         };
-        let default_branch = repository.default_branch.as_deref().unwrap_or("main");
+        let default_branch = repository.default_branch.as_deref().unwrap_or("—");
         let html_url = repository.html_url.as_deref()
             .filter(|value| value.starts_with("https://github.com/") && !value.contains('@'));
         let clone_url = repository.clone_url.as_deref()

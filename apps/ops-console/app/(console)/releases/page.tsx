@@ -31,9 +31,9 @@ function requestMessage(value?: string): string | null {
     release_preflight_failed: "پیش‌بررسی سرویس یا وابستگی‌های آن موفق نبود.",
     rollback_unavailable: "برای این سرویس نسخهٔ قبلیِ قابل‌بازگشت ثبت نشده است.",
     release_operation_conflict: "برای این Release Unit یک عملیات فعال وجود دارد.",
-    approval-failed: "تأیید انجام نشد؛ ممکن است درخواست منقضی شده یا نقش کافی نباشد.",
-    rejection-failed: "رد درخواست انجام نشد.",
-    reconcile-failed: "همگام‌سازی وضعیت انجام نشد؛ سرویس و وابستگی‌هایش باید آماده باشند.",
+    "approval-failed": "تأیید انجام نشد؛ ممکن است درخواست منقضی شده یا نقش کافی نباشد.",
+    "rejection-failed": "رد درخواست انجام نشد.",
+    "reconcile-failed": "همگام‌سازی وضعیت انجام نشد؛ سرویس و وابستگی‌هایش باید آماده باشند.",
     failed: "عملیات ثبت نشد.",
   };
   return value ? messages[value] ?? messages.failed : null;

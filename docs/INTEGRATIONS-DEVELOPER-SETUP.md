@@ -39,6 +39,32 @@ npm run dev
 
 Open `http://127.0.0.1:43820`. The UI calls `http://127.0.0.1:43821` by default. To change the API URL, set `NEXT_PUBLIC_FACTORY_API_URL` when starting/building the console. The SQLite database and OS credential references live in the standard Chetap Software Factory data directory; use `CHETAP_FACTORY_DATA_DIR` to override it.
 
+## Tauri Desktop
+
+The first desktop shell is under `apps/factory-desktop`. It embeds the statically exported Console and starts the same `chetap-factory-local-service` library in a dedicated runtime thread; no separately installed API binary is needed.
+
+On Debian/Ubuntu, install Tauri's Linux WebView and bundling prerequisites:
+
+```sh
+sudo apt-get update
+sudo apt-get install --no-install-recommends \
+  libwebkit2gtk-4.1-dev build-essential curl wget file \
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+  pkg-config libdbus-1-dev
+```
+
+Then run:
+
+```sh
+cd apps/factory-desktop
+npm install
+npm run dev
+```
+
+For a production bundle, run `npm run build` from the same directory. The Tauri build hook exports the Console to `apps/factory-console/out` and embeds it in the application. The local service remains fixed to loopback port `43821` so the Console and registered Cloudflare callback use the same address.
+
+Tauri v2 uses `tauri://localhost` on macOS/Linux and `http://tauri.localhost` on Windows by default. Both exact origins are included in the local service CORS allowlist; the service still requires the process-local session token for every API route except health and the PKCE callback.
+
 ## GitHub App registration
 
 Create one GitHub App owned by Chetap Software Factory.

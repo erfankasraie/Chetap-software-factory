@@ -182,7 +182,14 @@ fn ensure_state_dir(path: &Path) -> AgentResult<()> {
             }
         }
     } else {
-        fs::create_dir_all(path)?;
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.recursive(true).create(path)?;
+
         let metadata = fs::symlink_metadata(path)?;
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
             return Err(io_error(
@@ -195,7 +202,13 @@ fn ensure_state_dir(path: &Path) -> AgentResult<()> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+            if metadata.permissions().mode() & 0o7777 != 0o700 {
+                return Err(io_error(
+                    ErrorKind::PermissionDenied,
+                    "New Agent state directory was not created with owner-only permissions (0700).",
+                )
+                .into());
+            }
         }
     }
 

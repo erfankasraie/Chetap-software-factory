@@ -155,6 +155,67 @@ export type OpsComponentImpact = {
   manual_gates: string[];
 };
 
+export type OpsComponent = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  root_path: string;
+  kind: string;
+  operational_status: string;
+  manifest_version: string;
+  trigger_paths: string[];
+  profiles: string[];
+  build_step_count: number;
+  manual_gates: string[];
+  repository: string;
+  default_branch: string;
+  repository_available: boolean;
+  dependencies: string[];
+};
+
+export type OpsComponentCatalogState = {
+  manifest_version: string;
+  manifest_sha256: string;
+  repository_count: number;
+  component_count: number;
+  synced_at: string;
+};
+
+export type OpsComponentCatalog = {
+  catalog: OpsComponentCatalogState | null;
+  components: OpsComponent[];
+};
+
+export type OpsImpactComponent = {
+  key: string;
+  name: string;
+  repository: string;
+  kind: string;
+  operational_status: string;
+  recommended_profile: string;
+  manual: boolean;
+  manual_gates: string[];
+};
+
+export type OpsImpactPlan = {
+  repository: string;
+  changed_paths: string[];
+  matched_components: string[];
+  unmatched_paths: string[];
+  conservative_fallback_paths: string[];
+  requires_full_validation: boolean;
+  recommended_profile: string;
+  affected_components: OpsImpactComponent[];
+  manual_gates: string[];
+};
+
+export type ComponentImpactActionResult = {
+  ok: boolean;
+  plan?: OpsImpactPlan;
+  error?: string;
+};
+
 export type OpsAuditEvent = {
   id: number;
   actor_type: string;
@@ -230,6 +291,12 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
 export async function getOpsComponentCatalog(): Promise<OpsComponentCatalog | null> {
   const catalog = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
   if (!catalog || !Array.isArray(catalog.components) || !Array.isArray(catalog.declared_repositories)) return null;
+  return catalog;
+}
+
+export async function getOpsComponents(): Promise<OpsComponentCatalog | null> {
+  const catalog = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
+  if (!catalog || !Array.isArray(catalog.components)) return null;
   return catalog;
 }
 

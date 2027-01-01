@@ -4,6 +4,15 @@ This document configures the first-party GitHub and Cloudflare clients for local
 
 ## Runtime
 
+On Debian/Ubuntu Linux, install the native Secret Service build dependencies before compiling the local API:
+
+```sh
+sudo apt-get update
+sudo apt-get install --no-install-recommends pkg-config libdbus-1-dev
+```
+
+The Linux `keyring` backend uses the Secret Service D-Bus API. A desktop session should also provide a Secret Service implementation (for example, GNOME Keyring or KWallet) for credentials to be stored and retrieved.
+
 The local API binds to IPv4 loopback only and defaults to port `43821`. The standalone Next.js console binds to loopback on port `43820`. Do not expose either service through a LAN, reverse proxy, public tunnel, or port-forward. The API creates a fresh session secret on each start, returns it only to an allowlisted browser Origin through a no-store bootstrap endpoint, and requires it in `x-chetap-session` for local API requests. The secret is held in UI memory only and becomes invalid when the service restarts.
 
 Start the local API:

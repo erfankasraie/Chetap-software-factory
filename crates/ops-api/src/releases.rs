@@ -188,14 +188,34 @@ async fn repository_id(pool: &sqlx::PgPool) -> auth::ApiResult<Uuid> {
         .map_err(|_| unavailable("repository_inventory_unavailable", "Could not read verified repository inventory."))?
         .ok_or_else(|| conflict("repository_not_verified", "The source repository is not in the verified GitHub inventory."))
 }
-fn broker_current(r: &BrokerResponse) -> auth::ApiResult<String> {
-    if !r.ok {
+fn verify_broker_target(
+    response: &BrokerResponse,
+    delivery: &DeliverySpec,
+) -> auth::ApiResult<()> {
+    let expected_service = delivery.services.first().map(String::as_str);
+    if response.release_unit.as_deref() != Some(delivery.release_unit.as_str())
+        || response.service.as_deref() != expected_service
+    {
+        return Err(conflict(
+            "broker_target_mismatch",
+            "The host broker target does not match the reviewed component delivery manifest.",
+        ));
+    }
+    if !response.ok {
         return Err(conflict(
             "release_preflight_failed",
             "The restricted Docker broker rejected the deployment preflight.",
         ));
     }
-    r.current_image_id.clone().ok_or_else(|| {
+    Ok(())
+}
+
+fn broker_current(
+    response: &BrokerResponse,
+    delivery: &DeliverySpec,
+) -> auth::ApiResult<String> {
+    verify_broker_target(response, delivery)?;
+    response.current_image_id.clone().ok_or_else(|| {
         conflict(
             "release_state_unavailable",
             "The broker did not return an immutable current image ID.",
@@ -251,7 +271,11 @@ async fn list_releases(
             )
             .await
             .ok()
-            .filter(|r| r.ok)
+            .filter(|r| {
+                r.ok
+                    && r.release_unit.as_deref() == Some(unit.as_str())
+                    && r.service.as_deref() == d.services.first().map(String::as_str)
+            })
         } else {
             None
         };
@@ -373,6 +397,7 @@ async fn register_artifact(
             "The restricted Docker broker is unavailable.",
         )
     })?;
+    verify_broker_target(&broker, &delivery)?;
     if !broker.ok {
         return Err(conflict(
             "artifact_image_not_found",
@@ -446,7 +471,7 @@ async fn request_operation(
             "The restricted Docker broker is unavailable.",
         )
     })?;
-    let live = broker_current(&observed)?;
+    let live = broker_current(&observed, &delivery)?;
     let mut tx = state
         .pool
         .begin()
@@ -782,7 +807,7 @@ async fn reconcile_release(
             "The restricted Docker broker is unavailable.",
         )
     })?;
-    let live = broker_current(&broker)?;
+    let live = broker_current(&broker, &delivery)?;
     let service = delivery.services.first().cloned().unwrap_or_default();
     let mut tx = state
         .pool

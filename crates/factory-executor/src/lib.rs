@@ -92,6 +92,11 @@ pub enum ExecutorError {
     },
     #[error("tool '{0}' is not supported by the native executor yet")]
     UnsupportedTool(&'static str),
+    #[error("tool '{tool}' is unavailable on {platform} in the native executor")]
+    UnsupportedPlatform {
+        tool: &'static str,
+        platform: &'static str,
+    },
     #[error("tool inputs are invalid for step '{step}': {message}")]
     InvalidInputs { step: String, message: String },
     #[error("path search for step '{step}' failed: {message}")]
@@ -433,15 +438,26 @@ fn build_command(
             Ok(("cargo".to_owned(), arguments))
         }
         ToolKind::NodeNpmScript => {
-            let script = required_string(inputs, "script", &step.id)?;
-            let manager = inputs
-                .get("package_manager")
-                .and_then(Value::as_str)
-                .unwrap_or("npm");
-            Ok((
-                manager.to_owned(),
-                vec![OsString::from("run"), OsString::from(script)],
-            ))
+            #[cfg(windows)]
+            {
+                return Err(ExecutorError::UnsupportedPlatform {
+                    tool: "node.npm_script",
+                    platform: "Windows",
+                });
+            }
+
+            #[cfg(not(windows))]
+            {
+                let script = required_string(inputs, "script", &step.id)?;
+                let manager = inputs
+                    .get("package_manager")
+                    .and_then(Value::as_str)
+                    .unwrap_or("npm");
+                Ok((
+                    manager.to_owned(),
+                    vec![OsString::from("run"), OsString::from(script)],
+                ))
+            }
         }
         ToolKind::PythonPytest | ToolKind::PythonRuff => {
             let patterns = string_array(inputs, "paths", &step.id)?;

@@ -514,13 +514,25 @@ fn handle(c: &Config, req: Request, lock: &Mutex<()>) -> Response {
             .state(&current);
     }
     if apply(c, t, id, target).is_err() {
-        return Response::err(
-            id,
-            "compose_start_failed",
-            "Compose could not start the selected service.",
-        )
-        .target(t)
-        .state(&current);
+        let restore = apply(c, t, &format!("{id}-rb"), &current.image_id)
+            .and_then(|_| wait_health(c, t, &current.image_id));
+        return match restore {
+            Ok(state) => Response::err(
+                id,
+                "compose_start_failed",
+                "Compose start failed; the previous image was restored.",
+            )
+            .target(t)
+            .state(&state)
+            .rolled(true),
+            Err(_) => Response::err(
+                id,
+                "rollback_failed",
+                "Compose start failed and restoration could not be verified; manual recovery is required.",
+            )
+            .target(t)
+            .rolled(false),
+        };
     }
     match wait_health(c, t, target) {
         Ok(s) => Response::ok(id, "Selected service is running and healthy.")

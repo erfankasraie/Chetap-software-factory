@@ -188,10 +188,7 @@ async fn repository_id(pool: &sqlx::PgPool) -> auth::ApiResult<Uuid> {
         .map_err(|_| unavailable("repository_inventory_unavailable", "Could not read verified repository inventory."))?
         .ok_or_else(|| conflict("repository_not_verified", "The source repository is not in the verified GitHub inventory."))
 }
-fn verify_broker_target(
-    response: &BrokerResponse,
-    delivery: &DeliverySpec,
-) -> auth::ApiResult<()> {
+fn verify_broker_target(response: &BrokerResponse, delivery: &DeliverySpec) -> auth::ApiResult<()> {
     let expected_service = delivery.services.first().map(String::as_str);
     if response.release_unit.as_deref() != Some(delivery.release_unit.as_str())
         || response.service.as_deref() != expected_service
@@ -210,10 +207,7 @@ fn verify_broker_target(
     Ok(())
 }
 
-fn broker_current(
-    response: &BrokerResponse,
-    delivery: &DeliverySpec,
-) -> auth::ApiResult<String> {
+fn broker_current(response: &BrokerResponse, delivery: &DeliverySpec) -> auth::ApiResult<String> {
     verify_broker_target(response, delivery)?;
     response.current_image_id.clone().ok_or_else(|| {
         conflict(
@@ -272,8 +266,7 @@ async fn list_releases(
             .await
             .ok()
             .filter(|r| {
-                r.ok
-                    && r.release_unit.as_deref() == Some(unit.as_str())
+                r.ok && r.release_unit.as_deref() == Some(unit.as_str())
                     && r.service.as_deref() == d.services.first().map(String::as_str)
             })
         } else {

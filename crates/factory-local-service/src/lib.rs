@@ -24,7 +24,11 @@ use chetap_factory_core::LocalStore;
 use chetap_factory_provider_cloudflare::CloudflareOAuthClient;
 use chetap_factory_provider_github::GitHubAppClient;
 use directories::ProjectDirs;
-use tokio::{net::TcpListener, sync::{Mutex, oneshot}, task::JoinHandle};
+use tokio::{
+    net::TcpListener,
+    sync::{Mutex, oneshot},
+    task::JoinHandle,
+};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use integrations::{
@@ -105,8 +109,7 @@ impl LocalServiceHandle {
     }
 }
 
-pub async fn start_from_env(
-) -> Result<LocalServiceHandle, Box<dyn Error + Send + Sync>> {
+pub async fn start_from_env() -> Result<LocalServiceHandle, Box<dyn Error + Send + Sync>> {
     let port = env::var("CHETAP_FACTORY_LOCAL_PORT")
         .ok()
         .map(|value| value.parse::<u16>())

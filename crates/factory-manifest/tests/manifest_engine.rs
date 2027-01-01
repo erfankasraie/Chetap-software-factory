@@ -354,7 +354,12 @@ const REPOSITORY_MANIFEST: &str = include_str!("../../../.chetap/factory.yaml");
 fn validates_the_factory_repository_manifest_and_workspace_contracts() {
     let manifest = Manifest::parse_yaml(REPOSITORY_MANIFEST).expect("Factory repository Manifest");
     assert_eq!(manifest.components.len(), 9);
-    assert!(manifest.components.iter().any(|component| component.key == "factory-desktop"));
+    assert!(
+        manifest
+            .components
+            .iter()
+            .any(|component| component.key == "factory-desktop")
+    );
 
     let registry = ContractRegistry::from_manifests(std::slice::from_ref(&manifest))
         .expect("all in-repository contracts must resolve");

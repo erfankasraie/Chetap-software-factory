@@ -3,6 +3,7 @@ use std::{env, fs, path::Path, time::{Duration, SystemTime, UNIX_EPOCH}};
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use reqwest::{redirect::Policy, Client};
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 const GITHUB_API: &str = "https://api.github.com";
 const PAGE_SIZE: usize = 100;
@@ -13,7 +14,7 @@ const MAX_PAGES: usize = MAX_REPOSITORIES / PAGE_SIZE + 1;
 pub struct GitHubAppConfig {
     app_id: u64,
     installation_id: u64,
-    private_key_pem: String,
+    private_key_pem: Zeroizing<String>,
 }
 
 impl GitHubAppConfig {
@@ -60,8 +61,8 @@ impl GitHubAppConfig {
             }
         }
 
-        let private_key_pem = fs::read_to_string(path)
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file could not be read"))?;
+        let private_key_pem = Zeroizing::new(fs::read_to_string(path)
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file could not be read"))?);
         if private_key_pem.len() > 16 * 1024 || EncodingKey::from_rsa_pem(private_key_pem.as_bytes()).is_err() {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file is not a valid RSA PEM key"));
         }

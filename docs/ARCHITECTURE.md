@@ -118,7 +118,7 @@ Large artifacts and logs live in the filesystem/object store; SQLite stores meta
 The Integrations experience is implemented by Rust provider adapters behind Core-owned interfaces. See [Provider Connections](PROVIDER-CONNECTIONS.md) for the accepted GitHub and Cloudflare connection flows.
 
 - GitHub uses a Chetap-owned GitHub App with Device Flow for local desktop/CLI authorization; users then select App installations and repositories.
-- Cloudflare uses OAuth Authorization Code with PKCE and a short-lived loopback callback. A narrowly scoped API token is an advanced fallback only until the product OAuth client is registered.
+- Cloudflare uses OAuth Authorization Code with PKCE and the exact pre-registered loopback callback URI. The current implementation uses a fixed local callback port; HTTP loopback acceptance by Cloudflare remains a release gate. A narrowly scoped API-token fallback is not part of the current Integrations Console flow.
 - Public client IDs may be shipped in the application; client secrets and private signing keys must never be embedded in desktop binaries.
 - Access/refresh tokens and API tokens live in the OS credential manager. SQLite stores opaque references and non-secret metadata only.
 - The local service performs token exchange, refresh, revocation, and provider API calls. The UI never receives raw credentials.

@@ -36,6 +36,7 @@ function auditTitle(event: OpsAuditEvent): string {
     case "auth.logout": return "خروج از کنسول";
     case "agent.enrollment_token.create": return "توکن ثبت میزبان صادر شد";
     case "agent.enroll": return "Host Agent ثبت شد";
+    case "github.repositories.sync": return event.outcome === "success" ? "موجودی مخازن GitHub همگام شد" : "همگام‌سازی مخازن GitHub ناموفق بود";
     default: return event.action;
   }
 }
@@ -92,7 +93,7 @@ export default async function OverviewPage() {
       <section className="metric-grid" aria-label="خلاصه شاخص‌ها">
         <MetricCard label="میزبان‌های ثبت‌شده" value={inventory ? numberFa(inventory.hosts) : "—"} detail="از موجودی PostgreSQL" icon="⌘" tone="orange" />
         <MetricCard label="Host Agent فعال" value={inventory ? numberFa(inventory.agents) : "—"} detail="Agent با وضعیت active" icon="◉" tone="green" />
-        <MetricCard label="مخازن متصل" value={inventory ? numberFa(inventory.repositories) : "—"} detail="GitHub هنوز متصل نیست" icon="◈" tone="blue" />
+        <MetricCard label="مخازن متصل" value={inventory ? numberFa(inventory.repositories) : "—"} detail={system?.integrations.github.configured ? "GitHub App پیکربندی شده؛ فهرست در صفحه مخازن" : "GitHub App نصب یا پیکربندی نشده"} icon="◈" tone="blue" />
         <MetricCard label="Jobهای ثبت‌شده" value={inventory ? numberFa(inventory.jobs) : "—"} detail="اجرای Job فعلاً غیرفعال است" icon="▣" tone="default" />
       </section>
 
@@ -127,7 +128,7 @@ export default async function OverviewPage() {
           <div className="pipeline">
             <div className="pipeline-step done"><span>۱</span><div><strong>هویت و موجودی میزبان</strong><small>احراز هویت، Enrollment و Heartbeat فعال</small></div><StatusPill label="فعال" tone="positive" /></div>
             <div className="pipeline-connector" />
-            <div className="pipeline-step"><span>۲</span><div><strong>دریافت مخازن GitHub</strong><small>GitHub App هنوز نصب نشده است</small></div><StatusPill label="غیرفعال" tone="warning" /></div>
+            <div className={system?.integrations.github.configured ? "pipeline-step done" : "pipeline-step"}><span>۲</span><div><strong>دریافت مخازن GitHub</strong><small>{system?.integrations.github.configured ? "اتصال Metadata-only آماده همگام‌سازی است" : "GitHub App هنوز نصب یا پیکربندی نشده است"}</small></div><StatusPill label={system?.integrations.github.configured ? "پیکربندی‌شده" : "غیرفعال"} tone={system?.integrations.github.configured ? "positive" : "warning"} /></div>
             <div className="pipeline-connector" />
             <div className="pipeline-step"><span>۳</span><div><strong>ساخت و Preview</strong><small>Runner و Cloudflare Access متصل نیستند</small></div><StatusPill label="غیرفعال" tone="warning" /></div>
             <div className="pipeline-connector" />
@@ -139,7 +140,8 @@ export default async function OverviewPage() {
       <section className="lower-grid">
         <article className="panel">
           <PanelHeading eyebrow="یکپارچه‌سازی" title="محیط‌های Preview" action={<Link className="text-link" href="/previews">جزئیات ←</Link>} />
-          <EmptyState title="GitHub هنوز متصل نشده" description="تا قبل از راه‌اندازی اتصال فقط‌خواندنی GitHub، هیچ Pull Request یا Preview واقعی در این بخش وجود ندارد." />
+          <EmptyState title="PR و Preview هنوز فعال نیستند" description="اتصال فعلی فقط فهرست Metadata مخازن را می‌خواند. دریافت Pull Request، ساخت Preview و اجرای تست در milestone بعدی اضافه می‌شود." />
+          <Link className="text-link" href="/repositories">مشاهده موجودی مخازن ←</Link>
         </article>
         <article className="panel">
           <PanelHeading eyebrow="نمای سلامت" title="میزبان‌های اخیر" action={<Link className="text-link" href="/infrastructure">جزئیات ←</Link>} />

@@ -24,7 +24,6 @@ use chetap_factory_provider_github::GitHubAppClient;
 use directories::ProjectDirs;
 use tokio::{net::TcpListener, sync::Mutex};
 use tower_http::cors::{AllowOrigin, CorsLayer};
-use uuid::Uuid;
 
 use integrations::{
     cloudflare_accounts, cloudflare_authorize, cloudflare_callback, cloudflare_zones,
@@ -241,10 +240,10 @@ async fn local_origin_guard(
         if !config.allowed_origins.contains(origin) {
             return StatusCode::FORBIDDEN.into_response();
         }
-    } else if !matches!(
-        *request.method(),
-        Method::GET | Method::HEAD | Method::OPTIONS
-    ) && request.uri().path() != "/oauth/cloudflare/callback"
+    } else if request.method() != Method::GET
+        && request.method() != Method::HEAD
+        && request.method() != Method::OPTIONS
+        && request.uri().path() != "/oauth/cloudflare/callback"
     {
         return StatusCode::FORBIDDEN.into_response();
     }

@@ -79,7 +79,7 @@ export type OpsGithubIntegration = {
   last_attempt_at: string | null;
   last_success_at: string | null;
   last_error_code: string | null;
-  permissions: string[];
+  required_permissions: string[];
 };
 
 export type OpsAuditEvent = {

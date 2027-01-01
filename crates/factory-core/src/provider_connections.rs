@@ -127,6 +127,8 @@ pub struct ProviderConnectionDraft {
     pub resources: Vec<ProviderResource>,
     pub credential_ref: CredentialRef,
     pub expires_at_unix: Option<i64>,
+    pub has_refresh_token: bool,
+    pub refresh_token_expires_at_unix: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,6 +166,8 @@ pub struct ProviderConnection {
     pub connected_at_unix: i64,
     pub last_verified_at_unix: Option<i64>,
     pub expires_at_unix: Option<i64>,
+    pub has_refresh_token: bool,
+    pub refresh_token_expires_at_unix: Option<i64>,
     pub(crate) credential_ref: CredentialRef,
 }
 
@@ -194,8 +198,9 @@ impl LocalStore {
                 id, provider, external_account_id, display_name,
                 granted_scopes_json, capabilities_json, resources_json,
                 credential_ref, status, connected_at_unix,
-                last_verified_at_unix, expires_at_unix
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending_verification', ?9, NULL, ?10)
+                last_verified_at_unix, expires_at_unix, has_refresh_token,
+                refresh_token_expires_at_unix
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending_verification', ?9, NULL, ?10, ?11, ?12)
              ON CONFLICT(provider, external_account_id) DO UPDATE SET
                 display_name = excluded.display_name,
                 granted_scopes_json = excluded.granted_scopes_json,
@@ -205,7 +210,9 @@ impl LocalStore {
                 status = 'pending_verification',
                 connected_at_unix = excluded.connected_at_unix,
                 last_verified_at_unix = NULL,
-                expires_at_unix = excluded.expires_at_unix",
+                expires_at_unix = excluded.expires_at_unix,
+                has_refresh_token = excluded.has_refresh_token,
+                refresh_token_expires_at_unix = excluded.refresh_token_expires_at_unix",
             params![
                 id,
                 draft.provider.as_db_value(),
@@ -217,6 +224,8 @@ impl LocalStore {
                 draft.credential_ref.as_str(),
                 connected_at_unix,
                 draft.expires_at_unix,
+                draft.has_refresh_token,
+                draft.refresh_token_expires_at_unix,
             ],
         )?;
 
@@ -239,7 +248,8 @@ impl LocalStore {
             "SELECT id, provider, external_account_id, display_name,
                     granted_scopes_json, capabilities_json, resources_json,
                     credential_ref, status, connected_at_unix,
-                    last_verified_at_unix, expires_at_unix
+                    last_verified_at_unix, expires_at_unix, has_refresh_token,
+                    refresh_token_expires_at_unix
              FROM factory_provider_connections
              ORDER BY provider, display_name COLLATE NOCASE",
         )?;
@@ -256,7 +266,8 @@ impl LocalStore {
                 "SELECT id, provider, external_account_id, display_name,
                         granted_scopes_json, capabilities_json, resources_json,
                         credential_ref, status, connected_at_unix,
-                        last_verified_at_unix, expires_at_unix
+                        last_verified_at_unix, expires_at_unix, has_refresh_token,
+                        refresh_token_expires_at_unix
                  FROM factory_provider_connections WHERE id = ?1",
                 params![connection_id],
                 connection_from_row,
@@ -296,10 +307,45 @@ impl LocalStore {
              SET status = 'needs_attention'
              WHERE expires_at_unix IS NOT NULL
                AND expires_at_unix <= ?1
+               AND (
+                    has_refresh_token = 0
+                    OR (
+                        refresh_token_expires_at_unix IS NOT NULL
+                        AND refresh_token_expires_at_unix <= ?1
+                    )
+               )
                AND status != 'needs_attention'",
             params![now_unix],
         )?;
         Ok(changed)
+    }
+
+    /// Save fresh token lifetimes after a successful provider refresh.
+    /// The connection remains connected only after the caller verifies the new access token.
+    pub fn update_provider_token_lifetime(
+        &mut self,
+        connection_id: &str,
+        access_expires_at_unix: Option<i64>,
+        has_refresh_token: bool,
+        refresh_expires_at_unix: Option<i64>,
+    ) -> Result<bool, FactoryCoreError> {
+        if !has_refresh_token && refresh_expires_at_unix.is_some() {
+            return Err(FactoryCoreError::InvalidProviderMetadata);
+        }
+        let changed = self.connection.execute(
+            "UPDATE factory_provider_connections
+             SET expires_at_unix = ?2,
+                 has_refresh_token = ?3,
+                 refresh_token_expires_at_unix = ?4
+             WHERE id = ?1",
+            params![
+                connection_id,
+                access_expires_at_unix,
+                has_refresh_token,
+                refresh_expires_at_unix
+            ],
+        )?;
+        Ok(changed > 0)
     }
 
     /// Mark a connection healthy only after a real provider API verification succeeds.
@@ -360,7 +406,8 @@ impl LocalStore {
                 "SELECT id, provider, external_account_id, display_name,
                         granted_scopes_json, capabilities_json, resources_json,
                         credential_ref, status, connected_at_unix,
-                        last_verified_at_unix, expires_at_unix
+                        last_verified_at_unix, expires_at_unix, has_refresh_token,
+                        refresh_token_expires_at_unix
                  FROM factory_provider_connections
                  WHERE provider = ?1 AND external_account_id = ?2",
                 params![provider.as_db_value(), external_account_id],
@@ -464,6 +511,8 @@ fn connection_from_row(row: &Row<'_>) -> rusqlite::Result<ProviderConnection> {
         connected_at_unix: row.get(9)?,
         last_verified_at_unix: row.get(10)?,
         expires_at_unix: row.get(11)?,
+        has_refresh_token: row.get(12)?,
+        refresh_token_expires_at_unix: row.get(13)?,
     })
 }
 
@@ -494,6 +543,8 @@ mod tests {
             }],
             credential_ref: CredentialRef::generate(),
             expires_at_unix: Some(1_900_000_000),
+            has_refresh_token: true,
+            refresh_token_expires_at_unix: Some(2_000_000_000),
         }
     }
 

@@ -262,7 +262,7 @@ catalog = json.load(open(sys.argv[2], encoding="utf-8"))
 assert sync["status"] == "synchronized", sync
 assert sync["repository_count"] == 2, sync
 assert sync["component_count"] == 11, sync
-assert catalog["catalog"]["manifest_version"] == "2027.01.01.1", catalog
+assert catalog["catalog"]["manifest_version"] == "2027.01.01.2", catalog
 assert catalog["catalog"]["component_count"] == 11, catalog
 components = {item["key"]: item for item in catalog["components"]}
 assert len(components) == 11, components.keys()

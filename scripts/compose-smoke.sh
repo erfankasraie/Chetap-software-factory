@@ -44,8 +44,6 @@ cleanup() {
       echo "Compose smoke test failed; collecting service logs." >&2
       compose --profile cache logs --no-color || true
     fi
-    # The unique project name ensures only this smoke test's containers and
-    # disposable volumes are removed. No shared/default Compose project is touched.
     compose --profile cache down --volumes --remove-orphans >/dev/null 2>&1 || true
   fi
   rm -f "$env_file" "$console_body" "$health_body" "$ready_body" "$system_body"
@@ -76,8 +74,6 @@ if [[ "${#host_ports[@]}" -ne 3 ]]; then
   exit 1
 fi
 
-# The smoke test is loopback-only even when the developer's .env or shell
-# exports a different bind address or the standard development ports.
 export OPS_BIND_ADDRESS=127.0.0.1
 export OPS_CONSOLE_HOST_PORT="${host_ports[0]}"
 export OPS_API_HOST_PORT="${host_ports[1]}"
@@ -128,6 +124,7 @@ wait_for_container_command() {
 
 wait_for_http "$console_url/" "Ops Console" "$console_body"
 wait_for_http "$api_url/healthz" "Ops API liveness" "$health_body"
+wait_for_http "$api_url/readyz" "Ops API database readiness" "$ready_body"
 wait_for_container_command postgres "PostgreSQL" pg_isready -U chetap_ops -d chetap_ops
 wait_for_container_command redis "Redis" redis-cli ping
 
@@ -135,16 +132,22 @@ grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$health_body" || {
   echo "Unexpected /healthz response." >&2
   exit 1
 }
-
-ready_status="$(curl --connect-timeout 2 --max-time 5 --silent --output "$ready_body" --write-out '%{http_code}' "$api_url/readyz")"
-if [[ "$ready_status" != "503" ]] || ! grep -q 'runtime_dependencies_not_configured' "$ready_body"; then
-  echo "Expected bootstrap /readyz to return HTTP 503 with runtime_dependencies_not_configured; received HTTP $ready_status." >&2
+grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' "$ready_body" || {
+  echo "API did not report database/schema readiness." >&2
   exit 1
-fi
+}
 
 curl --connect-timeout 2 --max-time 5 --fail --silent "$api_url/api/v1/system" -o "$system_body"
-grep -Eq '"mode"[[:space:]]*:[[:space:]]*"bootstrap"' "$system_body" || {
-  echo "System overview did not report bootstrap mode." >&2
+grep -Eq '"mode"[[:space:]]*:[[:space:]]*"runtime"' "$system_body" || {
+  echo "System overview did not report runtime mode." >&2
+  exit 1
+}
+grep -Eq '"data_source"[[:space:]]*:[[:space:]]*"postgresql"' "$system_body" || {
+  echo "System overview is not backed by PostgreSQL." >&2
+  exit 1
+}
+grep -Eq '"hosts"[[:space:]]*:[[:space:]]*0' "$system_body" || {
+  echo "Expected an empty host inventory in the isolated smoke database." >&2
   exit 1
 }
 
@@ -155,6 +158,6 @@ for capability in repository_sync ci_execution preview_provisioning release_prom
   fi
 done
 
-echo "Compose smoke test passed: Console, API, PostgreSQL, Redis, and bootstrap safety invariants."
+echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Redis, and bootstrap safety invariants."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

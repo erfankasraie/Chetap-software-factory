@@ -5,7 +5,8 @@
 - [x] Create the first RTL operations console shell.
 - [x] Bootstrap the Rust API and isolated Compose topology.
 - [x] Validate the real local Compose smoke test on redlab.
-- [ ] Run the latest login-throttling + Rust Host Agent Compose smoke test on redlab and the manual hosted quality workflow.
+- [x] Run the latest login-throttling + Rust Host Agent Compose smoke test on redlab (user-reported success, 2027-01-01).
+- [ ] Run the manual hosted quality workflow for the exact branch head.
 - [ ] Commit and review npm and Cargo lockfiles.
 
 ## Milestone 1 — persistence, identity and host inventory
@@ -18,7 +19,8 @@
 - [x] Expose a role-gated, read-only Audit API and render allow-listed recent events in the authenticated Console.
 - [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
 - [ ] Validate the Host Agent smoke test and manual hosted quality workflow on redlab/GitHub Actions before marking this foundation complete.
-- [ ] Add GitHub App installation and read-only repository inventory.
+- [x] Implement optional GitHub App authentication, bounded read-only installation repository sync, PostgreSQL inventory reconciliation, Audit event, and authenticated Console inventory page.
+- [ ] Install/configure the GitHub App with Metadata: Read-only and validate a real installation sync.
 
 ## Milestone 2 — CI execution plane
 - [ ] Component manifest and dependency graph for Chetap Print Server and Client.

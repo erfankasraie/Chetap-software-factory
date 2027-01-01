@@ -19,7 +19,7 @@ The first connection must not silently publish code, create a repository, change
 
 ## GitHub connection
 
-Use a GitHub App owned and registered for Chetap Software Factory, with the OAuth Device Flow enabled for desktop/CLI-style clients.
+Use a GitHub App owned and registered for Chetap Software Factory, with the OAuth Device Flow enabled for desktop/CLI-style clients. Request `offline_access` so the flow returns an expiring user access token plus a refresh token; GitHub App permissions are configured on the App, not requested as OAuth scopes.
 
 1. The local service starts the device authorization flow using the public GitHub App client ID.
 2. The UI displays the one-time user code, expiry, and a button to open GitHub's device verification page.
@@ -27,13 +27,13 @@ Use a GitHub App owned and registered for Chetap Software Factory, with the OAut
 4. After approval, Factory verifies the authenticated identity and presents available App installations/repositories.
 5. The user selects which installation and repositories Factory may work with.
 
-Use the GitHub App permission model and request only the permissions needed by enabled features. Read-only repository inspection is the initial baseline. Branch push, PR creation, checks, comments, and other write operations require separately justified App permissions and explicit user action. Do not request broad personal-account OAuth scopes as a shortcut.
+Use the GitHub App permission model and request only the permissions needed by enabled features. GitHub App user access tokens do not use OAuth scopes to grant repository permissions: access is the intersection of the App's fine-grained permissions and the user's own access. The initial App configuration should be read-only; branch push, PR creation, checks, comments, and other writes require separately justified App permissions and explicit user action. After authorization, verify identity and enumerate only the installations/repositories available through the user token. Do not substitute a broad OAuth App `repo` scope.
 
-The GitHub App client ID is public configuration. No App client secret or private key may be embedded in the desktop binary or repository. Any App private key used for server-to-server installation-token minting must remain in a separately operated trusted service; the local app must not assume it has that key.
+The GitHub App client ID is public configuration. Device Flow uses the client ID and device code; no App client secret or private key may be embedded in the desktop binary or repository. Use the user access token directly for user-authorized API operations; if a future workflow truly requires server-to-server installation tokens, its App private key must remain in a separately operated trusted service. Access tokens expire after 8 hours by default and refresh tokens after 6 months, so both expiry timestamps must be tracked and refreshed/re-authorized safely.
 
 ## Cloudflare connection
 
-Use Cloudflare OAuth 2.0 Authorization Code with PKCE (S256), which supports desktop/mobile/browser-based clients without embedding a client secret.
+Use Cloudflare OAuth 2.0 Authorization Code with PKCE (S256), the supported flow for public desktop/mobile/CLI clients. Cloudflare does not support the Device Authorization Grant for self-managed third-party OAuth clients.
 
 1. The local service creates a cryptographically random state and PKCE verifier/challenge.
 2. It opens the system browser to Cloudflare's authorization page and uses a short-lived loopback callback listener on an ephemeral port.
@@ -89,6 +89,7 @@ The first Core slice now provides:
 - A provider-neutral connection record with typed GitHub/Cloudflare capabilities, granted scopes, selected resources, expiry, and explicit `pending_verification`, `connected`, and `needs_attention` states.
 - SQLite schema migration from version 1 to version 2 for provider connection metadata.
 - An OS credential-store interface and a `SystemCredentialStore` backed by the platform keychain/credential manager/Secret Service. There is no plaintext-file fallback.
+- A short-lived in-memory OAuth transaction primitive with cryptographic state, PKCE S256 verifier/challenge, constant-time state comparison, expiration checks, and secret redaction/zeroization.
 - Token-set serialization into the secure credential store, zeroization of temporary serialized buffers, and opaque credential references in SQLite.
 - Explicit return of replaced/removed credential references so callers can delete the old keychain entries during reconnect/disconnect.
 

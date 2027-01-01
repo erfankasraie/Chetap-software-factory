@@ -17,7 +17,7 @@ use crate::{
     AppState,
     PendingCloudflareAuthorization,
     integrations::{
-        ApiError, ConnectionSummary, api_error, get_connection, unix_now,
+        ApiError, api_error, get_connection, unix_now,
     },
 };
 

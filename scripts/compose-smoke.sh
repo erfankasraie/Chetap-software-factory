@@ -349,13 +349,13 @@ sync = json.load(open(sys.argv[1], encoding="utf-8"))
 catalog = json.load(open(sys.argv[2], encoding="utf-8"))
 assert sync["status"] == "synchronized", sync
 assert sync["repository_count"] == 2, sync
-assert sync["component_count"] == 11, sync
-assert catalog["catalog"]["manifest_version"] == "2027.01.01.5", catalog
-assert catalog["catalog"]["component_count"] == 11, catalog
-assert catalog["source_manifest"]["version"] == "2027.01.01.5", catalog
+assert sync["component_count"] == 12, sync
+assert catalog["catalog"]["manifest_version"] == sync["manifest_version"], (catalog, sync)
+assert catalog["catalog"]["component_count"] == 12, catalog
+assert catalog["source_manifest"]["version"] == sync["manifest_version"], (catalog, sync)
 assert catalog["source_manifest"]["sha256"] == sync["manifest_sha256"], (catalog, sync)
 components = {item["key"]: item for item in catalog["components"]}
-assert len(components) == 11, components.keys()
+assert len(components) == 12, components.keys()
 for component in components.values():
     assert "manifest" not in component, component
     assert "argv" not in component, component
@@ -425,8 +425,8 @@ python3 - "$temp_dir/components-repeat.json" <<'PY'
 import json, sys
 catalog = json.load(open(sys.argv[1], encoding="utf-8"))
 assert catalog["catalog"]["repository_count"] == 2, catalog
-assert catalog["catalog"]["component_count"] == 11, catalog
-assert len(catalog["components"]) == 11, catalog
+assert catalog["catalog"]["component_count"] == 12, catalog
+assert len(catalog["components"]) == 12, catalog
 PY
 
 # The Console must validate the API session server-side and render the

@@ -3,6 +3,8 @@ name: Ops Foundation Quality
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [feat/ops-docker-release-control]
   workflow_dispatch:
 
 permissions:

@@ -340,10 +340,9 @@ fn write_persistent_override(
     let path = c
         .override_directory
         .join(format!("{}.yaml", t.release_unit));
-    let temp = c.override_directory.join(format!(
-        ".{}.{}.tmp",
-        t.release_unit, request
-    ));
+    let temp = c
+        .override_directory
+        .join(format!(".{}.{}.tmp", t.release_unit, request));
     let yaml = format!(
         "services:\\n  {}:\\n    image: {}\\n    pull_policy: never\\n",
         t.service,
@@ -629,10 +628,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = c.socket_path.parent().ok_or("Invalid socket path")?;
     fs::create_dir_all(dir)?;
     fs::create_dir_all(&c.override_directory)?;
-    fs::set_permissions(
-        &c.override_directory,
-        fs::Permissions::from_mode(0o750),
-    )?;
+    fs::set_permissions(&c.override_directory, fs::Permissions::from_mode(0o750))?;
     if let Ok(m) = fs::symlink_metadata(&c.socket_path) {
         if !m.file_type().is_socket() {
             return Err("Refusing to replace non-socket path".into());

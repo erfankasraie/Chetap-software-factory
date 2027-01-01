@@ -193,9 +193,8 @@ fn read_or_create_signing_key(state_dir: &Path) -> AgentResult<SigningKey> {
     let seed = key.to_bytes();
     match create_private_file(&key_path, &seed) {
         Ok(()) => Ok(key),
-        Err(error) if key_path.exists() => {
+        Err(_error) if key_path.exists() => {
             // Another agent process may have created the key concurrently.
-            drop(error);
             read_or_create_signing_key(state_dir)
         }
         Err(error) => Err(error),
@@ -243,6 +242,7 @@ fn validate_server_base_url(input: &str) -> AgentResult<String> {
     let is_loopback = host.eq_ignore_ascii_case("localhost")
         || host
             .parse::<std::net::IpAddr>()
+            .or_else(|_| host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>())
             .map(|address| address.is_loopback())
             .unwrap_or(false);
 
@@ -389,7 +389,7 @@ fn collect_metrics() -> Value {
         metrics.insert("uptime_seconds".into(), json!(uptime));
     }
 
-    if let Some(load_contents) = fs::read_to_string("/proc/loadavg").ok() {
+    if let Ok(load_contents) = fs::read_to_string("/proc/loadavg") {
         let load: Vec<f64> = load_contents
             .split_whitespace()
             .take(3)

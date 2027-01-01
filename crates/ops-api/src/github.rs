@@ -17,7 +17,7 @@ pub struct GitHubAppConfig {
 }
 
 impl GitHubAppConfig {
-    pub fn from_env() -> Result<Option<Self>, String> {
+    pub fn from_env() -> Result<Option<Self>, std::io::Error> {
         let app_id = env::var("OPS_GITHUB_APP_ID").ok();
         let installation_id = env::var("OPS_GITHUB_INSTALLATION_ID").ok();
         let key_path = env::var("OPS_GITHUB_PRIVATE_KEY_PATH").ok();
@@ -28,27 +28,27 @@ impl GitHubAppConfig {
 
         let app_id = app_id
             .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| "OPS_GITHUB_APP_ID is required when GitHub integration is configured".to_owned())?
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_APP_ID is required when GitHub integration is configured"))?
             .parse::<u64>()
-            .map_err(|_| "OPS_GITHUB_APP_ID must be a positive integer".to_owned())?;
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_APP_ID must be a positive integer"))?;
         let installation_id = installation_id
             .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| "OPS_GITHUB_INSTALLATION_ID is required when GitHub integration is configured".to_owned())?
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_INSTALLATION_ID is required when GitHub integration is configured"))?
             .parse::<u64>()
-            .map_err(|_| "OPS_GITHUB_INSTALLATION_ID must be a positive integer".to_owned())?;
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_INSTALLATION_ID must be a positive integer"))?;
         let key_path = key_path
             .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| "OPS_GITHUB_PRIVATE_KEY_PATH is required when GitHub integration is configured".to_owned())?;
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_PRIVATE_KEY_PATH is required when GitHub integration is configured"))?;
 
         if app_id == 0 || installation_id == 0 {
-            return Err("GitHub App and installation identifiers must be positive".to_owned());
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App and installation identifiers must be positive"));
         }
 
         let path = Path::new(&key_path);
         let metadata = fs::symlink_metadata(path)
-            .map_err(|_| "GitHub App private-key file is unavailable".to_owned())?;
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file is unavailable"))?;
         if !metadata.file_type().is_file() {
-            return Err("GitHub App private-key path must be a regular file, not a symlink".to_owned());
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key path must be a regular file, not a symlink"));
         }
 
         #[cfg(unix)]
@@ -56,14 +56,14 @@ impl GitHubAppConfig {
             use std::os::unix::fs::PermissionsExt;
             let mode = metadata.permissions().mode() & 0o777;
             if mode & 0o077 != 0 || mode & 0o400 == 0 {
-                return Err("GitHub App private-key file must be owner-readable and inaccessible to group/other users (0400 or 0600)".to_owned());
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file must be owner-readable and inaccessible to group/other users (0400 or 0600)"));
             }
         }
 
         let private_key_pem = fs::read_to_string(path)
-            .map_err(|_| "GitHub App private-key file could not be read".to_owned())?;
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file could not be read"))?;
         if private_key_pem.len() > 16 * 1024 || EncodingKey::from_rsa_pem(private_key_pem.as_bytes()).is_err() {
-            return Err("GitHub App private-key file is not a valid RSA PEM key".to_owned());
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file is not a valid RSA PEM key"));
         }
 
         Ok(Some(Self { app_id, installation_id, private_key_pem }))

@@ -93,7 +93,7 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
         </section>
       ) : repositories === null ? (
         <section className="panel"><EmptyState title="موجودی مخازن قابل دریافت نیست" description="ارتباط API یا نشست کاربر را بررسی کن؛ همگام‌سازی قبلی تغییر نکرده است." /></section>
-      ) : repositories.length === 0 ? (
+      ) : repositories.repositories.length === 0 ? (
         <section className="panel"><EmptyState title="هنوز مخزنی همگام نشده" description="برای دریافت فهرست مخازن نصب GitHub App، همگام‌سازی موجودی را اجرا کن." /></section>
       ) : (
         <section className="panel repository-table-panel">

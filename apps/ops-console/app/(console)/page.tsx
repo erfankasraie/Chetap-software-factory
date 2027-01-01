@@ -37,6 +37,7 @@ function auditTitle(event: OpsAuditEvent): string {
     case "agent.enrollment_token.create": return "توکن ثبت میزبان صادر شد";
     case "agent.enroll": return "Host Agent ثبت شد";
     case "github.repositories.sync": return event.outcome === "success" ? "موجودی مخازن GitHub همگام شد" : "همگام‌سازی مخازن GitHub ناموفق بود";
+    case "component_catalog.sync": return "کاتالوگ اجزا و وابستگی‌ها همگام شد";
     default: return event.action;
   }
 }

@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 use uuid::Uuid;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 const PROVIDER_CONNECTIONS_SCHEMA: &str = "CREATE TABLE factory_provider_connections (
     id TEXT PRIMARY KEY NOT NULL,
     provider TEXT NOT NULL CHECK (provider IN ('github', 'cloudflare')),
@@ -21,6 +21,8 @@ const PROVIDER_CONNECTIONS_SCHEMA: &str = "CREATE TABLE factory_provider_connect
     connected_at_unix INTEGER NOT NULL,
     last_verified_at_unix INTEGER,
     expires_at_unix INTEGER,
+    has_refresh_token INTEGER NOT NULL DEFAULT 0 CHECK (has_refresh_token IN (0, 1)),
+    refresh_token_expires_at_unix INTEGER,
     UNIQUE(provider, external_account_id)
 );
 CREATE INDEX idx_factory_provider_connections_provider
@@ -204,6 +206,17 @@ impl LocalStore {
         } else if version == 1 {
             let transaction = self.connection.transaction()?;
             transaction.execute_batch(PROVIDER_CONNECTIONS_SCHEMA)?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            transaction.commit()?;
+        } else if version == 2 {
+            let transaction = self.connection.transaction()?;
+            transaction.execute_batch(
+                "ALTER TABLE factory_provider_connections
+                    ADD COLUMN has_refresh_token INTEGER NOT NULL DEFAULT 0
+                    CHECK (has_refresh_token IN (0, 1));
+                 ALTER TABLE factory_provider_connections
+                    ADD COLUMN refresh_token_expires_at_unix INTEGER;",
+            )?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }

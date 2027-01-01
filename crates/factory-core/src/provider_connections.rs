@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::credential_store::{CredentialRef, CredentialStoreError};
+use crate::credential_store::CredentialRef;
 
 use super::{FactoryCoreError, LocalStore};
 
@@ -156,11 +156,6 @@ pub struct ProviderConnection {
     pub(crate) credential_ref: CredentialRef,
 }
 
-impl ProviderConnection {
-    pub(crate) fn credential_ref(&self) -> &CredentialRef {
-        &self.credential_ref
-    }
-}
 
 impl LocalStore {
     /// Persist connection metadata only. Secret bytes remain in CredentialStore.

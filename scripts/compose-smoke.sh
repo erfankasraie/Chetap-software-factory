@@ -23,7 +23,7 @@ if ! grep -Eq '^OPS_POSTGRES_PASSWORD=.+$' "$env_file"; then
   exit 1
 fi
 
-project_name="chetap-ops-smoke-$"
+project_name="chetap-ops-smoke-$(python3 -c 'import os; print(os.getpid())')"
 agent_image="${project_name}-host-agent:smoke"
 agent_container="${project_name}-host-agent"
 compose() {

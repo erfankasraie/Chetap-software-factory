@@ -232,7 +232,21 @@ expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-s
 
 # Component catalog is private, then synchronizes the reviewed versioned manifest idempotently.
 expect_status 401 "$api_url/api/v1/components" "$temp_dir/components-unauthenticated.json"
+expect_status 401 "$api_url/api/v1/components/sync" "$temp_dir/components-sync-unauthenticated.json" -X POST
+expect_status 401 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-unauthenticated.json" \
+  -X POST -H 'content-type: application/json' \
+  --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["app/main.py"]}'
 expect_status 200 "$api_url/api/v1/components" "$temp_dir/components-before-sync.json" -H "$auth_header"
+python3 - "$temp_dir/components-before-sync.json" <<'PY'
+import json, sys
+catalog = json.load(open(sys.argv[1], encoding="utf-8"))
+assert catalog["catalog"] is None, catalog
+assert catalog["components"] == [], catalog
+assert len(catalog["declared_repositories"]) == 2, catalog
+PY
+expect_status 409 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-before-sync.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" \
+  --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["app/main.py"]}'
 python3 - "$temp_dir/components-before-sync.json" <<'PY'
 import json, sys
 catalog = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -299,6 +313,7 @@ assert impact["requires_full_validation"] is True, impact
 assert "client-hardware-acceptance" in impact["manual_gates"], impact
 manual = next(item for item in impact["affected_components"] if item["key"] == "client-hardware-acceptance")
 assert manual["manual"] is True, manual
+assert len(manual["manual_gates"]) == 4, manual
 PY
 
 expect_status 400 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-traversal.json" \
@@ -324,6 +339,13 @@ curl --connect-timeout 2 --max-time 15 --fail --silent \
   "$console_url/" -o "$temp_dir/console-authenticated.html"
 grep -q "Smoke Owner" "$temp_dir/console-authenticated.html" || {
   echo "Authenticated Console did not render the API operator identity." >&2
+  exit 1
+}
+curl --connect-timeout 2 --max-time 15 --fail --silent \
+  -H "Cookie: chetap_ops_session=$access_token" \
+  "$console_url/components" -o "$temp_dir/console-components.html"
+grep -q "کاتالوگ اجزا و وابستگی‌ها" "$temp_dir/console-components.html" || {
+  echo "Authenticated Console did not render the component catalog page." >&2
   exit 1
 }
 

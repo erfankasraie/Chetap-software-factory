@@ -1,5 +1,7 @@
 mod agents;
 mod auth;
+mod component_api;
+mod components;
 mod github;
 mod repositories;
 
@@ -41,6 +43,7 @@ pub fn app_with_github(
         .merge(auth::routes())
         .merge(agents::routes())
         .merge(repositories::routes())
+        .merge(component_api::routes())
         .with_state(AppState { pool, bootstrap_token, github_app })
         .layer(DefaultBodyLimit::max(65_536))
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -62,7 +65,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM _sqlx_migrations
-            WHERE version = 4 AND success = true
+            WHERE version = 5 AND success = true
         )",
     )
     .fetch_one(&state.pool)
@@ -83,7 +86,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
             Json(json!({
                 "status": "not_ready",
                 "reason": "database_or_schema_unavailable",
-                "required": ["postgresql", "ops_core_migrations", "auth_security_and_github_inventory_migrations"]
+                "required": ["postgresql", "ops_core_migrations", "auth_security_github_and_component_catalog_migrations"]
             })),
         )
     }
@@ -180,6 +183,7 @@ fn inventory_count_statement(table: &str) -> Option<&'static str> {
         "ops_hosts" => Some("SELECT COUNT(*) FROM ops_hosts"),
         "ops_agents" => Some("SELECT COUNT(*) FROM ops_agents WHERE status = 'active'"),
         "ops_repositories" => Some("SELECT COUNT(*) FROM ops_repositories WHERE available = true"),
+        "ops_components" => Some("SELECT COUNT(*) FROM ops_components WHERE catalog_managed = true AND enabled = true"),
         "ops_jobs" => Some("SELECT COUNT(*) FROM ops_jobs"),
         _ => None,
     }
@@ -208,6 +212,10 @@ mod tests {
         assert_eq!(
             inventory_count_statement("ops_agents"),
             Some("SELECT COUNT(*) FROM ops_agents WHERE status = 'active'")
+        );
+        assert_eq!(
+            inventory_count_statement("ops_components"),
+            Some("SELECT COUNT(*) FROM ops_components WHERE catalog_managed = true AND enabled = true")
         );
         assert_eq!(
             inventory_count_statement("ops_repositories"),

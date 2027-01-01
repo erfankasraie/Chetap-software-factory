@@ -356,6 +356,8 @@ assert set(by_name) == {"ops-smoke-agent", "ops-smoke-agent-rust"}, by_name
 for host in by_name.values():
     assert host["freshness"] == "fresh", host
     assert host["agent_count"] == 1, host
+    assert host["last_heartbeat"]["sequence"] == 1, host
+    assert isinstance(host["last_heartbeat"]["metrics"], dict), host
 PY
 
 curl --connect-timeout 2 --max-time 15 --fail --silent \
@@ -363,6 +365,10 @@ curl --connect-timeout 2 --max-time 15 --fail --silent \
   "$console_url/infrastructure" -o "$temp_dir/console-infrastructure.html"
 grep -q "ops-smoke-agent-rust" "$temp_dir/console-infrastructure.html" || {
   echo "Console infrastructure page did not render the enrolled Rust Host Agent." >&2
+  exit 1
+}
+grep -q "Load average" "$temp_dir/console-infrastructure.html" || {
+  echo "Console infrastructure page did not render reported Agent telemetry." >&2
   exit 1
 }
 

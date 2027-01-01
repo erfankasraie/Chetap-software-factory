@@ -327,6 +327,14 @@ fn tag(c: &Config, t: &Target, id: &str) -> Result<String, String> {
     docker(c, &["image".into(), "tag".into(), id.into(), name.clone()])?;
     Ok(name)
 }
+fn compose_override_yaml(service: &str, image: &str) -> Result<String, String> {
+    let encoded_image =
+        serde_json::to_string(image).map_err(|_| "yaml_encode_failed".to_owned())?;
+    Ok(format!(
+        "services:\n  {service}:\n    image: {encoded_image}\n    pull_policy: never\n"
+    ))
+}
+
 fn write_persistent_override(
     c: &Config,
     t: &Target,
@@ -343,11 +351,7 @@ fn write_persistent_override(
     let temp = c
         .override_directory
         .join(format!(".{}.{}.tmp", t.release_unit, request));
-    let yaml = format!(
-        "services:\\n  {}:\\n    image: {}\\n    pull_policy: never\\n",
-        t.service,
-        serde_json::to_string(image).map_err(|_| "yaml_encode_failed")?
-    );
+    let yaml = compose_override_yaml(&t.service, image)?;
     let result = (|| {
         let mut file = fs::OpenOptions::new()
             .write(true)
@@ -658,6 +662,19 @@ mod tests {
         assert!(!image_id("sha256:abc"));
         assert!(request_id("2edc5b52-3cef-47d4-bc63-f46abf12dd22"));
     }
+    #[test]
+    fn persistent_compose_override_contains_real_yaml_newlines() {
+        let yaml = super::compose_override_yaml(
+            "api",
+            "chetap-ops-release/server-api-runtime:sha256-example",
+        )
+        .expect("override YAML should serialize");
+        assert!(yaml.starts_with("services:\\n  api:") == false);
+        assert!(yaml.lines().count() == 4);
+        assert!(yaml.contains("\\n") == false);
+        assert!(yaml.contains("    pull_policy: never"));
+    }
+
     #[test]
     fn compose_paths_cannot_escape_the_configured_checkout() {
         assert!(relative(Path::new("deploy/compose.production.yml")));

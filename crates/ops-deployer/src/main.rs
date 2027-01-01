@@ -1,3 +1,4 @@
+use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -25,6 +26,7 @@ struct Config {
     project_directory: PathBuf,
     env_file: PathBuf,
     override_directory: PathBuf,
+    production_lock_file: PathBuf,
     #[serde(default = "default_timeout")]
     command_timeout_seconds: u64,
     targets: Vec<Target>,
@@ -165,6 +167,7 @@ fn load(path: &Path) -> Result<Config, String> {
         || !c.project_directory.is_absolute()
         || !c.docker_binary.is_absolute()
         || !c.override_directory.is_absolute()
+        || !c.production_lock_file.is_absolute()
         || !c.docker_binary.is_file()
         || !Path::new(TIMEOUT).is_file()
         || !c.env_file.is_file()
@@ -421,6 +424,17 @@ fn wait_health(c: &Config, t: &Target, expected: &str) -> Result<Container, Stri
         std::thread::sleep(Duration::from_secs(2));
     }
 }
+fn acquire_production_lock(c: &Config) -> Result<fs::File, String> {
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&c.production_lock_file)
+        .map_err(|_| "production_lock_unavailable".to_owned())?;
+    file.try_lock_exclusive()
+        .map_err(|_| "production_operation_busy".to_owned())?;
+    Ok(file)
+}
+
 fn find_target<'a>(c: &'a Config, unit: &str) -> Option<&'a Target> {
     c.targets.iter().find(|t| t.release_unit == unit)
 }
@@ -453,6 +467,19 @@ fn handle(c: &Config, req: Request, lock: &Mutex<()>) -> Response {
                 id,
                 "executor_lock_failed",
                 "Deployment lock is unavailable.",
+            )
+            .target(t);
+        }
+    };
+    // Coordinate with deploy/production.sh, which locks this same file
+    // before a full-stack deployment, migration, backup or status operation.
+    let _host_lock = match acquire_production_lock(c) {
+        Ok(file) => file,
+        Err(_) => {
+            return Response::err(
+                id,
+                "production_operation_busy",
+                "Another Chetap production operation is using Docker Compose.",
             )
             .target(t);
         }
@@ -633,6 +660,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(dir)?;
     fs::create_dir_all(&c.override_directory)?;
     fs::set_permissions(&c.override_directory, fs::Permissions::from_mode(0o750))?;
+    let lock_parent = c
+        .production_lock_file
+        .parent()
+        .ok_or("Invalid production lock path")?;
+    fs::create_dir_all(lock_parent)?;
+    let _production_lock = fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .open(&c.production_lock_file)?;
+    fs::set_permissions(
+        &c.production_lock_file,
+        fs::Permissions::from_mode(0o660),
+    )?;
     if let Ok(m) = fs::symlink_metadata(&c.socket_path) {
         if !m.file_type().is_socket() {
             return Err("Refusing to replace non-socket path".into());

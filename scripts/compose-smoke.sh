@@ -210,7 +210,7 @@ github = json.load(open(sys.argv[2], encoding="utf-8"))
 assert repositories == [], repositories
 assert github["configured"] is False, github
 assert github["repository_count"] == 0, github
-assert "metadata:read" in github["permissions"], github
+assert "metadata:read" in github["required_permissions"], github
 PY
 expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-sync-unconfigured.json" \
   -X POST -H "$auth_header"

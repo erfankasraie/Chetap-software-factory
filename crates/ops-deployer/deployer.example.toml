@@ -3,6 +3,7 @@ docker_binary = "/usr/bin/docker"
 project_directory = "/srv/chetap-print-server"
 env_file = "/srv/chetap-print-server/.env"
 override_directory = "/var/lib/chetap-ops-deployer/compose-overrides"
+production_lock_file = "/var/lib/chetap-ops-deployer/production.lock"
 command_timeout_seconds = 180
 
 # Allow only verified production runtime targets. The complete Compose overlay

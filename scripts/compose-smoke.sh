@@ -14,6 +14,10 @@ done
 docker compose version >/dev/null
 
 env_file="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-smoke-env.XXXXXX")"
+console_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-console.XXXXXX")"
+health_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-health.XXXXXX")"
+ready_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-ready.XXXXXX")"
+system_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-system.XXXXXX")"
 if [[ -f .env ]]; then
   cp .env "$env_file"
 else
@@ -22,9 +26,34 @@ fi
 
 if ! grep -Eq '^OPS_POSTGRES_PASSWORD=.+$' "$env_file"; then
   echo "OPS_POSTGRES_PASSWORD is missing or empty in .env/.env.example." >&2
-  rm -f "$env_file"
+  rm -f "$env_file" "$console_body" "$health_body" "$ready_body" "$system_body"
   exit 1
 fi
+
+project_name="chetap-ops-smoke-$$"
+compose() {
+  docker compose --project-name "$project_name" --env-file "$env_file" "$@"
+}
+compose_started=false
+
+cleanup() {
+  local status=$?
+  trap - EXIT
+  if [[ "$compose_started" == "true" ]]; then
+    if [[ "$status" -ne 0 ]]; then
+      echo "Compose smoke test failed; collecting service logs." >&2
+      compose --profile cache logs --no-color || true
+    fi
+    # The unique project name ensures only this smoke test's containers and
+    # disposable volumes are removed. No shared/default Compose project is touched.
+    compose --profile cache down --volumes --remove-orphans >/dev/null 2>&1 || true
+  fi
+  rm -f "$env_file" "$console_body" "$health_body" "$ready_body" "$system_body"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 ports_output="$(python3 - <<'PY'
 import socket
@@ -44,7 +73,6 @@ PY
 mapfile -t host_ports <<< "$ports_output"
 if [[ "${#host_ports[@]}" -ne 3 ]]; then
   echo "Could not allocate three temporary loopback ports." >&2
-  rm -f "$env_file"
   exit 1
 fi
 
@@ -55,27 +83,12 @@ fi
   printf 'OPS_POSTGRES_HOST_PORT=%s\n' "${host_ports[2]}"
 } >> "$env_file"
 
-project_name="chetap-ops-smoke-$$"
-compose() {
-  docker compose --project-name "$project_name" --env-file "$env_file" "$@"
-}
+compose --profile cache config --quiet
+compose_started=true
+compose --profile cache up --build -d
 
-cleanup() {
-  local status=$?
-  trap - EXIT
-  if [[ "$status" -ne 0 ]]; then
-    echo "Compose smoke test failed; collecting service logs." >&2
-    compose --profile cache logs --no-color || true
-  fi
-  # The unique project name ensures only this smoke test's containers and
-  # disposable volumes are removed. No shared/default Compose project is touched.
-  compose --profile cache down --volumes --remove-orphans >/dev/null 2>&1 || true
-  rm -f "$env_file"
-  exit "$status"
-}
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+console_url="http://127.0.0.1:${host_ports[0]}"
+api_url="http://127.0.0.1:${host_ports[1]}"
 
 wait_for_http() {
   local url="$1"
@@ -113,25 +126,15 @@ wait_for_container_command() {
   return 1
 }
 
-compose --profile cache config --quiet
-compose --profile cache up --build -d
-
-console_url="http://127.0.0.1:${host_ports[0]}"
-api_url="http://127.0.0.1:${host_ports[1]}"
-
-wait_for_http "$console_url/" "Ops Console" /tmp/chetap-ops-console-smoke.html
-wait_for_http "$api_url/healthz" "Ops API liveness" /tmp/chetap-ops-health.json
+wait_for_http "$console_url/" "Ops Console" "$console_body"
+wait_for_http "$api_url/healthz" "Ops API liveness" "$health_body"
 wait_for_container_command postgres "PostgreSQL" pg_isready -U chetap_ops -d chetap_ops
 wait_for_container_command redis "Redis" redis-cli ping
 
-grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' /tmp/chetap-ops-health.json || {
+grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$health_body" || {
   echo "Unexpected /healthz response." >&2
   exit 1
 }
-
-ready_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-ready.XXXXXX")"
-system_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-system.XXXXXX")"
-trap 'rm -f "$ready_body" "$system_body"; cleanup' EXIT
 
 ready_status="$(curl --connect-timeout 2 --max-time 5 --silent --output "$ready_body" --write-out '%{http_code}' "$api_url/readyz")"
 if [[ "$ready_status" != "503" ]] || ! grep -q 'runtime_dependencies_not_configured' "$ready_body"; then
@@ -140,7 +143,7 @@ if [[ "$ready_status" != "503" ]] || ! grep -q 'runtime_dependencies_not_configu
 fi
 
 curl --connect-timeout 2 --max-time 5 --fail --silent "$api_url/api/v1/system" -o "$system_body"
-grep -q '"mode"[[:space:]]*:[[:space:]]*"bootstrap"' "$system_body" || {
+grep -Eq '"mode"[[:space:]]*:[[:space:]]*"bootstrap"' "$system_body" || {
   echo "System overview did not report bootstrap mode." >&2
   exit 1
 }

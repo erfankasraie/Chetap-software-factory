@@ -49,6 +49,16 @@ export type OpsSystem = {
   capabilities: Record<string, boolean>;
 };
 
+export type OpsAuditEvent = {
+  id: number;
+  actor_type: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  outcome: string;
+  occurred_at: string;
+};
+
 function apiBaseUrl(): string {
   return (process.env.OPS_API_BASE_URL || "http://127.0.0.1:18080").replace(/\/+$/, "");
 }
@@ -99,6 +109,16 @@ export async function getOpsHosts(): Promise<OpsHost[] | null> {
   const hosts = await authenticatedGet<OpsHost[]>("/api/v1/hosts", true);
   if (!Array.isArray(hosts)) return null;
   return hosts;
+}
+
+export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | null> {
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 50));
+  const response = await authenticatedGet<{ events: OpsAuditEvent[] }>(
+    `/api/v1/audit?limit=${safeLimit}`,
+    true,
+  );
+  if (!response || !Array.isArray(response.events)) return null;
+  return response.events;
 }
 
 export function formatBytes(value: number): string {

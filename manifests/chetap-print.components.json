@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2027.01.01.1",
+  "manifest_version": "2027.01.01.2",
   "product_key": "chetap-print",
   "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
   "repositories": [
@@ -58,6 +58,14 @@
                   "tests/test_api_contracts.py"
                 ],
                 "timeout_seconds": 600
+              },
+              {
+                "cwd": ".",
+                "argv": [
+                  "node",
+                  "--test"
+                ],
+                "timeout_seconds": 300
               }
             ],
             "full": [
@@ -72,6 +80,14 @@
                   "tests"
                 ],
                 "timeout_seconds": 3600
+              },
+              {
+                "cwd": ".",
+                "argv": [
+                  "node",
+                  "--test"
+                ],
+                "timeout_seconds": 600
               }
             ],
             "lint": [
@@ -203,6 +219,14 @@
                   "typecheck"
                 ],
                 "timeout_seconds": 600
+              },
+              {
+                "cwd": "customer-portal",
+                "argv": [
+                  "node",
+                  "--test"
+                ],
+                "timeout_seconds": 300
               }
             ],
             "full": [
@@ -214,6 +238,14 @@
                   "typecheck"
                 ],
                 "timeout_seconds": 600
+              },
+              {
+                "cwd": "customer-portal",
+                "argv": [
+                  "node",
+                  "--test"
+                ],
+                "timeout_seconds": 300
               },
               {
                 "cwd": "customer-portal",

@@ -272,6 +272,38 @@ mod tests {
     }
 
     #[test]
+    fn migrates_schema_v1_to_v2_without_losing_project_registrations() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let database = temp.path().join("factory.sqlite3");
+        {
+            let connection = rusqlite::Connection::open(&database).expect("legacy database");
+            connection
+                .execute_batch(
+                    "CREATE TABLE factory_projects (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        root_path TEXT NOT NULL UNIQUE,
+                        created_at_unix INTEGER NOT NULL
+                    );
+                    INSERT INTO factory_projects
+                        (id, name, root_path, created_at_unix)
+                    VALUES ('project-1', 'Existing project', '/tmp/project', 100);
+                    PRAGMA user_version = 1;",
+                )
+                .expect("create schema v1");
+        }
+
+        let store = LocalStore::open(&database).expect("migrate local store");
+        let projects = store.list_projects().expect("retained projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, "project-1");
+        assert!(store
+            .list_provider_connections()
+            .expect("new provider table")
+            .is_empty());
+    }
+
+    #[test]
     fn rejects_invalid_names() {
         let temp = tempfile::tempdir().expect("temporary directory");
         let project = temp.path().join("sample-project");

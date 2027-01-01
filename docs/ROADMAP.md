@@ -15,6 +15,7 @@
 - [x] Implement one-time Owner bootstrap, Argon2 password login, normalized-identity login throttling, hashed session tokens, logout/revocation, and authenticated identity.
 - [x] Implement one-time Host Agent enrollment and Ed25519-signed sequence-protected heartbeat protocol.
 - [x] Connect the Console to authenticated API sessions and live host inventory; keep GitHub/Preview/Release data explicitly disconnected.
+- [x] Expose a role-gated, read-only Audit API and render allow-listed recent events in the authenticated Console.
 - [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
 - [ ] Validate the Host Agent smoke test and manual hosted quality workflow on redlab/GitHub Actions before marking this foundation complete.
 - [ ] Add GitHub App installation and read-only repository inventory.

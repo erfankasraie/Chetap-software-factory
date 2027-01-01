@@ -42,6 +42,27 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Format Rust sources and export the exact changes
+        run: |
+          set -euo pipefail
+          cargo fmt --all
+          mkdir -p "$RUNNER_TEMP/rustfmt-export"
+          git diff --name-only -- '*.rs' > "$RUNNER_TEMP/rustfmt-files.txt"
+          while IFS= read -r file; do
+            [[ -n "$file" ]] || continue
+            mkdir -p "$RUNNER_TEMP/rustfmt-export/$(dirname "$file")"
+            cp "$file" "$RUNNER_TEMP/rustfmt-export/$file"
+          done < "$RUNNER_TEMP/rustfmt-files.txt"
+          tar -czf "$RUNNER_TEMP/rustfmt-changes.tar.gz" -C "$RUNNER_TEMP/rustfmt-export" .
+
+      - name: Upload formatted Rust sources for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustfmt-sources
+          path: ${{ runner.temp }}/rustfmt-changes.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
 

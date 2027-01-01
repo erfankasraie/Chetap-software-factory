@@ -58,13 +58,18 @@ pub(crate) struct PendingGitHubDeviceFlow {
 #[derive(Clone)]
 struct GuardConfig {
     allowed_origins: Arc<HashSet<String>>,
+    expected_port: u16,
 }
 
 pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
     let port = env::var("CHETAP_FACTORY_LOCAL_PORT")
         .ok()
-        .and_then(|value| value.parse::<u16>().ok())
+        .map(|value| value.parse::<u16>())
+        .transpose()?
         .unwrap_or(43_821);
+    if port == 0 {
+        return Err("CHETAP_FACTORY_LOCAL_PORT must be between 1 and 65535".into());
+    }
     let bind_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
 
     let data_dir = match env::var_os("CHETAP_FACTORY_DATA_DIR") {
@@ -113,6 +118,7 @@ pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
 
     let guard_config = GuardConfig {
         allowed_origins: Arc::new(allowed_origins),
+        expected_port: port,
     };
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(cors_origins))
@@ -247,8 +253,7 @@ async fn local_origin_guard(
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
         .unwrap_or("");
-    let hostname = host.split(':').next().unwrap_or("");
-    if hostname != "127.0.0.1" && !hostname.eq_ignore_ascii_case("localhost") {
+    if !is_expected_loopback_host(host, config.expected_port) {
         return StatusCode::FORBIDDEN.into_response();
     }
 
@@ -274,4 +279,33 @@ async fn local_origin_guard(
     }
 
     next.run(request).await
+}
+
+
+fn is_expected_loopback_host(host_header: &str, expected_port: u16) -> bool {
+    let Ok(authority) = host_header.parse::<axum::http::uri::Authority>() else {
+        return false;
+    };
+    let hostname = authority.host();
+    (hostname == "127.0.0.1" || hostname.eq_ignore_ascii_case("localhost"))
+        && authority.port_u16() == Some(expected_port)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_expected_loopback_host;
+
+    #[test]
+    fn host_guard_requires_loopback_hostname_and_exact_listener_port() {
+        assert!(is_expected_loopback_host("127.0.0.1:43821", 43821));
+        assert!(is_expected_loopback_host("localhost:43821", 43821));
+        assert!(is_expected_loopback_host("LOCALHOST:43821", 43821));
+
+        assert!(!is_expected_loopback_host("127.0.0.1:43820", 43821));
+        assert!(!is_expected_loopback_host("localhost", 43821));
+        assert!(!is_expected_loopback_host("127.0.0.1", 43821));
+        assert!(!is_expected_loopback_host("attacker.example:43821", 43821));
+        assert!(!is_expected_loopback_host("127.0.0.1:43821.attacker.example", 43821));
+        assert!(!is_expected_loopback_host("", 43821));
+    }
 }

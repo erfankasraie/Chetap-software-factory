@@ -346,8 +346,6 @@ pub async fn fetch_installation_repositories(
     Err("GitHub repository inventory exceeded the pagination safety limit".to_owned())
 }
 
-
-
 /// Resolve the selected repository's default-branch head and read the Manifest
 /// from that exact immutable commit. The App token must have Contents: read.
 pub async fn fetch_repository_manifest(
@@ -409,9 +407,8 @@ pub async fn fetch_repository_manifest(
         .ok_or(RepositoryManifestFetchError::InvalidResponse)?
         .to_ascii_lowercase();
 
-    let content_url = format!(
-        "{GITHUB_API}/repos/{owner}/{repository}/contents/.chetap/factory.yaml"
-    );
+    let content_url =
+        format!("{GITHUB_API}/repos/{owner}/{repository}/contents/.chetap/factory.yaml");
     let content_response = client
         .get(content_url)
         .bearer_auth(token.token.as_str())
@@ -470,13 +467,12 @@ pub async fn fetch_repository_manifest(
     let decoded = STANDARD
         .decode(compact_base64.as_bytes())
         .map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
-    if decoded.len() > chetap_factory_manifest::MAX_MANIFEST_BYTES
-        || decoded.len() != payload.size
+    if decoded.len() > chetap_factory_manifest::MAX_MANIFEST_BYTES || decoded.len() != payload.size
     {
         return Err(RepositoryManifestFetchError::InvalidResponse);
     }
-    let content = String::from_utf8(decoded)
-        .map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
+    let content =
+        String::from_utf8(decoded).map_err(|_| RepositoryManifestFetchError::InvalidResponse)?;
 
     Ok(RepositoryManifestRead {
         commit_sha: commit_sha.clone(),
@@ -492,14 +488,16 @@ fn split_repository_full_name(value: &str) -> Option<(&str, &str)> {
     let (owner, repository) = value.split_once('/')?;
     let valid_owner = !owner.is_empty()
         && owner.len() <= 100
-        && owner.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        && owner
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
         && !owner.starts_with('-')
         && !owner.ends_with('-');
     let valid_repository = !repository.is_empty()
         && repository.len() <= 100
-        && repository.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
-        })
+        && repository
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
         && !repository.starts_with('-')
         && !repository.starts_with('.')
         && !repository.ends_with('-')
@@ -509,8 +507,7 @@ fn split_repository_full_name(value: &str) -> Option<(&str, &str)> {
 }
 
 fn is_git_object_sha(value: &str) -> bool {
-    matches!(value.len(), 40 | 64)
-        && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+    matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 #[cfg(test)]

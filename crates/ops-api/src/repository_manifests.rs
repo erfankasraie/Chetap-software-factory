@@ -301,7 +301,7 @@ fn validation_errors_json(error: &ManifestError) -> Value {
                 "path": "$",
                 "message": message
             }])
-        },
+        }
     }
 }
 
@@ -372,20 +372,15 @@ async fn discover_repository_manifest(
     {
         Ok(read) => read,
         Err(error) => {
-            record_provider_failure(
-                &state.pool,
-                repository_id,
-                actor.user_id,
-                error.code(),
-            )
-            .await
-            .map_err(|_| {
-                auth::error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "manifest_failure_audit_failed",
-                    "Could not persist the failed Manifest discovery event.",
-                )
-            })?;
+            record_provider_failure(&state.pool, repository_id, actor.user_id, error.code())
+                .await
+                .map_err(|_| {
+                    auth::error(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "manifest_failure_audit_failed",
+                        "Could not persist the failed Manifest discovery event.",
+                    )
+                })?;
 
             let (status, code, message) = match error {
                 github::RepositoryManifestFetchError::ContentsPermissionRequired => (
@@ -717,11 +712,9 @@ async fn approve_repository_manifest(
         ));
     };
 
-    let candidate = sqlx::query_as::<
-        _,
-        (Uuid, String, String, String, String, String, SqlJson<Value>),
-    >(
-        r#"
+    let candidate =
+        sqlx::query_as::<_, (Uuid, String, String, String, String, String, SqlJson<Value>)>(
+            r#"
         SELECT
             snapshot.id,
             snapshot.commit_sha,
@@ -741,27 +734,34 @@ async fn approve_repository_manifest(
           AND snapshot.discovery_status = 'valid'
           AND repository.available = true
         "#,
-    )
-    .bind(repository_id)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| {
-        auth::error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "manifest_approval_lookup_failed",
-            "Could not inspect the latest Manifest approval candidate.",
         )
-    })?
-    .ok_or_else(|| {
-        auth::error(
-            StatusCode::CONFLICT,
-            "manifest_not_pending",
-            "There is no valid, newly discovered Manifest awaiting approval.",
-        )
-    })?;
+        .bind(repository_id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "manifest_approval_lookup_failed",
+                "Could not inspect the latest Manifest approval candidate.",
+            )
+        })?
+        .ok_or_else(|| {
+            auth::error(
+                StatusCode::CONFLICT,
+                "manifest_not_pending",
+                "There is no valid, newly discovered Manifest awaiting approval.",
+            )
+        })?;
 
-    let (snapshot_id, commit_sha, blob_sha, canonical_digest, full_name, default_branch, manifest_json) =
-        candidate;
+    let (
+        snapshot_id,
+        commit_sha,
+        blob_sha,
+        canonical_digest,
+        full_name,
+        default_branch,
+        manifest_json,
+    ) = candidate;
 
     let current = github::fetch_repository_manifest(config, &full_name, &default_branch)
         .await
@@ -1122,7 +1122,10 @@ mod tests {
 
     #[test]
     fn first_valid_manifest_requires_approval() {
-        assert_eq!(determine_approval_state("valid", Some("sha256:a"), None), "pending");
+        assert_eq!(
+            determine_approval_state("valid", Some("sha256:a"), None),
+            "pending"
+        );
     }
 
     #[test]
@@ -1143,8 +1146,14 @@ mod tests {
 
     #[test]
     fn invalid_or_missing_manifest_blocks_an_existing_approved_baseline() {
-        assert_eq!(determine_approval_state("invalid", None, Some("sha256:a")), "blocked");
-        assert_eq!(determine_approval_state("missing", None, Some("sha256:a")), "blocked");
+        assert_eq!(
+            determine_approval_state("invalid", None, Some("sha256:a")),
+            "blocked"
+        );
+        assert_eq!(
+            determine_approval_state("missing", None, Some("sha256:a")),
+            "blocked"
+        );
     }
 
     #[test]

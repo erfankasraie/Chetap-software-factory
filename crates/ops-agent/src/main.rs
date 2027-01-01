@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::time::sleep;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 const KEY_FILE: &str = "agent-key.bin";
 const STATE_FILE: &str = "agent-state.json";
@@ -244,16 +245,21 @@ fn read_or_create_signing_key(state_dir: &Path) -> AgentResult<SigningKey> {
         validate_private_file(&key_path)?;
         let mut bytes = Vec::new();
         File::open(&key_path)?.read_to_end(&mut bytes)?;
-        let seed: [u8; 32] = bytes
+        let mut seed: [u8; 32] = bytes
             .as_slice()
             .try_into()
             .map_err(|_| io_error(ErrorKind::InvalidData, "Ed25519 private key file must contain exactly 32 bytes."))?;
-        return Ok(SigningKey::from_bytes(&seed));
+        let signing_key = SigningKey::from_bytes(&seed);
+        seed.fill(0);
+        bytes.fill(0);
+        return Ok(signing_key);
     }
 
     let key = SigningKey::generate(&mut OsRng);
-    let seed = key.to_bytes();
-    match create_private_file(&key_path, &seed) {
+    let mut seed = key.to_bytes();
+    let creation = create_private_file(&key_path, &seed);
+    seed.fill(0);
+    match creation {
         Ok(()) => Ok(key),
         Err(_error) if key_path.exists() => {
             // Another agent process may have created the key concurrently.
@@ -379,8 +385,13 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
         }
     }
 
-    let enrollment_token = env::var("OPS_AGENT_ENROLLMENT_TOKEN")
-        .map_err(|_| io_error(ErrorKind::InvalidInput, "Set OPS_AGENT_ENROLLMENT_TOKEN in the environment; do not pass the enrollment token as a command-line argument."))?;
+    let enrollment_token = Zeroizing::new(
+        env::var("OPS_AGENT_ENROLLMENT_TOKEN")
+            .map_err(|_| io_error(
+                ErrorKind::InvalidInput,
+                "Set OPS_AGENT_ENROLLMENT_TOKEN in the environment; do not pass the enrollment token as a command-line argument.",
+            ))?,
+    );
     if enrollment_token.trim().len() < 32 {
         return Err(io_error(ErrorKind::InvalidInput, "Enrollment token is unexpectedly short.").into());
     }

@@ -108,14 +108,6 @@ pub enum ProviderConnectionStatus {
 }
 
 impl ProviderConnectionStatus {
-    fn as_db_value(self) -> &'static str {
-        match self {
-            Self::PendingVerification => "pending_verification",
-            Self::Connected => "connected",
-            Self::NeedsAttention => "needs_attention",
-        }
-    }
-
     fn from_db_value(value: &str) -> Result<Self, FactoryCoreError> {
         match value {
             "pending_verification" => Ok(Self::PendingVerification),

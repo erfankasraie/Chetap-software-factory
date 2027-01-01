@@ -3,6 +3,7 @@ mod auth;
 mod component_api;
 mod components;
 mod github;
+mod jobs;
 mod repositories;
 
 pub use github::GitHubAppConfig;
@@ -44,6 +45,7 @@ pub fn app_with_github(
         .merge(agents::routes())
         .merge(repositories::routes())
         .merge(component_api::routes())
+        .merge(jobs::routes())
         .with_state(AppState { pool, bootstrap_token, github_app })
         .layer(DefaultBodyLimit::max(65_536))
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -65,7 +67,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM _sqlx_migrations
-            WHERE version = 5 AND success = true
+            WHERE version = 6 AND success = true
         )",
     )
     .fetch_one(&state.pool)

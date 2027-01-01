@@ -28,7 +28,8 @@
 - [x] Add a versioned component manifest and persisted dependency graph for Chetap Print Server and Client.
 - [x] Add conservative changed-path impact analysis, downstream dependency expansion, Full fallback for unknown paths, and explicit manual hardware gates.
 - [x] Define declarative Quick/Full profiles and reviewed build targets without enabling execution.
-- [ ] Durable job lifecycle, cancellation, retries, and concurrency limits.
+- [x] Persist commit-pinned validation requests with idempotency, requester-scoped visibility, cancellation, bounded retries, Audit events, and attempt/lease schema.
+- [ ] Authenticated Runner identity, atomic claim/lease renewal/completion, worker heartbeats, and queue concurrency enforcement.
 - [ ] Isolated runner provisioning with CPU, memory, storage, and network quotas.
 - [ ] Enforce Quick/Full/Integration test profiles on isolated runners.
 - [ ] GitHub Check Runs and commit-pinned result reporting.

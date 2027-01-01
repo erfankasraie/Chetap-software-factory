@@ -232,6 +232,10 @@ expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-s
 
 # Component catalog is private and impact analysis requires a synchronized manifest.
 expect_status 401 "$api_url/api/v1/components" "$temp_dir/components-unauthenticated.json"
+expect_status 401 "$api_url/api/v1/jobs" "$temp_dir/jobs-unauthenticated.json"
+expect_status 401 "$api_url/api/v1/jobs" "$temp_dir/jobs-create-unauthenticated.json" \
+  -X POST -H 'content-type: application/json' -H 'idempotency-key: smoke-job-unauthenticated-1' \
+  --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"0123456789012345678901234567890123456789","changed_paths":["app/main.py"]}'
 expect_status 401 "$api_url/api/v1/components/sync" "$temp_dir/components-sync-unauthenticated.json" -X POST
 expect_status 401 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-unauthenticated.json" \
   -X POST -H 'content-type: application/json' \
@@ -247,9 +251,58 @@ PY
 pre_sync_impact_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["app/api/v1/customer_orders.py"]}'
 expect_status 409 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-before-sync.json" \
   -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$pre_sync_impact_payload"
+pre_sync_job_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"0123456789012345678901234567890123456789","changed_paths":["app/api/v1/customer_orders.py"]}'
+expect_status 409 "$api_url/api/v1/jobs" "$temp_dir/jobs-before-sync.json" \
+  -X POST -H 'content-type: application/json' -H 'idempotency-key: smoke-job-before-sync-0001' \
+  -H "$auth_header" --data-binary "$pre_sync_job_payload"
 expect_status 200 "$api_url/api/v1/components/sync" "$temp_dir/components-sync.json" \
   -X POST -H "$auth_header"
 expect_status 200 "$api_url/api/v1/components" "$temp_dir/components.json" -H "$auth_header"
+job_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"0123456789abcdef0123456789abcdef01234567","changed_paths":["app/api/v1/customer_orders.py"]}'
+job_idempotency_key="smoke-job-request-0001"
+expect_status 201 "$api_url/api/v1/jobs" "$temp_dir/job-created.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" \
+  -H "idempotency-key: $job_idempotency_key" --data-binary "$job_payload"
+expect_status 200 "$api_url/api/v1/jobs" "$temp_dir/job-replay.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" \
+  -H "idempotency-key: $job_idempotency_key" --data-binary "$job_payload"
+different_job_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"1123456789abcdef0123456789abcdef01234567","changed_paths":["app/api/v1/customer_orders.py"]}'
+expect_status 409 "$api_url/api/v1/jobs" "$temp_dir/job-idempotency-conflict.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" \
+  -H "idempotency-key: $job_idempotency_key" --data-binary "$different_job_payload"
+job_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$temp_dir/job-created.json")"
+expect_status 200 "$api_url/api/v1/jobs" "$temp_dir/jobs-list.json" -H "$auth_header"
+expect_status 200 "$api_url/api/v1/jobs/$job_id" "$temp_dir/job-detail.json" -H "$auth_header"
+python3 - "$temp_dir/job-created.json" "$temp_dir/job-replay.json" "$temp_dir/jobs-list.json" "$temp_dir/job-detail.json" <<'PY'
+import json, sys
+created, replay, listing, detail = [json.load(open(path, encoding="utf-8")) for path in sys.argv[1:]]
+assert created["status"] == "queued", created
+assert created["idempotent_replay"] is False, created
+assert replay["id"] == created["id"] and replay["idempotent_replay"] is True, replay
+assert listing["total"] == 1 and len(listing["jobs"]) == 1, listing
+assert listing["jobs"][0]["commit_sha"] == "0123456789abcdef0123456789abcdef01234567", listing
+assert detail["job"]["status"] == "queued", detail
+assert detail["job"]["attempt_count"] == 0, detail
+assert detail["job"]["request"]["provider_commit_verification"] == "pending", detail
+assert "commands" not in detail and "argv" not in detail, detail
+PY
+expect_status 200 "$api_url/api/v1/jobs/$job_id/cancel" "$temp_dir/job-cancel.json" \
+  -X POST -H "$auth_header"
+expect_status 200 "$api_url/api/v1/jobs/$job_id" "$temp_dir/job-cancelled-detail.json" -H "$auth_header"
+python3 - "$temp_dir/job-cancelled-detail.json" <<'PY'
+import json, sys
+detail = json.load(open(sys.argv[1], encoding="utf-8"))["job"]
+assert detail["status"] == "cancelled", detail
+assert detail["cancel_requested_at"] is not None, detail
+PY
+expect_status 409 "$api_url/api/v1/jobs/$job_id/retry" "$temp_dir/job-retry-invalid.json" \
+  -X POST -H "$auth_header"
+curl --connect-timeout 2 --max-time 15 --fail --silent \
+  -H "Cookie: chetap_ops_session=$access_token" \
+  "$console_url/jobs" -o "$temp_dir/console-jobs.html"
+grep -q "درخواست‌های اعتبارسنجی" "$temp_dir/console-jobs.html"
+grep -q "$job_id" "$temp_dir/console-jobs.html"
+
 curl --connect-timeout 2 --max-time 15 --fail --silent \
   -H "Cookie: chetap_ops_session=$access_token" \
   "$console_url/components" -o "$temp_dir/console-components-synced.html"
@@ -548,7 +601,7 @@ import json, sys
 payload = json.load(open(sys.argv[1], encoding="utf-8"))
 events = payload["events"]
 actions = {event["action"] for event in events}
-assert {"auth.bootstrap", "auth.login", "agent.enrollment_token.create", "agent.enroll"} <= actions, actions
+assert {"auth.bootstrap", "auth.login", "agent.enrollment_token.create", "agent.enroll", "job.request", "job.cancel"} <= actions, actions
 for event in events:
     assert "actor_id" not in event, event
     assert "metadata" not in event, event
@@ -573,6 +626,7 @@ assert system["mode"] == "runtime", system
 assert system["data_source"] == "postgresql", system
 assert system["inventory"]["hosts"] == 2, system
 assert system["inventory"]["agents"] == 2, system
+assert system["inventory"]["jobs"] == 1, system
 assert system["inventory"]["components"] == 11, system
 for capability, enabled in system["capabilities"].items():
     assert enabled is False, (capability, enabled)
@@ -622,6 +676,6 @@ assert statuses.count("401") == 5, statuses
 assert statuses.count("429") == 3, statuses
 PY
 
-echo "Compose smoke test passed: Console login/protected SSR/live host and audit rendering, authenticated read-only audit API, API/PostgreSQL, Owner bootstrap/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent key storage/locking/sequence/SIGTERM, Redis, and disabled privileged capabilities."
+echo "Compose smoke test passed: Console login/protected SSR/live host and audit rendering, authenticated read-only audit API, API/PostgreSQL, Owner bootstrap/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent key storage/locking/sequence/SIGTERM, durable idempotent Job creation/list/detail/cancel/retry-guard, Redis, and disabled CI execution."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

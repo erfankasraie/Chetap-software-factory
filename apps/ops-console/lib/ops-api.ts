@@ -154,6 +154,34 @@ export type ComponentImpactActionResult =
   | { ok: true; plan: OpsComponentImpact }
   | { ok: false; message: string };
 
+export type OpsJob = {
+  id: string;
+  repository: string | null;
+  commit_sha: string | null;
+  kind: string;
+  profile: string;
+  status: string;
+  attempt_count: number;
+  max_attempts: number;
+  retry_count: number;
+  created_at: string;
+  next_attempt_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  cancel_requested_at: string | null;
+  failure_code: string | null;
+  affected_component_count: number;
+  manual_gates: string[];
+};
+
+export type OpsJobPage = {
+  jobs: OpsJob[];
+  total: number;
+  limit: number;
+  offset: number;
+  execution_enabled: boolean;
+};
+
 export type OpsAuditEvent = {
   id: number;
   actor_type: string;
@@ -239,6 +267,15 @@ export async function getOpsRepositories(offset = 0): Promise<OpsRepositoryPage 
     true,
   );
   if (!response || !Array.isArray(response.repositories) || typeof response.total !== "number") return null;
+  return response;
+}
+
+export async function getOpsJobs(limit = 50, status?: string): Promise<OpsJobPage | null> {
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
+  const query = new URLSearchParams({ limit: String(safeLimit), offset: "0" });
+  if (status) query.set("status", status);
+  const response = await authenticatedGet<OpsJobPage>("/api/v1/jobs?" + query.toString(), true);
+  if (!response || !Array.isArray(response.jobs) || typeof response.total !== "number") return null;
   return response;
 }
 

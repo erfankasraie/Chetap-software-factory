@@ -86,3 +86,16 @@ The isolated Compose smoke script covers:
 - Repeat synchronization without duplicate repositories/components/dependency edges.
 
 The current branch's expanded Component Catalog smoke and Rust/Console build still need to run on redlab before this milestone is considered validated. A software smoke result never substitutes for physical printer/scanner acceptance.
+
+
+## Durable validation requests
+
+The Job API consumes the current synchronized manifest and persists an impact-derived request pinned to a repository and commit SHA. It stores component keys and manual gates only; executable command arrays remain private declarative policy and are not returned by Job endpoints.
+
+- \`POST /api/v1/jobs\` creates a request; pass a unique \`Idempotency-Key\` header.
+- \`GET /api/v1/jobs\` lists visible requests; users without Operator/Admin/Owner role see only their own.
+- \`GET /api/v1/jobs/{job_id}\` returns an allow-listed request summary and attempt history.
+- \`POST /api/v1/jobs/{job_id}/cancel\` cancels queued work or records a cancellation request for running work.
+- \`POST /api/v1/jobs/{job_id}/retry\` requeues a failed/expired job only when a terminal attempt exists and the bounded attempt limit is not exhausted.
+
+The current phase persists and governs requests only. The API reports \`execution_enabled: false\`; Runner identity, atomic claim, lease renewal, completion reporting, and command dispatch are separate work and remain unavailable.

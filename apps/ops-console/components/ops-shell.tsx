@@ -9,6 +9,7 @@ const navigation = [
   { href: "/", label: "نمای کلی", icon: "◫" },
   { href: "/repositories", label: "مخازن", icon: "⌁" },
   { href: "/components", label: "اجزا و وابستگی‌ها", icon: "⊞" },
+  { href: "/jobs", label: "درخواست‌های اعتبارسنجی", icon: "⇥" },
   { href: "/previews", label: "پیش‌نمایش PR", icon: "◈" },
   { href: "/releases", label: "انتشارها", icon: "⇧" },
   { href: "/infrastructure", label: "زیرساخت", icon: "⌘" },

@@ -86,3 +86,16 @@ Every privileged event records actor/service identity, operation and target, aut
 
 - Audit reads are authenticated and limited to Owner, Admin, and Operator roles. The read API returns a fixed allow-list of event fields and does not expose arbitrary metadata or internal actor IDs.
 - Audit records should be append-only from application workflows and exported to protected retention where available.
+
+
+## Durable validation requests
+
+- Only Owner, Admin, Operator, and Developer may create validation requests. Developers see only their own jobs; Owner, Admin, and Operator may inspect the full queue.
+- Every request is pinned to a full commit object ID, repository record, synchronized manifest version/digest, and bounded changed-path impact plan.
+- Require a caller-supplied Idempotency-Key; persist a request fingerprint so reuse for a different request or account returns a conflict.
+- Persist only component keys, changed paths, manual gates, profile, and manifest identity. Never return command arrays or argv to the Console.
+- Request creation and Audit insertion are transactional. Cancellation/retry are row-locked state transitions with an Audit event.
+- Cancellation of queued work is immediate. Cancellation of running work is recorded as a request and must be honored by a future authenticated worker.
+- Retry is restricted to Owner/Admin/Operator, requires a terminal failed/expired attempt, and is bounded by the job's max_attempts.
+- Job and attempt lease fields are reserved for a future worker protocol. There is no public claim, lease-token, completion, or command-execution endpoint in this milestone.
+- A syntactically valid SHA is pinned but is not provider-verified with the current Metadata-only GitHub permission. Do not execute a job until Provider commit verification and isolated Runner authorization are implemented.

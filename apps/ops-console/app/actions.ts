@@ -1,5 +1,7 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -205,4 +207,98 @@ export async function analyzeComponentImpactAction(
   }
 
   return { ok: true, plan: payload as OpsComponentImpact };
+}
+
+
+export async function requestValidationJobAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+
+  const repositoryFullName = String(formData.get("repository_full_name") ?? "").trim();
+  const commitSha = String(formData.get("commit_sha") ?? "").trim().toLowerCase();
+  const rawPaths = String(formData.get("changed_paths") ?? "");
+  const changedPaths = Array.from(new Set(
+    rawPaths.split(/\r?\n/).map((path) => path.trim()).filter(Boolean),
+  ));
+  if (!repositoryFullName || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(commitSha)
+      || changedPaths.length === 0 || changedPaths.length > 500
+      || changedPaths.some((path) => path.length > 1_024)) {
+    redirect("/jobs?request=invalid");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/jobs", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "content-type": "application/json",
+        "idempotency-key": randomUUID(),
+      },
+      body: JSON.stringify({
+        repository_full_name: repositoryFullName,
+        commit_sha: commitSha,
+        changed_paths: changedPaths,
+      }),
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/jobs?request=unavailable");
+  }
+  if (response.status === 403) redirect("/jobs?request=forbidden");
+  if (response.status === 404) redirect("/jobs?request=repository");
+  if (response.status === 409) redirect("/jobs?request=catalog");
+  if (!response.ok) redirect("/jobs?request=failed");
+
+  let payload: { id?: unknown };
+  try {
+    payload = await response.json();
+  } catch {
+    redirect("/jobs?request=failed");
+  }
+  if (typeof payload.id !== "string") redirect("/jobs?request=failed");
+  redirect("/jobs?request=created&job=" + encodeURIComponent(payload.id));
+}
+
+export async function cancelValidationJobAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+  const jobId = String(formData.get("job_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(jobId)) redirect("/jobs?request=invalid");
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/jobs/" + encodeURIComponent(jobId) + "/cancel", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/jobs?request=unavailable");
+  }
+  if (response.status === 409) redirect("/jobs?request=not-cancellable");
+  if (!response.ok) redirect("/jobs?request=failed");
+  redirect("/jobs?request=cancelled");
+}
+
+export async function retryValidationJobAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+  const jobId = String(formData.get("job_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(jobId)) redirect("/jobs?request=invalid");
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/jobs/" + encodeURIComponent(jobId) + "/retry", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/jobs?request=unavailable");
+  }
+  if (response.status === 403) redirect("/jobs?request=forbidden");
+  if (response.status === 409) redirect("/jobs?request=not-retryable");
+  if (!response.ok) redirect("/jobs?request=failed");
+  redirect("/jobs?request=requeued");
 }

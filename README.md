@@ -55,8 +55,9 @@ Manifest      Runtime             |
 - `crates/factory-core` — shared Rust domain core, SQLite project/provider registry, PKCE primitives, and OS credential-store abstraction.
 - `crates/factory-local-service` — loopback-only local API for provider connections.
 - `crates/factory-provider-github` and `crates/factory-provider-cloudflare` — separate provider adapters.
-- `crates/factory-cli` — planned CLI.
+- `crates/factory-cli` — CLI for project registration and explicit local profile execution.
 - `crates/factory-manifest` — existing safe parser, semantic validator, dependency graph, contract registry, workspace path checks, and canonical digest for repository-owned manifests.
+- `crates/factory-executor` — shell-free native execution planner/runner for typed Cargo, Node package scripts, pytest, and Ruff steps.
 - `crates/ops-api` — existing Rust API foundation; to be refactored into a loopback local service rather than a mandatory remote control plane.
 - `crates/ops-agent` — existing Host Agent foundation; retain only where a remote, constrained deployment endpoint is justified.
 - `docs/PRODUCT-SCOPE.md` — product scope and workflows.
@@ -75,7 +76,9 @@ The project is licensed under [Apache License 2.0](LICENSE). Third-party depende
 
 This repository is an evolving foundation. The local-first product direction is now the target architecture; the existing Ops API, console, Host Agent, PostgreSQL, Redis, and Runner protocol are legacy foundation pieces and must not be mistaken for a completed local-first product.
 
-The initial Core/CLI slice is now accompanied by provider connection foundations: OS-backed credential storage, SQLite connection metadata, OAuth PKCE/state validation, GitHub App Device Flow, Cloudflare OAuth adapter, a loopback API, and a standalone Integrations Console. Provider registration and end-to-end validation are still pending. Native execution, desktop packaging, previews, immutable artifacts, and remote deployment remain separate milestones.
+The initial Core/CLI slice now includes a first native execution path driven by the repository-owned Manifest. The executor builds fixed argument vectors for Cargo, npm/pnpm/yarn scripts, pytest, and Ruff; validates workspace paths; applies per-step timeouts and bounded output capture; and requires an explicit `--execute` flag after the default dry-run plan. Container builds remain unavailable until an optional backend is added. Native execution is not a security sandbox and must only run code the local user trusts.
+
+Provider connection foundations include OS-backed credential storage, SQLite connection metadata, OAuth PKCE/state validation, GitHub App Device Flow, a Cloudflare OAuth adapter, a loopback API, and a standalone Integrations Console. Provider registration, end-to-end validation, and automated CI confirmation are still pending. Desktop packaging, previews, immutable artifacts, and remote deployment remain separate milestones.
 
 No production deployment is enabled by this architecture decision. No existing demo state should be interpreted as live infrastructure state.
 
@@ -105,6 +108,18 @@ cargo run -p chetap-factory-cli -- --data-dir /tmp/chetap-factory-dev project ad
 ```
 
 The registry stores metadata only. Removing a registration never deletes or modifies the project directory.
+
+Plan or execute a component profile from its repository-owned Manifest (replace `<project-id>` with an ID from `project list`):
+
+```sh
+# Review the resolved commands; nothing is executed.
+cargo run -p chetap-factory-cli -- run <project-id> --component api --profile quick
+
+# Explicitly approve and execute the profile.
+cargo run -p chetap-factory-cli -- run <project-id> --component api --profile quick --execute
+```
+
+See [docs/LOCAL-EXECUTION.md](docs/LOCAL-EXECUTION.md) for supported tools and the local execution trust boundary.
 
 ## GitHub and Cloudflare integrations
 

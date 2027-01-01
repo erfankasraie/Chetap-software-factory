@@ -189,14 +189,18 @@ where
         where
             E: de::Error,
         {
-            Err(E::custom("null is not allowed; omit the optional field instead"))
+            Err(E::custom(
+                "null is not allowed; omit the optional field instead",
+            ))
         }
 
         fn visit_unit<E>(self) -> Result<Self::Value, E>
         where
             E: de::Error,
         {
-            Err(E::custom("null is not allowed; omit the optional field instead"))
+            Err(E::custom(
+                "null is not allowed; omit the optional field instead",
+            ))
         }
 
         fn visit_some<D2>(self, deserializer: D2) -> Result<Self::Value, D2::Error>

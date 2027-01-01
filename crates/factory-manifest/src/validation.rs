@@ -23,7 +23,9 @@ pub fn is_valid_identifier(value: &str) -> bool {
 
     if first.is_empty()
         || !first.as_bytes()[0].is_ascii_lowercase()
-        || !first.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        || !first
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
     {
         return false;
     }
@@ -54,9 +56,9 @@ pub fn is_safe_relative_path(value: &str, allow_dot: bool) -> bool {
         !part.is_empty()
             && part != "."
             && part != ".."
-            && part.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')
-            })
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
     })
 }
 
@@ -70,7 +72,10 @@ pub fn is_safe_glob(value: &str) -> bool {
         return false;
     }
 
-    if value.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+    if value
+        .split('/')
+        .any(|part| part.is_empty() || part == "." || part == "..")
+    {
         return false;
     }
 
@@ -113,7 +118,11 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<DependencyGraph, 
     }
 
     if let Some(repository) = &manifest.repository {
-        if repository.provider.as_deref().is_some_and(|provider| provider != "github") {
+        if repository
+            .provider
+            .as_deref()
+            .is_some_and(|provider| provider != "github")
+        {
             issues.push(ValidationIssue::new(
                 "repository.unsupported_provider",
                 "repository.provider",
@@ -191,7 +200,10 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<DependencyGraph, 
             issues.push(ValidationIssue::new(
                 "dependency.cycle",
                 "components",
-                format!("dependency graph contains a cycle involving: {}", cyclic.join(", ")),
+                format!(
+                    "dependency graph contains a cycle involving: {}",
+                    cyclic.join(", ")
+                ),
             ));
         } else {
             return Ok(graph);
@@ -236,7 +248,12 @@ fn validate_component(
         ));
     }
 
-    validate_glob_list(&component.triggers, &format!("{path}.triggers"), true, issues);
+    validate_glob_list(
+        &component.triggers,
+        &format!("{path}.triggers"),
+        true,
+        issues,
+    );
     validate_glob_list(
         &component.exclude_paths,
         &format!("{path}.exclude_paths"),
@@ -375,9 +392,10 @@ fn validate_step(
             format!("step id '{}' is duplicated within the component", step.id),
         ));
     }
-    if step.timeout_seconds.is_some_and(|timeout| {
-        timeout == 0 || timeout > MAX_TIMEOUT_SECONDS
-    }) {
+    if step
+        .timeout_seconds
+        .is_some_and(|timeout| timeout == 0 || timeout > MAX_TIMEOUT_SECONDS)
+    {
         issues.push(ValidationIssue::new(
             "step.invalid_timeout",
             format!("{path}.timeout_seconds"),
@@ -493,8 +511,11 @@ fn validate_rust_cargo(value: &Value, path: &str, issues: &mut Vec<ValidationIss
 
     if let Some(package) = value.get("package") {
         if !package.as_str().is_some_and(|name| {
-            !name.is_empty() && name.len() <= 128
-                && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+            !name.is_empty()
+                && name.len() <= 128
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
         }) {
             issues.push(ValidationIssue::new(
                 "tool.invalid_cargo_package",
@@ -535,9 +556,9 @@ fn validate_rust_cargo(value: &Value, path: &str, issues: &mut Vec<ValidationIss
             };
             if feature.is_empty()
                 || feature.len() > 128
-                || !feature.bytes().all(|byte| {
-                    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')
-                })
+                || !feature
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
             {
                 issues.push(ValidationIssue::new(
                     "tool.invalid_feature",
@@ -560,10 +581,13 @@ fn validate_npm_script(value: &Value, path: &str, issues: &mut Vec<ValidationIss
     object_has_only_keys(value, &["script", "package_manager"], path, issues);
     if let Some(script) = require_string(value, "script", path, issues) {
         if script.len() > 64
-            || !script.bytes().next().is_some_and(|byte| byte.is_ascii_alphanumeric())
-            || !script.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'-')
-            })
+            || !script
+                .bytes()
+                .next()
+                .is_some_and(|byte| byte.is_ascii_alphanumeric())
+            || !script
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'-'))
         {
             issues.push(ValidationIssue::new(
                 "tool.invalid_npm_script",
@@ -574,7 +598,10 @@ fn validate_npm_script(value: &Value, path: &str, issues: &mut Vec<ValidationIss
     }
 
     if let Some(manager) = value.get("package_manager") {
-        if !manager.as_str().is_some_and(|value| ["npm", "pnpm", "yarn"].contains(&value)) {
+        if !manager
+            .as_str()
+            .is_some_and(|value| ["npm", "pnpm", "yarn"].contains(&value))
+        {
             issues.push(ValidationIssue::new(
                 "tool.invalid_package_manager",
                 format!("{path}.inputs.package_manager"),
@@ -670,9 +697,9 @@ fn validate_container_build(
         if !target.as_str().is_some_and(|target| {
             !target.is_empty()
                 && target.len() <= 128
-                && target.bytes().all(|byte| {
-                    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')
-                })
+                && target
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
         }) {
             issues.push(ValidationIssue::new(
                 "tool.invalid_container_target",
@@ -683,11 +710,7 @@ fn validate_container_build(
     }
 }
 
-fn validate_contract_list(
-    contracts: &[Contract],
-    path: &str,
-    issues: &mut Vec<ValidationIssue>,
-) {
+fn validate_contract_list(contracts: &[Contract], path: &str, issues: &mut Vec<ValidationIssue>) {
     if contracts.len() > 128 {
         issues.push(ValidationIssue::new(
             "contract.too_many",
@@ -759,7 +782,9 @@ fn is_semver(value: &str) -> bool {
         return false;
     }
     let without_build = value.split_once('+').map_or(value, |(head, _)| head);
-    let core_and_pre = without_build.split_once('-').map_or(without_build, |(head, _)| head);
+    let core_and_pre = without_build
+        .split_once('-')
+        .map_or(without_build, |(head, _)| head);
     if value.matches('+').count() > 1 || value.contains(' ') {
         return false;
     }

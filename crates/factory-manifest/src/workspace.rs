@@ -72,7 +72,9 @@ pub fn validate_workspace(
                 let context = input_string(&step.inputs, "context");
 
                 if let Some(dockerfile) = dockerfile {
-                    if let Err(message) = resolve_file(&canonical_root, working_directory, dockerfile) {
+                    if let Err(message) =
+                        resolve_file(&canonical_root, working_directory, dockerfile)
+                    {
                         issues.push(ValidationIssue::new(
                             "workspace.invalid_dockerfile",
                             format!("{component_path}.step.{}.inputs.dockerfile", step.id),
@@ -82,11 +84,9 @@ pub fn validate_workspace(
                 }
 
                 if let Some(context) = context {
-                    if let Err(message) = resolve_directory_from(
-                        &canonical_root,
-                        working_directory,
-                        context,
-                    ) {
+                    if let Err(message) =
+                        resolve_directory_from(&canonical_root, working_directory, context)
+                    {
                         issues.push(ValidationIssue::new(
                             "workspace.invalid_build_context",
                             format!("{component_path}.step.{}.inputs.context", step.id),
@@ -139,9 +139,7 @@ fn resolve_directory_from(
     working_directory: &str,
     relative: &str,
 ) -> Result<PathBuf, String> {
-    if !is_safe_relative_path(working_directory, true)
-        || !is_safe_relative_path(relative, true)
-    {
+    if !is_safe_relative_path(working_directory, true) || !is_safe_relative_path(relative, true) {
         return Err("path is not a safe repository-relative path".to_owned());
     }
 
@@ -160,14 +158,8 @@ fn resolve_directory_from(
     Ok(target)
 }
 
-fn resolve_file(
-    root: &Path,
-    working_directory: &str,
-    relative: &str,
-) -> Result<PathBuf, String> {
-    if !is_safe_relative_path(working_directory, true)
-        || !is_safe_relative_path(relative, true)
-    {
+fn resolve_file(root: &Path, working_directory: &str, relative: &str) -> Result<PathBuf, String> {
+    if !is_safe_relative_path(working_directory, true) || !is_safe_relative_path(relative, true) {
         return Err("path is not a safe repository-relative path".to_owned());
     }
 

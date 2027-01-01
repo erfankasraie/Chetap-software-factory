@@ -5,12 +5,15 @@ use chetap_factory_manifest::{
     ContractRegistry, Manifest, ManifestError, resolve_workspace_match, validate_workspace,
 };
 
-const MULTI_COMPONENT: &str = include_str!("../../../examples/multi-component/.chetap/factory.yaml");
+const MULTI_COMPONENT: &str =
+    include_str!("../../../examples/multi-component/.chetap/factory.yaml");
 
 #[test]
 fn parses_reference_manifest_and_builds_dependency_graph() {
     let manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("reference manifest should parse");
-    let graph = manifest.dependency_graph().expect("dependency graph should be valid");
+    let graph = manifest
+        .dependency_graph()
+        .expect("dependency graph should be valid");
 
     assert_eq!(
         graph.topological_order().expect("DAG should sort"),
@@ -158,22 +161,18 @@ fn rejects_unsafe_paths_and_invalid_globs() {
         Err(ManifestError::Invalid(_))
     ));
 
-    let traversal_trigger = MULTI_COMPONENT.replace(
-        "- customer-portal/**",
-        "- ../outside/**",
-    );
+    let traversal_trigger = MULTI_COMPONENT.replace("- customer-portal/**", "- ../outside/**");
     assert!(Manifest::parse_yaml(&traversal_trigger).is_err());
 
-    let traversal_workdir = MULTI_COMPONENT.replace(
-        "working_directory: .",
-        "working_directory: ../../tmp",
-    );
+    let traversal_workdir =
+        MULTI_COMPONENT.replace("working_directory: .", "working_directory: ../../tmp");
     assert!(Manifest::parse_yaml(&traversal_workdir).is_err());
 }
 
 #[test]
 fn rejects_unknown_dependencies_and_cycles() {
-    let unknown = MULTI_COMPONENT.replace("- server-api\n    build:", "- missing-service\n    build:");
+    let unknown =
+        MULTI_COMPONENT.replace("- server-api\n    build:", "- missing-service\n    build:");
     let error = Manifest::parse_yaml(&unknown).expect_err("unknown dependency must fail");
     assert!(error.to_string().contains("unknown_component"));
 
@@ -183,7 +182,12 @@ fn rejects_unknown_dependencies_and_cycles() {
     let mut manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("base example");
     manifest.components[0].depends_on = vec!["customer-portal".to_owned()];
     let issues = manifest.validate().expect_err("cycle must fail");
-    assert!(issues.issues.iter().any(|issue| issue.code == "dependency.cycle"));
+    assert!(
+        issues
+            .issues
+            .iter()
+            .any(|issue| issue.code == "dependency.cycle")
+    );
     let _ = cyclic;
 }
 
@@ -191,14 +195,28 @@ fn rejects_unknown_dependencies_and_cycles() {
 fn rejects_duplicate_component_keys_and_step_ids() {
     let mut manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("base example");
     manifest.components[1].key = "server-api".to_owned();
-    let errors = manifest.validate().expect_err("duplicate component key must fail");
-    assert!(errors.issues.iter().any(|issue| issue.code == "component.duplicate_key"));
+    let errors = manifest
+        .validate()
+        .expect_err("duplicate component key must fail");
+    assert!(
+        errors
+            .issues
+            .iter()
+            .any(|issue| issue.code == "component.duplicate_key")
+    );
 
     let mut manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("base example");
     let quick_step = manifest.components[0].tests.quick.as_ref().unwrap()[0].clone();
     manifest.components[0].build.push(quick_step);
-    let errors = manifest.validate().expect_err("duplicate step ID must fail");
-    assert!(errors.issues.iter().any(|issue| issue.code == "step.duplicate_id"));
+    let errors = manifest
+        .validate()
+        .expect_err("duplicate step ID must fail");
+    assert!(
+        errors
+            .issues
+            .iter()
+            .any(|issue| issue.code == "step.duplicate_id")
+    );
 }
 
 #[test]
@@ -229,19 +247,24 @@ fn contract_registry_requires_exact_unique_provider_versions() {
     );
 
     let mut mismatch = manifest.clone();
-    mismatch.components[1]
-        .contracts
-        .as_mut()
-        .unwrap()
-        .consumes[0]
-        .version = "v2".to_owned();
+    mismatch.components[1].contracts.as_mut().unwrap().consumes[0].version = "v2".to_owned();
     let errors = ContractRegistry::from_manifests(&[mismatch]).expect_err("version mismatch");
-    assert!(errors.issues.iter().any(|issue| issue.code == "contract.version_mismatch"));
+    assert!(
+        errors
+            .issues
+            .iter()
+            .any(|issue| issue.code == "contract.version_mismatch")
+    );
 
     let mut duplicate = manifest.clone();
     duplicate.components[1].contracts = manifest.components[0].contracts.clone();
     let errors = ContractRegistry::from_manifests(&[duplicate]).expect_err("duplicate provider");
-    assert!(errors.issues.iter().any(|issue| issue.code == "contract.duplicate_provider"));
+    assert!(
+        errors
+            .issues
+            .iter()
+            .any(|issue| issue.code == "contract.duplicate_provider")
+    );
 }
 
 #[test]
@@ -258,7 +281,12 @@ fn workspace_validator_rejects_symlink_escape() {
     manifest.components[1].root = "escape".to_owned();
 
     let errors = validate_workspace(&manifest, &workspace).expect_err("symlink must be rejected");
-    assert!(errors.issues.iter().any(|issue| issue.code == "workspace.invalid_component_root"));
+    assert!(
+        errors
+            .issues
+            .iter()
+            .any(|issue| issue.code == "workspace.invalid_component_root")
+    );
 
     assert!(resolve_workspace_match(&workspace, "escape").is_err());
 }
@@ -284,7 +312,12 @@ fn rejects_null_optional_fields_and_unsupported_versions() {
     let mut manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("base example");
     manifest.schema_version = 2;
     let errors = manifest.validate().expect_err("unsupported schema");
-    assert!(errors.issues.iter().any(|issue| issue.code == "manifest.unsupported_schema_version"));
+    assert!(
+        errors
+            .issues
+            .iter()
+            .any(|issue| issue.code == "manifest.unsupported_schema_version")
+    );
 }
 
 #[cfg(unix)]

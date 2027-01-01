@@ -1,5 +1,5 @@
-use sha2::{Digest, Sha256};
 use serde_saphyr::{MergeKeyPolicy, from_str_multiple_with_options};
+use sha2::{Digest, Sha256};
 
 use crate::error::ManifestError;
 use crate::model::Manifest;

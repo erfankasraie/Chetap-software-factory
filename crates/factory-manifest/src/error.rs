@@ -42,7 +42,11 @@ impl fmt::Display for ValidationErrors {
             if index > 0 {
                 formatter.write_str("\n")?;
             }
-            write!(formatter, "{} at {}: {}", issue.code, issue.path, issue.message)?;
+            write!(
+                formatter,
+                "{} at {}: {}",
+                issue.code, issue.path, issue.message
+            )?;
         }
         Ok(())
     }
@@ -62,12 +66,18 @@ impl fmt::Display for ManifestError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InputTooLarge { actual, maximum } => {
-                write!(formatter, "manifest is {actual} bytes; maximum is {maximum}")
+                write!(
+                    formatter,
+                    "manifest is {actual} bytes; maximum is {maximum}"
+                )
             }
             Self::Yaml(message) => write!(formatter, "invalid YAML manifest: {message}"),
             Self::Invalid(errors) => write!(formatter, "invalid Factory Manifest: {errors}"),
             Self::Canonicalization(message) => {
-                write!(formatter, "failed to canonicalize Factory Manifest: {message}")
+                write!(
+                    formatter,
+                    "failed to canonicalize Factory Manifest: {message}"
+                )
             }
         }
     }

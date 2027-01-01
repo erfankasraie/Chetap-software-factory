@@ -317,6 +317,62 @@ mod tests {
     }
 
     #[test]
+    fn migrates_schema_v2_to_v3_without_losing_provider_connections() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let database = temp.path().join("factory.sqlite3");
+        {
+            let connection = rusqlite::Connection::open(&database).expect("legacy database");
+            connection
+                .execute_batch(
+                    "CREATE TABLE factory_projects (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        root_path TEXT NOT NULL UNIQUE,
+                        created_at_unix INTEGER NOT NULL
+                    );
+                    CREATE TABLE factory_provider_connections (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        provider TEXT NOT NULL CHECK (provider IN ('github', 'cloudflare')),
+                        external_account_id TEXT NOT NULL,
+                        display_name TEXT NOT NULL,
+                        granted_scopes_json TEXT NOT NULL,
+                        capabilities_json TEXT NOT NULL,
+                        resources_json TEXT NOT NULL,
+                        credential_ref TEXT NOT NULL UNIQUE,
+                        status TEXT NOT NULL CHECK (status IN ('pending_verification', 'connected', 'needs_attention')),
+                        connected_at_unix INTEGER NOT NULL,
+                        last_verified_at_unix INTEGER,
+                        expires_at_unix INTEGER,
+                        UNIQUE(provider, external_account_id)
+                    );
+                    INSERT INTO factory_provider_connections (
+                        id, provider, external_account_id, display_name,
+                        granted_scopes_json, capabilities_json, resources_json,
+                        credential_ref, status, connected_at_unix,
+                        last_verified_at_unix, expires_at_unix
+                    ) VALUES (
+                        'connection-1', 'cloudflare', 'cf-user-1', 'Cloudflare',
+                        '[\"account-settings.read\"]', '[\"CloudflareReadAccounts\"]', '[]',
+                        '11111111-1111-4111-8111-111111111111', 'connected',
+                        100, 110, 200
+                    );
+                    PRAGMA user_version = 2;",
+                )
+                .expect("create schema v2");
+        }
+
+        let store = LocalStore::open(&database).expect("migrate local store");
+        let connections = store
+            .list_provider_connections()
+            .expect("retained provider connection");
+        assert_eq!(connections.len(), 1);
+        assert_eq!(connections[0].id, "connection-1");
+        assert_eq!(connections[0].external_account_id, "cf-user-1");
+        assert!(!connections[0].has_refresh_token);
+        assert_eq!(connections[0].refresh_token_expires_at_unix, None);
+    }
+
+    #[test]
     fn rejects_invalid_names() {
         let temp = tempfile::tempdir().expect("temporary directory");
         let project = temp.path().join("sample-project");

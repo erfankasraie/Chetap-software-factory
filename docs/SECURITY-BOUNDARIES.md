@@ -7,6 +7,25 @@
 - Scope every job and token to repository, commit, host, operation, and expiry.
 - Re-check authorization at execution time; queued approval is not perpetual authority.
 
+## Operator authentication
+- Initial Owner creation is gated by a high-entropy `OPS_BOOTSTRAP_TOKEN` configured out-of-band.
+- Bootstrap is single-use and protected by a PostgreSQL transaction lock and empty-user check.
+- Store password hashes with Argon2id; never persist plaintext passwords.
+- Session credentials are random opaque Bearer tokens; persist only SHA-256 digests.
+- Sessions expire after 12 hours and can be revoked immediately.
+- Require an authenticated session for inventory and system data.
+- Enforce role checks in the API for Agent enrollment-token issuance.
+- Keep bootstrap secrets and session tokens out of logs, source control, and browser local storage.
+
+## Host Agent identity
+- Enrollment tokens are high-entropy, short-lived (15 minutes), single-use credentials stored only as SHA-256 digests.
+- Bind each enrollment token to one expected host inventory name.
+- Agent private keys are generated and retained on the host; only the Ed25519 public key is registered.
+- Sign the exact raw heartbeat request body with Ed25519.
+- Require a strictly increasing persistent sequence number to reject replayed or reordered heartbeats.
+- Apply a small request-body limit and do not offer shell, Docker, or arbitrary command endpoints.
+- Heartbeat telemetry is data, not executable instructions; treat it as untrusted input.
+
 ## PR and preview isolation
 - Treat fork PRs and arbitrary PR code as untrusted.
 - Never inject production secrets, production database credentials, or host credentials into PR runners.

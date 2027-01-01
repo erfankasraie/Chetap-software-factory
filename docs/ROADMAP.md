@@ -36,13 +36,15 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [ ] Add Tauri desktop shell for Windows, Linux, and macOS.
 - [ ] Convert existing Next.js Console into a loopback local-service client.
 - [ ] Add project dashboard, execution history, logs, and settings.
-- [ ] Add secure local credential references and integration connection status.
+- [x] Add secure local credential references and integration connection status.
 - [ ] Ensure all clients use shared Rust Core contracts.
 
 ## Milestone 4 — Preview and Git Collaboration
+- [x] Add first-pass GitHub/Cloudflare account linking foundations, credential storage, and resource selection UI (provider app registration and end-to-end validation remain open).
 - [ ] Implement local preview lifecycle and port management.
 - [ ] Add branch/worktree and exact-commit preview metadata.
-- [ ] Add GitHub integration for repository, branch, PR, and commit metadata.
+- [x] Add the initial GitHub App Device Flow and repository/installation discovery adapter.
+- [ ] Extend GitHub integration to branches, PR, commit metadata, and write workflows.
 - [ ] Add explicit push and PR creation actions.
 - [ ] Add optional authenticated preview sharing through Cloudflare Tunnel/Access.
 - [ ] Ensure preview credentials and data are isolated from production.

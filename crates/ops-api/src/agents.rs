@@ -6,7 +6,7 @@ use axum::{
     Json, Router,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::types::Json as SqlJson;
@@ -356,4 +356,47 @@ async fn list_hosts(
     .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "inventory_query_failed", "Could not load host inventory."))?;
 
     Ok(Json(hosts.0))
+}
+
+
+fn heartbeat_signing_message(agent_id: Uuid, body: &[u8]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(body.len() + 64);
+    message.extend_from_slice(b"chetap-ops-agent-heartbeat-v1\\n");
+    message.extend_from_slice(agent_id.to_string().as_bytes());
+    message.push(b'\\n');
+    message.extend_from_slice(body);
+    message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::heartbeat_signing_message;
+    use ed25519_dalek::{Signer, SigningKey};
+    use uuid::Uuid;
+
+    #[test]
+    fn heartbeat_signature_is_bound_to_agent_identity_and_exact_body() {
+        let signing_key = SigningKey::from_bytes(&[42_u8; 32]);
+        let agent_id = Uuid::from_u128(1);
+        let body = br#"{"sequence":1}"#;
+        let message = heartbeat_signing_message(agent_id, body);
+        let signature = signing_key.sign(&message);
+
+        assert!(signing_key
+            .verifying_key()
+            .verify_strict(&message, &signature)
+            .is_ok());
+
+        let other_agent_message = heartbeat_signing_message(Uuid::from_u128(2), body);
+        assert!(signing_key
+            .verifying_key()
+            .verify_strict(&other_agent_message, &signature)
+            .is_err());
+
+        let changed_body = heartbeat_signing_message(agent_id, br#"{"sequence":2}"#);
+        assert!(signing_key
+            .verifying_key()
+            .verify_strict(&changed_body, &signature)
+            .is_err());
+    }
 }

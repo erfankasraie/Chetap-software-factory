@@ -4,7 +4,7 @@ This document configures the first-party GitHub and Cloudflare clients for local
 
 ## Runtime
 
-The local API binds to IPv4 loopback only and defaults to port `43821`. The standalone Next.js console binds to loopback on port `43820`. Do not expose either service through a LAN, reverse proxy, public tunnel, or port-forward while this MVP has no per-installation local session credential.
+The local API binds to IPv4 loopback only and defaults to port `43821`. The standalone Next.js console binds to loopback on port `43820`. Do not expose either service through a LAN, reverse proxy, public tunnel, or port-forward. The API creates a fresh session secret on each start, returns it only to an allowlisted browser Origin through a no-store bootstrap endpoint, and requires it in `x-chetap-session` for local API requests. The secret is held in UI memory only and becomes invalid when the service restarts.
 
 Start the local API:
 
@@ -62,4 +62,4 @@ Cloudflare's client configuration and scope requirements are documented in the [
 
 The current implementation includes account linking, token storage/refresh, read-only identity/resource discovery, user-selected GitHub installations/repositories and Cloudflare accounts/zones, and disconnect. Worker/Pages project discovery, DNS mutation, deployment, PR creation/push, and checks publishing are not enabled by this work. A granted write scope is not an implicit command to perform a write.
 
-The local service is loopback-only and checks Host/Origin for browser-originated requests, but it does not yet establish a per-installation local session secret. It is suitable for local development on a trusted machine only; do not expose it to the network. Production packaging needs a local session/bootstrap handshake and additional CSRF/origin tests.
+The local service is loopback-only, rejects unexpected Host names/ports, checks browser Origin, and requires a fresh process-local session header for every API request other than health and the PKCE-protected Cloudflare callback. The bootstrap endpoint requires an exact allowlisted Origin and disables caching; the token is not persisted. This improves local browser isolation but is not a reason to expose the service to the network. Production packaging still needs end-to-end browser/desktop CSRF tests, session lifecycle tests, and a reviewed bootstrap strategy for each supported shell.

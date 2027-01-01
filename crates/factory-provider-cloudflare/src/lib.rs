@@ -4,7 +4,7 @@ use chetap_factory_core::{
     OAuthTransaction, OAuthTransactionError, ProviderCapability, ProviderTokenSet,
 };
 use reqwest::{Client, Url, header};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Host;
 use zeroize::Zeroize;
@@ -492,7 +492,7 @@ impl CloudflareTokenPayload {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CloudflareUserInfo {
     pub sub: String,
     pub name: Option<String>,
@@ -510,7 +510,7 @@ pub struct CloudflarePage<T> {
     pub total_pages: u32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CloudflareAccount {
     pub id: String,
     pub name: String,
@@ -518,7 +518,7 @@ pub struct CloudflareAccount {
     pub account_type: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CloudflareZone {
     pub id: String,
     pub name: String,
@@ -526,7 +526,7 @@ pub struct CloudflareZone {
     pub account: Option<CloudflareAccountSummary>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CloudflareAccountSummary {
     pub id: String,
     pub name: String,

@@ -7,6 +7,8 @@ COPY Cargo.toml ./Cargo.toml
 COPY crates/ops-api/Cargo.toml ./crates/ops-api/Cargo.toml
 COPY crates/ops-api/src ./crates/ops-api/src
 COPY crates/ops-api/migrations ./crates/ops-api/migrations
+COPY crates/ops-agent/Cargo.toml ./crates/ops-agent/Cargo.toml
+COPY crates/ops-agent/src ./crates/ops-agent/src
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/workspace/target \

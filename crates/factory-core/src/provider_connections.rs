@@ -265,25 +265,23 @@ impl LocalStore {
             .map_err(Into::into)
     }
 
-    /// Replace the selected resources and enabled product capabilities for an account.
-    /// OAuth scopes remain the provider-authorized upper bound; capabilities can only narrow it.
-    pub fn update_provider_selection(
+    /// Change only the selected resources. Provider-derived capabilities are immutable here;
+    /// they can change only after a new authorization result is verified.
+    pub fn update_provider_resources(
         &mut self,
         connection_id: &str,
-        capabilities: Vec<ProviderCapability>,
         resources: Vec<ProviderResource>,
     ) -> Result<bool, FactoryCoreError> {
         let Some(connection) = self.get_provider_connection(connection_id)? else {
             return Ok(false);
         };
-        validate_selection(connection.provider, &capabilities, &resources)?;
-        let capabilities_json = serde_json::to_string(&capabilities)?;
+        validate_selection(connection.provider, &connection.capabilities, &resources)?;
         let resources_json = serde_json::to_string(&resources)?;
         let changed = self.connection.execute(
             "UPDATE factory_provider_connections
-             SET capabilities_json = ?2, resources_json = ?3
+             SET resources_json = ?2
              WHERE id = ?1",
-            params![connection_id, capabilities_json, resources_json],
+            params![connection_id, resources_json],
         )?;
         Ok(changed > 0)
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { AppUpdatePanel } from "./app-update-panel";
 import { useCallback, useEffect, useState } from "react";
 
 const API_BASE =
@@ -769,6 +770,7 @@ export function IntegrationsPanel() {
 
   return (
     <main className="console-wrap">
+      <AppUpdatePanel />
       <header className="hero">
         <div className="hero-copy">
           <div className="eyebrow"><span className="eyebrow-dot" /> LOCAL-FIRST CONTROL PANEL</div>

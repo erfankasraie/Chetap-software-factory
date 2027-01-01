@@ -44,9 +44,10 @@ pub(crate) async fn cloudflare_authorize(
     })?;
     if request.scopes.is_empty()
         || request.scopes.len() > 32
-        || !request.scopes.iter().any(|scope| scope == "openid")
+        || !request.scopes.iter().any(|scope| scope == "user-details.read")
+        || !request.scopes.iter().any(|scope| scope == "account-settings.read")
     {
-        return Err(api_error(StatusCode::BAD_REQUEST, "openid_scope_required"));
+        return Err(api_error(StatusCode::BAD_REQUEST, "required_cloudflare_profile_scopes_missing"));
     }
     let now = unix_now()?;
     let transaction = OAuthTransaction::new_pkce(now, 300)
@@ -164,11 +165,9 @@ async fn complete_cloudflare_authorization(
 
     let draft = ProviderConnectionDraft {
         provider: ProviderKind::Cloudflare,
-        external_account_id: user.sub,
+        external_account_id: user.id.clone(),
         display_name: user
-            .name
-            .clone()
-            .filter(|name| !name.trim().is_empty())
+            .display_name()
             .or_else(|| user.email.clone())
             .unwrap_or_else(|| "Cloudflare account".to_owned()),
         granted_scopes,

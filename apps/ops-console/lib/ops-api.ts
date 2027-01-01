@@ -118,6 +118,10 @@ export type OpsComponentCatalogState = {
 
 export type OpsComponentCatalog = {
   catalog: OpsComponentCatalogState | null;
+  source_manifest: {
+    version: string;
+    sha256: string;
+  };
   components: OpsComponent[];
   declared_repositories: OpsDeclaredRepository[];
 };
@@ -221,7 +225,7 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
 
 export async function getOpsComponentCatalog(): Promise<OpsComponentCatalog | null> {
   const response = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
-  if (!response || !Array.isArray(response.components) || !Array.isArray(response.declared_repositories)) return null;
+  if (!response || !Array.isArray(response.components) || !Array.isArray(response.declared_repositories) || !response.source_manifest?.version || !response.source_manifest?.sha256) return null;
   return response;
 }
 

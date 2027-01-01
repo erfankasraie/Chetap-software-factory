@@ -1,19 +1,32 @@
-use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
+mod agents;
+mod auth;
+
+use axum::{
+    extract::{DefaultBodyLimit, State},
+    http::{HeaderMap, StatusCode},
+    response::IntoResponse,
+    routing::get,
+    Json, Router,
+};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
 #[derive(Clone)]
-pub struct AppState {
-    pool: PgPool,
+pub(crate) struct AppState {
+    pub(crate) pool: PgPool,
+    pub(crate) bootstrap_token: Option<String>,
 }
 
-pub fn app(pool: PgPool) -> Router {
+pub fn app(pool: PgPool, bootstrap_token: Option<String>) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(readiness))
         .route("/api/v1/system", get(system_overview))
-        .with_state(AppState { pool })
+        .merge(auth::routes())
+        .merge(agents::routes())
+        .with_state(AppState { pool, bootstrap_token })
+        .layer(DefaultBodyLimit::max(65_536))
         .layer(TraceLayer::new_for_http())
 }
 
@@ -26,11 +39,15 @@ async fn health() -> Json<Value> {
 }
 
 async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
-    let database_ready =
-        sqlx::query_scalar::<_, bool>("SELECT to_regclass('public.ops_hosts') IS NOT NULL")
-            .fetch_one(&state.pool)
-            .await
-            .unwrap_or(false);
+    let database_ready = sqlx::query_scalar::<_, bool>(
+        "SELECT
+            to_regclass('public.ops_hosts') IS NOT NULL
+            AND to_regclass('public.ops_users') IS NOT NULL
+            AND to_regclass('public.ops_host_heartbeats') IS NOT NULL",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(false);
 
     if database_ready {
         (
@@ -46,19 +63,23 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
             Json(json!({
                 "status": "not_ready",
                 "reason": "database_or_schema_unavailable",
-                "required": ["postgresql", "ops_core_migration"]
+                "required": ["postgresql", "ops_core_migrations"]
             })),
         )
     }
 }
 
-async fn system_overview(State(state): State<AppState>) -> Json<Value> {
+async fn system_overview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> auth::ApiResult<Json<Value>> {
+    let _viewer = auth::authenticate(&headers, &state.pool).await?;
     let hosts = count_rows(&state.pool, "ops_hosts").await;
     let agents = count_rows(&state.pool, "ops_agents").await;
     let repositories = count_rows(&state.pool, "ops_repositories").await;
     let jobs = count_rows(&state.pool, "ops_jobs").await;
 
-    Json(json!({
+    Ok(Json(json!({
         "mode": "runtime",
         "data_source": "postgresql",
         "integrations": {
@@ -81,7 +102,7 @@ async fn system_overview(State(state): State<AppState>) -> Json<Value> {
             "rollback": false,
             "host_mutations": false
         }
-    }))
+    })))
 }
 
 fn inventory_count_statement(table: &str) -> Option<&'static str> {

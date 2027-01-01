@@ -13,12 +13,12 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 use axum::{
+    Router,
     body::Body,
-    http::{header, HeaderValue, Method, Request, StatusCode},
+    http::{HeaderValue, Method, Request, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
-    Router,
 };
 use chetap_factory_core::LocalStore;
 use chetap_factory_provider_cloudflare::CloudflareOAuthClient;
@@ -28,10 +28,10 @@ use tokio::{net::TcpListener, sync::Mutex};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use integrations::{
-    cloudflare_accounts, cloudflare_authorize, cloudflare_callback, cloudflare_zones,
-    github_device_poll, github_device_start, github_installations, github_repositories,
-    integrations_list, resources_update, integration_disconnect,
-    execution_plan_create, execution_plan_run, projects_list, PendingExecutionPlan,
+    PendingExecutionPlan, cloudflare_accounts, cloudflare_authorize, cloudflare_callback,
+    cloudflare_zones, execution_plan_create, execution_plan_run, github_device_poll,
+    github_device_start, github_installations, github_repositories, integration_disconnect,
+    integrations_list, projects_list, resources_update,
 };
 
 #[derive(Clone)]
@@ -243,16 +243,17 @@ fn build_cloudflare_client(port: u16) -> Result<Option<CloudflareOAuthClient>, B
     else {
         return Ok(None);
     };
-    let redirect_uri = env::var("CHETAP_CLOUDFLARE_REDIRECT_URI").unwrap_or_else(|_| {
-        format!("http://127.0.0.1:{port}/oauth/cloudflare/callback")
-    });
+    let redirect_uri = env::var("CHETAP_CLOUDFLARE_REDIRECT_URI")
+        .unwrap_or_else(|_| format!("http://127.0.0.1:{port}/oauth/cloudflare/callback"));
     let parsed = url::Url::parse(&redirect_uri)?;
     if parsed.scheme() != "http"
         || parsed.host_str() != Some("127.0.0.1")
         || parsed.port() != Some(port)
         || parsed.path() != "/oauth/cloudflare/callback"
     {
-        return Err("Cloudflare redirect URI must exactly match the local callback listener".into());
+        return Err(
+            "Cloudflare redirect URI must exactly match the local callback listener".into(),
+        );
     }
 
     let scopes = env::var("CHETAP_CLOUDFLARE_OAUTH_SCOPES")
@@ -329,8 +330,6 @@ async fn local_origin_guard(
     next.run(request).await
 }
 
-
-
 fn session_token_matches(expected: &str, provided: Option<&str>) -> bool {
     let Some(provided) = provided else {
         return false;
@@ -338,18 +337,13 @@ fn session_token_matches(expected: &str, provided: Option<&str>) -> bool {
     if provided.len() != expected.len() {
         return false;
     }
-    expected
-        .as_bytes()
-        .ct_eq(provided.as_bytes())
-        .unwrap_u8()
-        == 1
+    expected.as_bytes().ct_eq(provided.as_bytes()).unwrap_u8() == 1
 }
 
 fn is_expected_loopback_host(host_header: &str, expected_port: u16) -> bool {
     let expected_ipv4 = format!("127.0.0.1:{expected_port}");
     let expected_localhost = format!("localhost:{expected_port}");
-    host_header == expected_ipv4
-        || host_header.eq_ignore_ascii_case(&expected_localhost)
+    host_header == expected_ipv4 || host_header.eq_ignore_ascii_case(&expected_localhost)
 }
 
 #[cfg(test)]
@@ -366,8 +360,14 @@ mod tests {
         assert!(!is_expected_loopback_host("localhost", 43821));
         assert!(!is_expected_loopback_host("127.0.0.1", 43821));
         assert!(!is_expected_loopback_host("attacker.example:43821", 43821));
-        assert!(!is_expected_loopback_host("127.0.0.1:43821.attacker.example", 43821));
-        assert!(!is_expected_loopback_host("attacker@127.0.0.1:43821", 43821));
+        assert!(!is_expected_loopback_host(
+            "127.0.0.1:43821.attacker.example",
+            43821
+        ));
+        assert!(!is_expected_loopback_host(
+            "attacker@127.0.0.1:43821",
+            43821
+        ));
         assert!(!is_expected_loopback_host("", 43821));
     }
 

@@ -40,10 +40,10 @@ async fn health() -> Json<Value> {
 
 async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
-        "SELECT
-            to_regclass('public.ops_hosts') IS NOT NULL
-            AND to_regclass('public.ops_users') IS NOT NULL
-            AND to_regclass('public.ops_host_heartbeats') IS NOT NULL",
+        "SELECT EXISTS(
+            SELECT 1 FROM _sqlx_migrations
+            WHERE version = 2 AND success = true
+        )",
     )
     .fetch_one(&state.pool)
     .await
@@ -74,10 +74,18 @@ async fn system_overview(
     headers: HeaderMap,
 ) -> auth::ApiResult<Json<Value>> {
     let _viewer = auth::authenticate(&headers, &state.pool).await?;
-    let hosts = count_rows(&state.pool, "ops_hosts").await;
-    let agents = count_rows(&state.pool, "ops_agents").await;
-    let repositories = count_rows(&state.pool, "ops_repositories").await;
-    let jobs = count_rows(&state.pool, "ops_jobs").await;
+    let hosts = count_rows(&state.pool, "ops_hosts")
+        .await
+        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read host inventory."))?;
+    let agents = count_rows(&state.pool, "ops_agents")
+        .await
+        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read Agent inventory."))?;
+    let repositories = count_rows(&state.pool, "ops_repositories")
+        .await
+        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read repository inventory."))?;
+    let jobs = count_rows(&state.pool, "ops_jobs")
+        .await
+        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read job inventory."))?;
 
     Ok(Json(json!({
         "mode": "runtime",
@@ -115,15 +123,14 @@ fn inventory_count_statement(table: &str) -> Option<&'static str> {
     }
 }
 
-async fn count_rows(pool: &PgPool, table: &str) -> i64 {
+async fn count_rows(pool: &PgPool, table: &str) -> Result<i64, sqlx::Error> {
     let Some(statement) = inventory_count_statement(table) else {
-        return 0;
+        return Ok(0);
     };
 
     sqlx::query_scalar::<_, i64>(statement)
         .fetch_one(pool)
         .await
-        .unwrap_or(0)
 }
 
 #[cfg(test)]

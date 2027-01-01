@@ -129,7 +129,10 @@ impl CloudflareOAuthClient {
         }
         let mut unique = HashSet::new();
         for scope in requested_scopes {
-            if !self.available_scopes.contains(scope) || !unique.insert(scope) {
+            let protocol_scope = scope == "openid";
+            if (!protocol_scope && !self.available_scopes.contains(scope))
+                || !unique.insert(scope)
+            {
                 return Err(CloudflareProviderError::UnsupportedScope);
             }
         }

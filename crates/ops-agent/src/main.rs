@@ -122,10 +122,10 @@ fn required_option(options: &HashMap<String, String>, key: &str) -> AgentResult<
 }
 
 fn default_state_dir() -> PathBuf {
-    if let Some(path) = env::var_os("OPS_AGENT_STATE_DIR") {
+    if let Some(path) = env::var_os("OPS_AGENT_STATE_DIR").filter(|value| !value.is_empty()) {
         return PathBuf::from(path);
     }
-    if let Some(home) = env::var_os("HOME") {
+    if let Some(home) = env::var_os("HOME").filter(|value| !value.is_empty()) {
         return PathBuf::from(home)
             .join(".local")
             .join("share")
@@ -134,17 +134,65 @@ fn default_state_dir() -> PathBuf {
     PathBuf::from(".chetap-ops-agent")
 }
 
+fn configured_state_dir(options: &HashMap<String, String>) -> AgentResult<PathBuf> {
+    match options.get("--state-dir") {
+        Some(path) if path.trim().is_empty() => Err(io_error(
+            ErrorKind::InvalidInput,
+            "State directory must not be empty.",
+        )
+        .into()),
+        Some(path) => Ok(PathBuf::from(path)),
+        None => Ok(default_state_dir()),
+    }
+}
+
 fn ensure_state_dir(path: &Path) -> AgentResult<()> {
-    fs::create_dir_all(path)?;
-    let metadata = fs::symlink_metadata(path)?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-        return Err(io_error(ErrorKind::PermissionDenied, "Agent state path must be a real directory, not a symlink.").into());
+    if path.as_os_str().is_empty() {
+        return Err(io_error(ErrorKind::InvalidInput, "Agent state path must not be empty.").into());
     }
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    let existing = match fs::symlink_metadata(path) {
+        Ok(metadata) => Some(metadata),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+
+    if let Some(metadata) = existing {
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err(io_error(
+                ErrorKind::PermissionDenied,
+                "Agent state path must be a real directory, not a symlink.",
+            )
+            .into());
+        }
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if metadata.permissions().mode() & 0o077 != 0 {
+                return Err(io_error(
+                    ErrorKind::PermissionDenied,
+                    "Existing Agent state directory must already have owner-only permissions (0700).",
+                )
+                .into());
+            }
+        }
+    } else {
+        fs::create_dir_all(path)?;
+        let metadata = fs::symlink_metadata(path)?;
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return Err(io_error(
+                ErrorKind::PermissionDenied,
+                "Agent state path must be a real directory, not a symlink.",
+            )
+            .into());
+        }
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        }
     }
 
     Ok(())
@@ -311,10 +359,7 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
     let platform = required_option(options, "--platform")?;
     let architecture = required_option(options, "--architecture")?;
     let agent_version = required_option(options, "--version")?;
-    let state_dir = options
-        .get("--state-dir")
-        .map(PathBuf::from)
-        .unwrap_or_else(default_state_dir);
+    let state_dir = configured_state_dir(options)?;
 
     for (field, value, maximum) in [
         ("host name", &host_name, 120),
@@ -592,10 +637,7 @@ async fn main() -> AgentResult<()> {
         "enroll" => enroll(&options).await,
         "run" => {
             ensure_only_options(options, &["--state-dir", "--interval-seconds"])?;
-            let state_dir = options
-                .get("--state-dir")
-                .map(PathBuf::from)
-                .unwrap_or_else(default_state_dir);
+            let state_dir = configured_state_dir(&options)?;
             let interval_seconds = options
                 .get("--interval-seconds")
                 .map(|value| value.parse::<u64>())

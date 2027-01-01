@@ -104,7 +104,6 @@ impl CloudflareOAuthClient {
                 "workers-scripts.write" => {
                     Some(ProviderCapability::CloudflareDeployWorkers)
                 }
-                "dns.write" => Some(ProviderCapability::CloudflareManageDns),
                 _ => None,
             };
             if let Some(capability) = capability {
@@ -609,7 +608,6 @@ mod tests {
             "account-settings.read".to_owned(),
             "zone.read".to_owned(),
             "workers-scripts.write".to_owned(),
-            "dns.write".to_owned(),
         ];
         assert_eq!(
             CloudflareOAuthClient::capabilities_for_scopes(&scopes),
@@ -617,7 +615,6 @@ mod tests {
                 ProviderCapability::CloudflareReadAccounts,
                 ProviderCapability::CloudflareReadZones,
                 ProviderCapability::CloudflareDeployWorkers,
-                ProviderCapability::CloudflareManageDns,
             ]
         );
     }

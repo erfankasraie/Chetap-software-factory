@@ -42,6 +42,7 @@ type ProviderConnection = {
 type IntegrationSnapshot = {
   providers: {
     github_configured: boolean;
+    github_app_install_url?: string | null;
     cloudflare_configured: boolean;
   };
   connections: ProviderConnection[];
@@ -524,6 +525,12 @@ export function IntegrationsPanel() {
             </button>
             <span className="security-note">Device Flow · بدون کپی‌کردن توکن</span>
           </div>
+          {snapshot?.providers.github_app_install_url && (
+            <div className="install-hint">
+              <span>برای دسترسی به مخزن‌ها، ممکن است لازم باشد GitHub App را جداگانه روی حساب یا سازمان نصب کنی.</span>
+              <a href={snapshot.providers.github_app_install_url} target="_blank" rel="noreferrer">نصب Chetap GitHub App ↗</a>
+            </div>
+          )}
           {deviceFlow && (
             <div className="device-code">
               <div>

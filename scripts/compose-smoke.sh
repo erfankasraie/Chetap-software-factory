@@ -17,6 +17,14 @@ temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/chetap-ops-smoke.XXXXXX")"
 env_file="$temp_dir/.env"
 cp "${PWD}/.env" "$env_file" 2>/dev/null || cp .env.example "$env_file"
 
+# Keep this smoke environment deterministic and never inherit live GitHub credentials.
+unset OPS_GITHUB_APP_ID OPS_GITHUB_INSTALLATION_ID OPS_GITHUB_PRIVATE_KEY_PATH OPS_GITHUB_PRIVATE_KEY_FILE || true
+cat >> "$env_file" <<'GITHUB_SMOKE_ENV'
+OPS_GITHUB_APP_ID=
+OPS_GITHUB_INSTALLATION_ID=
+OPS_GITHUB_PRIVATE_KEY_PATH=
+GITHUB_SMOKE_ENV
+
 if ! grep -Eq '^OPS_POSTGRES_PASSWORD=.+$' "$env_file"; then
   echo "OPS_POSTGRES_PASSWORD is missing or empty in .env/.env.example." >&2
   rm -rf "$temp_dir"
@@ -189,6 +197,23 @@ if [[ -z "$access_token" ]]; then
   exit 1
 fi
 auth_header="Authorization: Bearer $access_token"
+
+# Repository inventory is private and remains disconnected without a GitHub App.
+expect_status 401 "$api_url/api/v1/repositories" "$temp_dir/repositories-unauthenticated.json"
+expect_status 401 "$api_url/api/v1/integrations/github" "$temp_dir/github-status-unauthenticated.json"
+expect_status 200 "$api_url/api/v1/repositories" "$temp_dir/repositories-empty.json" -H "$auth_header"
+expect_status 200 "$api_url/api/v1/integrations/github" "$temp_dir/github-status.json" -H "$auth_header"
+python3 - "$temp_dir/repositories-empty.json" "$temp_dir/github-status.json" <<'PY'
+import json, sys
+repositories = json.load(open(sys.argv[1], encoding="utf-8"))["repositories"]
+github = json.load(open(sys.argv[2], encoding="utf-8"))
+assert repositories == [], repositories
+assert github["configured"] is False, github
+assert github["repository_count"] == 0, github
+assert "metadata:read" in github["permissions"], github
+PY
+expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-sync-unconfigured.json" \
+  -X POST -H "$auth_header"
 
 # The Console must validate the API session server-side and render the
 # authenticated operator without exposing the Bearer token to client code.

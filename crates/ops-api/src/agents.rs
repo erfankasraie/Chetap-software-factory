@@ -370,7 +370,7 @@ fn heartbeat_signing_message(agent_id: Uuid, body: &[u8]) -> Vec<u8> {
     let mut message = Vec::with_capacity(body.len() + 64);
     message.extend_from_slice(b"chetap-ops-agent-heartbeat-v1\\n");
     message.extend_from_slice(agent_id.to_string().as_bytes());
-    message.push(b'\\n');
+    message.push(b'\n');
     message.extend_from_slice(body);
     message
 }

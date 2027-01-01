@@ -398,3 +398,45 @@ fn load_project_manifest(
     Ok((workspace_root, manifest))
 }
 
+
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        MAX_RETURNED_OUTPUT_BYTES_PER_STREAM, bound_output, parse_profile,
+    };
+    use chetap_factory_executor::ExecutionProfile;
+
+    #[test]
+    fn accepts_only_the_supported_execution_profiles() {
+        assert_eq!(parse_profile("build"), Some(ExecutionProfile::Build));
+        assert_eq!(parse_profile("quick"), Some(ExecutionProfile::Quick));
+        assert_eq!(parse_profile("full"), Some(ExecutionProfile::Full));
+        assert_eq!(parse_profile("lint"), Some(ExecutionProfile::Lint));
+        assert_eq!(
+            parse_profile("integration"),
+            Some(ExecutionProfile::Integration)
+        );
+        assert_eq!(parse_profile("shell"), None);
+        assert_eq!(parse_profile("Quick"), None);
+    }
+
+    #[test]
+    fn response_output_is_bounded_without_splitting_utf8() {
+        let input = "م".repeat(MAX_RETURNED_OUTPUT_BYTES_PER_STREAM);
+        let (output, truncated) = bound_output(input);
+
+        assert!(truncated);
+        assert!(output.len() <= MAX_RETURNED_OUTPUT_BYTES_PER_STREAM);
+        assert!(std::str::from_utf8(output.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn response_output_remains_unchanged_when_within_limit() {
+        let input = "local output".to_owned();
+        let (output, truncated) = bound_output(input.clone());
+
+        assert_eq!(output, input);
+        assert!(!truncated);
+    }
+}

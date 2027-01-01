@@ -352,7 +352,7 @@ mod tests {
                         last_verified_at_unix, expires_at_unix
                     ) VALUES (
                         'connection-1', 'cloudflare', 'cf-user-1', 'Cloudflare',
-                        '[\"account-settings.read\"]', '[\"CloudflareReadAccounts\"]', '[]',
+                        '[\"account-settings.read\"]', '[\"cloudflare_read_accounts\"]', '[]',
                         '11111111-1111-4111-8111-111111111111', 'connected',
                         100, 110, 200
                     );

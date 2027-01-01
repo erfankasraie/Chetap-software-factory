@@ -43,7 +43,7 @@ sudo chgrp chetap-ops /srv/chetap-print-server/.env
 sudo chmod 0640 /srv/chetap-print-server/.env
 ```
 
-The broker does not need write access to the product checkout, and it does not run Docker builds.
+The broker does not need write access to the product checkout, and it does not run Docker builds. The systemd `StateDirectory` at `/var/lib/chetap-ops-deployer` holds the persistent overrides; the broker process owns this directory and only writes the three explicitly configured unit files.
 
 ## Install the broker
 
@@ -91,7 +91,7 @@ The broker accepts a length-prefixed JSON request over the Unix socket with one 
 - `ping`: process availability.
 - `verify`: prove that an attested `sha256:...` Docker image ID exists locally.
 - `inspect`: validate the selected Compose target and dependencies, then report its current image ID and health.
-- `apply`: compare the live image with the expected-current image ID, then use a temporary one-service override and `docker compose up -d --no-deps --no-build --pull never <service>`.
+- `apply`: compare the live image with the expected-current image ID, atomically persist the one-service override under `/var/lib/chetap-ops-deployer/compose-overrides/<release-unit>.yaml`, then run `docker compose up -d --no-deps --no-build --pull never <service>`. Every Broker Compose command includes all persisted release-unit overrides.
 
 The allow-list is read from the root-controlled TOML file; callers cannot supply paths, Compose service names, profiles or Docker arguments. The broker serializes mutations. After apply it waits for the target service to be running and healthy (or running where the service intentionally has no healthcheck). A failed health check triggers an attempt to restore the previous image for that same service. Failed restoration is reported as an unknown state and blocks subsequent operations until an operator reconciles the live service.
 

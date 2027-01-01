@@ -286,24 +286,6 @@ pub(crate) async fn cloudflare_zones(
     {
         return Err(api_error(StatusCode::FORBIDDEN, "cloudflare_scope_missing"));
     }
-    let account_is_selected = connection.resources.iter().any(|resource| {
-        resource.kind == chetap_factory_core::ProviderResourceKind::CloudflareAccount
-            && resource.external_id == account_id
-    });
-    let account_is_available = client
-        .accounts(
-            &load_cloudflare_tokens(&state, client, &connection).await?.access_token,
-            1,
-        )
-        .await
-        .map_err(cloudflare_error)?
-        .items
-        .iter()
-        .any(|account| account.id == account_id);
-    if !account_is_selected && !account_is_available {
-        return Err(api_error(StatusCode::NOT_FOUND, "cloudflare_account_not_found"));
-    }
-
     let tokens = load_cloudflare_tokens(&state, client, &connection).await?;
     let page_number = query.page.unwrap_or(1).clamp(1, 10_000);
     let page = client

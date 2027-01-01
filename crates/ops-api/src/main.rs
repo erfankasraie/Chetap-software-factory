@@ -31,6 +31,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!(%address, "Chetap Ops API listening");
 
-    axum::serve(listener, chetap_ops_api::app(pool)).await?;
+    let bootstrap_token = env::var("OPS_BOOTSTRAP_TOKEN").ok().filter(|value| !value.trim().is_empty());
+    if bootstrap_token.is_none() {
+        tracing::warn!("OPS_BOOTSTRAP_TOKEN is not configured; initial Owner bootstrap is disabled");
+    }
+
+    axum::serve(listener, chetap_ops_api::app(pool, bootstrap_token)).await?;
     Ok(())
 }

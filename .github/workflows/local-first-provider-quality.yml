@@ -22,6 +22,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # Push events may be superseded by a newer commit before a hosted
+          # runner starts. Fetch the branch tip for pushes; keep the exact PR
+          # merge ref for pull_request validation.
+          ref: ${{ github.event_name == 'push' && github.ref || github.sha }}
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
@@ -64,6 +69,11 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # Push events may be superseded by a newer commit before a hosted
+          # runner starts. Fetch the branch tip for pushes; keep the exact PR
+          # merge ref for pull_request validation.
+          ref: ${{ github.event_name == 'push' && github.ref || github.sha }}
 
       - name: Install Node.js
         uses: actions/setup-node@v4

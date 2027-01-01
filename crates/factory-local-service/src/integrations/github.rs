@@ -74,7 +74,7 @@ pub(crate) enum DevicePollResponse {
     Expired,
     Denied,
     Connected {
-        connection: ConnectionSummary,
+        connection: Box<ConnectionSummary>,
         login: String,
         avatar_url: Option<String>,
         installations: Vec<InstallationSummary>,
@@ -228,7 +228,7 @@ pub(crate) async fn github_device_poll(
             }
 
             Ok(Json(DevicePollResponse::Connected {
-                connection: ConnectionSummary::from(&saved.connection),
+                connection: Box::new(ConnectionSummary::from(&saved.connection)),
                 login: user.login,
                 avatar_url: user.avatar_url,
                 installations: installations

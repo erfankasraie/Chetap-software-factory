@@ -671,10 +671,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .read(true)
         .write(true)
         .open(&c.production_lock_file)?;
-    fs::set_permissions(
-        &c.production_lock_file,
-        fs::Permissions::from_mode(0o660),
-    )?;
+    fs::set_permissions(&c.production_lock_file, fs::Permissions::from_mode(0o660))?;
     if let Ok(m) = fs::symlink_metadata(&c.socket_path) {
         if !m.file_type().is_socket() {
             return Err("Refusing to replace non-socket path".into());

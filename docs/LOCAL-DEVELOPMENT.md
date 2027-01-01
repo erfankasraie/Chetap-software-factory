@@ -83,9 +83,23 @@ Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail. The scr
 
 The script removes only its unique Compose project, including its disposable named volumes, even after a failed run. It does not stop or remove the normal `chetap-ops` Compose project.
 
+## Rust Host Agent
+
+Build the unprivileged Host Agent with:
+
+```sh
+cargo build --release -p chetap-ops-agent
+```
+
+The binary supports one-time enrollment and a continuous heartbeat loop. It generates an Ed25519 key locally, stores the private key with owner-only permissions, sends only the public key to the API, persists the next heartbeat sequence before sending, and signs the exact serialized request body. Remote API URLs must use HTTPS; plain HTTP is accepted only for localhost/loopback development.
+
+The isolated smoke test builds the Agent image and runs an actual enrollment + heartbeat cycle against the test API. It also checks the local key/state directory permissions. See [HOST-AGENT.md](HOST-AGENT.md) for host installation, environment setup, and the restricted systemd unit.
+
+The Agent has no shell, Docker, remote job, command execution, update, file transfer, or host-mutation capability.
+
 ## Current integration boundary
 
-The API authentication and Agent trust foundations are operational, but the Console is still clearly labelled demo data and does not yet use the API session. The Host Agent binary itself is not implemented yet; the enrollment and heartbeat wire protocol is ready for it.
+The API authentication and Agent trust foundations are operational, but the Console is still clearly labelled demo data and does not yet use the API session. The Rust Host Agent binary is implemented and covered by the isolated smoke test; production host installation and operational rollout remain pending.
 
 GitHub and Cloudflare remain disconnected. No CI jobs are dispatched, no arbitrary commands or Docker operations are exposed, and no production host is connected.
 

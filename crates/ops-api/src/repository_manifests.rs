@@ -427,7 +427,6 @@ async fn discover_repository_manifest(
     let mut project_version: Option<String> = None;
     let mut manifest_json: Option<Value> = None;
     let mut validation_errors = json!([]);
-    let mut has_valid_manifest = false;
 
     if let Some(file) = read.file.as_ref() {
         blob_sha = Some(file.blob_sha.clone());
@@ -455,7 +454,6 @@ async fn discover_repository_manifest(
                 project_name = Some(manifest.project.name);
                 project_version = manifest.project.version;
                 manifest_json = Some(serialized);
-                has_valid_manifest = true;
             }
             Err(error) => {
                 discovery_status = "invalid";

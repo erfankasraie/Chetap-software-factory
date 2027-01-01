@@ -8,7 +8,7 @@ use reqwest::{Client, Url, header};
 use serde::Deserialize;
 use thiserror::Error;
 use zeroize::Zeroize;
-use chetap_factory_core::ProviderTokenSet;
+use chetap_factory_core::{ProviderCapability, ProviderTokenSet};
 
 const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
 const ACCESS_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
@@ -488,6 +488,32 @@ pub struct GitHubAccount {
     pub avatar_url: Option<String>,
 }
 
+impl GitHubInstallation {
+    /// Derive only the capabilities granted by the installation's fine-grained
+    /// App permissions. User access is intersected by GitHub on every API call.
+    pub fn granted_capabilities(&self) -> Vec<ProviderCapability> {
+        let permission = |key: &str| self.permissions.get(key).map(String::as_str);
+        let mut result = Vec::new();
+
+        if matches!(permission("metadata"), Some("read" | "write")) {
+            result.push(ProviderCapability::GitHubReadRepositories);
+        }
+        if matches!(permission("pull_requests"), Some("read" | "write")) {
+            result.push(ProviderCapability::GitHubReadPullRequests);
+        }
+        if permission("contents") == Some("write") {
+            result.push(ProviderCapability::GitHubPushBranches);
+        }
+        if permission("pull_requests") == Some("write") {
+            result.push(ProviderCapability::GitHubCreatePullRequests);
+        }
+        if permission("checks") == Some("write") {
+            result.push(ProviderCapability::GitHubPublishChecks);
+        }
+        result
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct GitHubRepositoryPage {
     pub total_count: u64,
@@ -503,4 +529,66 @@ pub struct GitHubRepository {
     pub default_branch: Option<String>,
     pub html_url: String,
     pub archived: bool,
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::GitHubInstallation;
+    use std::collections::HashMap;
+    use chetap_factory_core::ProviderCapability;
+
+    fn installation(permissions: &[(&str, &str)]) -> GitHubInstallation {
+        GitHubInstallation {
+            id: 7,
+            account: super::GitHubAccount {
+                id: 8,
+                login: "example-org".to_owned(),
+                account_type: "Organization".to_owned(),
+                avatar_url: None,
+            },
+            app_id: 9,
+            repository_selection: "selected".to_owned(),
+            permissions: permissions
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect::<HashMap<_, _>>(),
+        }
+    }
+
+    #[test]
+    fn derives_only_fine_grained_installation_capabilities() {
+        let value = installation(&[
+            ("metadata", "read"),
+            ("pull_requests", "write"),
+            ("contents", "write"),
+            ("checks", "read"),
+        ]);
+        assert_eq!(
+            value.granted_capabilities(),
+            vec![
+                ProviderCapability::GitHubReadRepositories,
+                ProviderCapability::GitHubReadPullRequests,
+                ProviderCapability::GitHubPushBranches,
+                ProviderCapability::GitHubCreatePullRequests,
+            ]
+        );
+    }
+
+    #[test]
+    fn read_only_permissions_never_enable_writes() {
+        let value = installation(&[
+            ("metadata", "read"),
+            ("pull_requests", "read"),
+            ("contents", "read"),
+            ("checks", "read"),
+        ]);
+        assert_eq!(
+            value.granted_capabilities(),
+            vec![
+                ProviderCapability::GitHubReadRepositories,
+                ProviderCapability::GitHubReadPullRequests,
+            ]
+        );
+    }
 }

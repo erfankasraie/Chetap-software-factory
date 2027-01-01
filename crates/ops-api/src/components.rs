@@ -863,6 +863,15 @@ mod tests {
     }
 
     #[test]
+    fn mqtt_test_only_change_runs_worker_tests_without_releasing_runtime() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
+            &["tests/test_mqtt_runtime.py".to_owned()]).expect("impact should calculate");
+        assert!(plan.matched_components.contains(&"server-mqtt-worker".to_owned()));
+        assert!(plan.release_units.is_empty());
+    }
+
+    #[test]
     fn mqtt_authorization_changes_release_api_but_only_expand_worker_test_impact() {
         let manifest = builtin_manifest().expect("manifest should parse");
         let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",

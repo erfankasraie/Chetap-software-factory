@@ -603,6 +603,7 @@ runner_signed_request 200 "/api/v1/runners/heartbeat" "$temp_dir/runner-heartbea
 runner_signed_request 409 "/api/v1/runners/heartbeat" "$temp_dir/runner-heartbeat-replay.json" \
   1 "$temp_dir/runner-heartbeat.json" ""
 
+printf '%s' '{}' > "$temp_dir/runner-claim.json"
 runner_signed_request 200 "/api/v1/runners/claim" "$temp_dir/runner-claim-disabled.json" \
   2 "$temp_dir/runner-claim.json" ""
 python3 - "$temp_dir/runner-claim-disabled.json" <<'PY'

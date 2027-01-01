@@ -99,7 +99,8 @@ pub struct ProviderResource {
     pub display_name: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProviderConnectionStatus {
     PendingVerification,
     Connected,
@@ -170,6 +171,14 @@ pub struct ProviderConnection {
     pub refresh_token_expires_at_unix: Option<i64>,
     pub(crate) credential_ref: CredentialRef,
 }
+
+impl ProviderConnection {
+    /// Opaque OS credential-store reference. It is not the secret itself.
+    pub fn credential_reference(&self) -> &CredentialRef {
+        &self.credential_ref
+    }
+}
+
 
 
 impl LocalStore {
@@ -346,6 +355,41 @@ impl LocalStore {
             ],
         )?;
         Ok(changed > 0)
+    }
+
+    /// Atomically point a connection at a newly persisted OS credential.
+    /// The caller must verify the new token, then delete the returned old reference.
+    pub fn rotate_provider_credential(
+        &mut self,
+        connection_id: &str,
+        new_credential_ref: CredentialRef,
+        access_expires_at_unix: Option<i64>,
+        has_refresh_token: bool,
+        refresh_expires_at_unix: Option<i64>,
+    ) -> Result<Option<CredentialRef>, FactoryCoreError> {
+        if !has_refresh_token && refresh_expires_at_unix.is_some() {
+            return Err(FactoryCoreError::InvalidProviderMetadata);
+        }
+        let Some(current) = self.get_provider_connection(connection_id)? else {
+            return Ok(None);
+        };
+        let old_reference = current.credential_ref;
+        self.connection.execute(
+            "UPDATE factory_provider_connections
+             SET credential_ref = ?2,
+                 expires_at_unix = ?3,
+                 has_refresh_token = ?4,
+                 refresh_token_expires_at_unix = ?5
+             WHERE id = ?1",
+            params![
+                connection_id,
+                new_credential_ref.as_str(),
+                access_expires_at_unix,
+                has_refresh_token,
+                refresh_expires_at_unix
+            ],
+        )?;
+        Ok(Some(old_reference))
     }
 
     /// Mark a connection healthy only after a real provider API verification succeeds.

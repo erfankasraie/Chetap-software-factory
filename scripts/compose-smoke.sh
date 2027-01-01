@@ -76,12 +76,12 @@ if [[ "${#host_ports[@]}" -ne 3 ]]; then
   exit 1
 fi
 
-{
-  printf '\n# Temporary ports reserved for this isolated smoke-test project.\n'
-  printf 'OPS_CONSOLE_HOST_PORT=%s\n' "${host_ports[0]}"
-  printf 'OPS_API_HOST_PORT=%s\n' "${host_ports[1]}"
-  printf 'OPS_POSTGRES_HOST_PORT=%s\n' "${host_ports[2]}"
-} >> "$env_file"
+# The smoke test is loopback-only even when the developer's .env or shell
+# exports a different bind address or the standard development ports.
+export OPS_BIND_ADDRESS=127.0.0.1
+export OPS_CONSOLE_HOST_PORT="${host_ports[0]}"
+export OPS_API_HOST_PORT="${host_ports[1]}"
+export OPS_POSTGRES_HOST_PORT="${host_ports[2]}"
 
 compose --profile cache config --quiet
 compose_started=true
@@ -115,7 +115,7 @@ wait_for_container_command() {
   local attempt
 
   for ((attempt = 1; attempt <= 60; attempt++)); do
-    if compose exec -T "$service" "$@" >/dev/null 2>&1; then
+    if compose --profile cache exec -T "$service" "$@" >/dev/null 2>&1; then
       printf 'Ready: %s\n' "$label"
       return 0
     fi

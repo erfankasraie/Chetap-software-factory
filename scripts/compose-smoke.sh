@@ -559,6 +559,7 @@ assert system["mode"] == "runtime", system
 assert system["data_source"] == "postgresql", system
 assert system["inventory"]["hosts"] == 2, system
 assert system["inventory"]["agents"] == 2, system
+assert system["inventory"]["components"] == 11, system
 for capability, enabled in system["capabilities"].items():
     assert enabled is False, (capability, enabled)
 PY

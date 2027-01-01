@@ -13,7 +13,7 @@ const AUTHORIZATION_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/auth";
 const TOKEN_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/token";
 const REVOCATION_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/revoke";
 const USERINFO_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/userinfo";
-const API_BASE_URL: &str = "https://api.cloudflare.com/client/v4";
+const API_BASE_URL: &str = "https://api.cloudflare.com/client/v4/";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum CloudflareProviderError {
@@ -104,9 +104,6 @@ impl CloudflareOAuthClient {
                 "zone.read" => Some(ProviderCapability::CloudflareReadZones),
                 "workers-scripts.write" => {
                     Some(ProviderCapability::CloudflareDeployWorkers)
-                }
-                "cloudflare-pages.write" => {
-                    Some(ProviderCapability::CloudflareDeployPages)
                 }
                 "dns.write" => Some(ProviderCapability::CloudflareManageDns),
                 _ => None,
@@ -337,9 +334,10 @@ impl CloudflareOAuthClient {
         if !payload.success {
             return Err(CloudflareProviderError::ApiRejected);
         }
+        let items = payload.result.ok_or(CloudflareProviderError::ApiRejected)?;
         let info = payload.result_info;
         Ok(CloudflarePage {
-            items: payload.result,
+            items,
             page: info.as_ref().map(|value| value.page).unwrap_or(1),
             per_page: info.as_ref().map(|value| value.per_page).unwrap_or(0),
             total_count: info.as_ref().map(|value| value.total_count).unwrap_or(0),
@@ -392,7 +390,7 @@ fn validate_authorization_code(code: &str) -> Result<(), CloudflareProviderError
 fn api_url(path: &str, query: &[(&str, String)]) -> Result<Url, CloudflareProviderError> {
     let mut url = Url::parse(API_BASE_URL)
         .map_err(|_| CloudflareProviderError::InvalidConfiguration)?
-        .join(path)
+        .join(path.trim_start_matches('/'))
         .map_err(|_| CloudflareProviderError::InvalidConfiguration)?;
     url.query_pairs_mut()
         .extend_pairs(query.iter().map(|(key, value)| (*key, value.as_str())));
@@ -537,7 +535,7 @@ pub struct CloudflareAccountSummary {
 #[derive(Deserialize)]
 struct CloudflareApiEnvelope<T> {
     success: bool,
-    result: T,
+    result: Option<T>,
     result_info: Option<CloudflareResultInfo>,
 }
 

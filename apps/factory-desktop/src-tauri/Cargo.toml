@@ -1,0 +1,17 @@
+[package]
+name = "chetap-factory-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2" }
+
+[dependencies]
+chetap-factory-local-service = { path = "../../../crates/factory-local-service" }
+tauri = { version = "2" }
+tauri-plugin-opener = "2"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[workspace]
+resolver = "2"

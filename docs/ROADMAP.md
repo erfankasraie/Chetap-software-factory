@@ -1,56 +1,90 @@
-# Chetap Ops — Implementation Roadmap
+# Chetap Software Factory — Implementation Roadmap
 
-## Foundation — delivered / current follow-ups
-- [x] Establish product scope, architecture boundaries, Rust API and RTL Console.
-- [x] PostgreSQL persistence, operator authentication, RBAC, audit and telemetry Host Agent.
-- [x] Versioned Component Catalog, dependency graph, conservative changed-path analysis and Quick/Full declarations.
-- [x] Durable commit-pinned Job requests and Runner identity/lease protocol (protocol only; no command execution).
-- [x] Safe host deploy/update script for Chetap Ops itself (`scripts/deploy.sh`, PR #4).
-- [ ] Run current post-review smoke validation on redlab and complete GitHub App installation.
-- [ ] Commit/review npm and Cargo lockfiles.
+The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARCHITECTURE.md). The user's computer is the default execution environment. Hosted runners and a central Chetap service are not prerequisites.
 
-## Milestone 2 — resource-aware local validation
-- [x] Separate test impact from direct release impact in the component model.
-- [x] Declare release-unit, shared-artifact, Compose service and release-path metadata for Chetap Print runtime components.
-- [ ] Add PR discovery and exact head-SHA verification through the selected GitHub App.
-- [ ] Implement a single local Executor service on the Chetap Ops host; default to one heavy job.
-- [ ] Execute reviewed component Quick/Full profiles locally; no full sandbox, VM-per-PR or Kubernetes.
-- [ ] Add systemd/cgroup CPU, RAM, disk, PID, IO and timeout budgets.
-- [ ] Reuse Git mirrors, Cargo/npm/Python caches and BuildKit cache; report downloads/cache hit rate.
-- [ ] Add cancellation, durable result summaries, bounded retries and GitHub Check reporting.
-- [ ] Add a trust gate: only explicitly selected first-party repositories/PRs; never untrusted forks or production secrets.
+## Milestone 0 — Architecture and repository transition
+- [x] Approve Local-First, Desktop + CLI + local web console product direction.
+- [x] Define shared Rust Core and optional provider adapters.
+- [x] Preserve the existing Factory Manifest and dependency-aware component model.
+- [x] Define GitHub and Cloudflare first-party connection flows and credential boundaries.
+- [ ] Audit the current workspace and identify reusable versus transitional Ops code.
+- [ ] Establish the Apache-2.0 licensing and third-party attribution review.
+- [ ] Define supported OS and minimum runtime requirements.
+- [ ] Add architecture decision records for persistence, execution, packaging, and remote deployment.
 
-## Milestone 3 — selected PR Preview
-- [ ] Select an individual PR and pin preview to an exact immutable SHA.
-- [ ] Build only direct release units requested for preview; keep downstream-only test consumers out of deploy targets.
-- [ ] Support component-specific preview environment values with secret masking and no production secret inheritance.
-- [ ] Start only selected Compose service(s); combine components only where contract compatibility requires it.
-- [ ] Add logs, test evidence, resource usage, expiry, stop/sleep and cleanup.
-- [ ] Rebuild only on relevant SHA/component changes; reuse verified artifacts.
+## Milestone 1 — Local Core Foundation
+- [x] Introduce the initial shared Rust Core crate and project-registry API (broader service interfaces remain in progress).
+- [x] Introduce the first SQLite schema migration and local database path support (OS data-directory integration is in the CLI).
+- [ ] Complete project/repository registration and local Git status discovery.
+- [x] Add initial local Git working-tree registration and list/unregister operations.
+- [x] Integrate the Manifest parser and workspace validator for local working-tree execution.
+- [ ] Bind provider-backed repository reads and future remote CI plans to an exact immutable commit SHA.
+- [x] Add an initial CLI backed by the shared Core (project add/list/remove).
+- [x] Add provider-neutral connection metadata, typed capabilities, SQLite persistence, and an OS credential-store abstraction.
+- [ ] Provide structured events, logs, cancellation, and operation history.
+- [ ] Run and confirm formatting, tests, and Clippy for the Core/CLI/executor slice.
+- [ ] Prove offline project discovery and manifest validation.
 
-## Milestone 4 — independent component release management
-- [x] Add a restricted Rust host-side Docker broker with a fixed release-unit/service/Compose allow-list; the broker is code-complete but not installed on production hosts.
-- [x] Add a PostgreSQL release ledger, HMAC artifact-attestation contract, separate requester/approver checks, audit events and interrupted-operation reconciliation.
-- [x] Add service-scoped Compose promotion with immutable local Docker image IDs, health verification and automatic restoration on failed health checks.
-- [x] Add Console workflows for requesting promotion/rollback, approval/rejection and live-state reconciliation.
-- [x] Carry the complete production Compose overlay set in the component delivery metadata to preserve API runtime configuration.
-- [ ] Connect a trusted post-validation artifact attestor/build pipeline; PR jobs must never receive the attestation secret.
-- [ ] Install and configure the broker on redlab, then validate against a non-production service before production enablement.
-- [ ] Add a registry-backed OCI manifest digest path for portability across hosts; current image IDs are local Docker image identities.
-- [ ] Enforce migration compatibility, expand/contract policy, backup evidence and explicit approval for DB-affecting changes.
+## Milestone 2 — Native Local Execution
+- [x] Implement the first process-based build/test/lint profiles without Docker (Cargo, Node package scripts, pytest, Ruff).
+- [x] Add safe argument-vector command execution and an explicit approval flag after a dry-run plan.
+- [x] Add per-step timeouts, process-group teardown, and bounded output capture.
+- [x] Add a basic single-run admission lock for local execution.
+- [ ] Add user cancellation, resource accounting, structured event streaming, and durable run history.
+- [ ] Add component impact analysis and conservative fallback behavior.
+- [ ] Add dependency/build cache accounting and cleanup.
+- [ ] Add optional Docker/Podman execution backend; `container.build` intentionally fails closed until this exists.
 
-## Milestone 5 — operations maturity
-- [ ] Backup inventory and restore drills.
-- [ ] Host maintenance and workload draining.
-- [ ] Notifications and scheduled maintenance.
-- [ ] Dependency-aware service health and incident timeline.
-- [ ] Capacity planning, cache eviction and bandwidth budgets.
+## Milestone 3 — Desktop and Local Web Console
+- [x] Add the initial Tauri 2 desktop shell and embed the shared local Console/API lifecycle.
+- [ ] Validate packaged builds, signing, updates, and startup behavior on Windows, Linux, and macOS.
+- [x] Convert the Integrations Console into a loopback local-service client with process-local session authentication.
+- [x] Add project discovery, Manifest component/profile selection, dry-run plans, and explicit local execution confirmation.
+- [ ] Add a full project dashboard, persistent execution history, live log streaming, and settings.
+- [x] Add secure local credential references and integration connection status.
+- [x] Keep the desktop shell, CLI, and Console on the same Rust Core/local-service contracts.
+
+## Milestone 4 — Preview and Git Collaboration
+- [x] Add first-pass GitHub/Cloudflare account linking foundations, credential storage, and resource selection UI (provider app registration and end-to-end validation remain open).
+- [ ] Implement local preview lifecycle and port management.
+- [ ] Add branch/worktree and exact-commit preview metadata.
+- [x] Add the initial GitHub App Device Flow and repository/installation discovery adapter.
+- [ ] Extend GitHub integration to branches, PR, commit metadata, and write workflows.
+- [ ] Add explicit push and PR creation actions.
+- [ ] Add optional authenticated preview sharing through Cloudflare Tunnel/Access.
+- [ ] Ensure preview credentials and data are isolated from production.
+
+## Milestone 5 — Immutable Artifacts and Releases
+- [ ] Add content-addressed local artifact storage.
+- [ ] Add release manifests with source SHA, artifact digest, component versions, config references, and validation evidence.
+- [ ] Add optional Ed25519 signing and verification.
+- [ ] Add artifact retention and rollback-target protection.
+- [ ] Add reproducibility and tamper-detection tests.
+
+## Milestone 6 — Local and Remote Deployment
+- [ ] Add local process, systemd, Docker Compose, and Podman Compose target adapters.
+- [ ] Add SSH target registration and connectivity preflight.
+- [ ] Define constrained remote deployment protocol or broker.
+- [ ] Transfer and verify immutable artifacts.
+- [ ] Add staged activation, health checks, promotion, and application rollback.
+- [ ] Keep database migration recovery separate and explicit.
+- [ ] Add audit records and human approval for production changes.
+
+## Milestone 7 — Ecosystem and Distribution
+- [ ] Add Windows, Linux, and macOS packaging and update channels.
+- [ ] Publish CLI installation packages.
+- [ ] Document plugin/provider adapter SDK.
+- [ ] Add GitLab and additional provider adapters.
+- [ ] Publish contributor, security, governance, and release policies.
+- [ ] Establish community issue templates and reproducible bug-report bundles.
 
 ## Release gates
-- A test dependency is not automatically a production deployment target.
-- No release from an unverified commit SHA or untrusted fork PR.
-- No PR process receives production secrets or application data.
-- No Docker socket is mounted into the Console or API.
-- No promotion without immutable artifact identity, preflight, approval and audit.
-- Rollback is service-scoped; database rollback is a separate recovery workflow.
-- Missing telemetry means unknown, never healthy.
+- No mandatory hosted runner, cloud account, or VPS.
+- No public listener by default.
+- No manifest-driven arbitrary shell execution.
+- Native execution is not a sandbox; untrusted repository code requires a separate isolation tier.
+- No deployment without digest verification.
+- No implicit rebuild during promotion.
+- No production mutation without explicit approval, preflight, and audit.
+- No claim of rollback safety without retained artifacts and compatibility evidence.
+- No fake live telemetry or demo values presented as real.

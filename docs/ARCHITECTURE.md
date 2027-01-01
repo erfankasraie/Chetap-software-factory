@@ -1,101 +1,176 @@
-# Chetap Ops — Architecture
+# Chetap Software Factory — Target Architecture
 
 ## System shape
 
-Chetap Ops is a self-hosted control plane with a resource-aware local execution capability.
+Chetap Software Factory is a local-first application with one shared Rust Core. Desktop, CLI, and the local web console are clients of that Core. The local machine is the default control plane and execution plane.
 
+```text
+       Tauri Desktop        CLI       Local Web Console
+              \\             |              /
+               \\            |             /
+                    Rust Core
+                       |
+       +---------------+----------------+
+       |               |                |
+  Project/Git      Manifest &       Local State
+  Registry         Impact Engine    SQLite
+       |               |                |
+       +---------------+----------------+
+                       |
+              Local Execution Engine
+                /              \\
+        Native Processes     Optional OCI
+        Build / Test         Docker / Podman
+                \\              /
+                 Preview Runtime
+                       |
+               Artifact & Release
+                  Store
+                       |
+                Deploy Orchestrator
+                 /             \\
+          Local Targets      Remote Targets
+                              SSH / Broker
+
+       Optional Provider Adapters: GitHub, Cloudflare,
+       GitLab, registries, notification providers
 ```
-Browser
-  |
-Ops Console (Next.js, RTL)
-  |
-Ops API (Rust) -------- GitHub App (selected repos, PRs, exact SHAs)
-  |
-PostgreSQL (jobs, component map, artifacts, releases, audit)
-  |
-Local Scheduler / Resource Manager
-  |
-Local Executor (restricted OS identity, one heavy job by default)
-  |                 |                    |
-Component tests   Build/cache layer   Compose service adapter
-  |                 |                    |
-Local reports     Immutable artifacts  Preview / Promote / Rollback
 
-Host Agent (separate identity) -> host telemetry only
-```
+## Architectural rules
 
-## Components
+1. The Rust Core owns domain rules, orchestration, policy checks, and persistence.
+2. Desktop, CLI, and web UI must not implement separate versions of business logic.
+3. Core workflows must function with no provider credentials and no network connection, except workflows that inherently need a remote target.
+4. SQLite is the default durable store for a single-user installation. PostgreSQL is not required.
+5. Native process execution is the baseline. Docker/Podman are optional execution backends.
+6. The local service binds to loopback by default. LAN or public access is explicit, authenticated, and disabled by default.
+7. Remote deployment is an adapter and must not be a prerequisite for local use.
+8. Artifacts are immutable and content-addressed. Promotion references the same digest.
+9. Repository manifests describe validation intent but do not authorize arbitrary commands.
+10. Every privileged operation has typed inputs, preconditions, authorization, audit evidence, and an explicit outcome.
 
-### Ops Console
-- Next.js App Router, TypeScript, responsive RTL Persian interface.
-- Calls the Ops API; it never holds infrastructure credentials.
-- Distinguishes live, stale, demo and disconnected data.
-- Shows selected PRs, exact SHAs, component test impact and direct release units separately.
+## Rust workspace target
 
-### Ops API
-- Rust service for authentication, authorization, orchestration, audit and read models.
-- Exposes typed operations, not arbitrary shell or Docker commands.
-- Pins every validation and release decision to a repository identity and immutable commit SHA.
-- Records actor, target, scope, preconditions, approval, outcome and correlation ID.
+### `factory-core`
+Shared application/domain services, project registry, orchestration, policy model, event model, and interfaces.
 
-### Local Scheduler and Executor
-- Runs on the selected Chetap Ops host; it is not a fleet of disposable VMs or a sandbox platform.
-- Defaults to one active heavy job; concurrency is configurable only within measured host capacity.
-- Executes reviewed manifest profiles for selected repositories and PRs under a restricted OS account.
-- Applies CPU, memory, process, disk and wall-clock budgets using systemd/cgroups.
-- Uses persistent Git mirrors, Cargo/npm/Python caches and BuildKit cache mounts to minimize repeated downloads and builds.
-- Does not expose a terminal or arbitrary command API to the browser.
-- Does not receive production secrets, database credentials, signing keys or Host Agent private keys.
-- Requires an explicit trust policy for selected repository PRs; untrusted forks are not eligible for host execution.
+### `factory-cli`
+CLI adapter over `factory-core`. No independent business rules.
 
-The existing telemetry Host Agent remains separate. It reports host metrics and does not receive execution jobs.
+### `factory-local-service`
+Loopback HTTP/WebSocket service used by Desktop and browser clients. It owns no duplicate domain logic.
 
-### Component Impact and Release Units
-- Test impact follows the dependency graph: directly changed components, downstream contract consumers and upstream build/test prerequisites.
-- Release impact is calculated separately from direct changed paths and each component's `delivery.release_paths`.
-- A service included because of a shared API contract may need tests without needing a deployment.
-- Components embedded in one image share a release unit. Services sharing an image but running as separate Compose services can be restarted independently.
-- Compose files, service names and profiles are explicit manifest metadata, not inferred from arbitrary shell strings.
+### `factory-manifest`
+Existing safe parser, schema and semantic validation, workspace path checks, dependency graph, contract registry, and canonical digest. Preserve and evolve this crate.
 
-### GitHub Connector
-- Use a dedicated least-privilege GitHub App.
-- Discover only explicitly installed repositories and selected PR metadata/content.
-- Verify repository identity and exact head SHA before creating a validation request.
-- Never treat a branch name as an immutable build target.
-- Keep provider credentials in the API/connector boundary; do not pass installation tokens into test processes.
+### `factory-execution`
+Local process supervisor, cancellation, timeouts, resource policy, structured logs, and execution backend interface.
 
-### Artifact and cache layer
-- Artifacts are immutable and addressed by digest.
-- Reuse local BuildKit and language-package caches; enforce cache size/retention budgets.
-- Store metadata, digests and provenance in PostgreSQL; keep large artifacts outside the database.
-- Do not rebuild an existing verified artifact merely to promote it to another environment.
-- Retain current and previous known-good artifacts for each release unit.
+### `factory-artifact`
+Content-addressed artifact store, digest verification, release manifest, retention, and optional signing.
 
-### Preview and production delivery
-- Build only components selected by the PR impact and explicit preview request.
-- Preview configuration is separate from production configuration and contains no production secrets.
-- A preview may contain one or more component services if contract compatibility requires a combined view.
-- Promotion selects an already-tested immutable artifact for a specific release unit.
-- Rollback restores the previous image digest for that unit; it does not imply rolling back a database migration or unrelated service.
-- Restart only the declared Compose services. Never run a whole-stack `up` for a single-component promotion.
+### `factory-deploy`
+Typed deployment plans, target adapters, preflight, activation, health verification, promotion, and rollback.
 
-## State boundaries
+### `factory-provider-github` / `factory-provider-cloudflare`
+Optional provider adapters. Provider SDKs and credentials must not leak into the core domain model.
 
-PostgreSQL is the durable source of truth for hosts, agents, repositories, components, jobs, attempts, previews, artifacts, release manifests, approvals and audit events.
+### Existing transitional crates
+- `ops-api`: refactor its reusable typed API, auth, audit, and policy foundations into the local service; remove mandatory remote-control-plane assumptions.
+- `ops-agent`: do not require it for local execution. Reassess it as a constrained remote deployment endpoint only if SSH-only deployment cannot meet a documented requirement.
+- Runner protocol: preserve useful lease, identity, and bounded-execution lessons, but do not make remote runners part of the product's normal execution path.
 
-Redis is optional ephemeral coordination/cache, never the only copy of durable job or release state.
+## Persistence and filesystem layout
 
-## Domain invariants
+Use SQLite for local durable metadata and migrations. Keep source repositories untouched unless the user opts into repository-owned configuration.
 
-1. Every test, preview and artifact is bound to an immutable repository commit SHA.
-2. A new PR commit invalidates prior validation evidence and approval for the old SHA.
-3. Test dependency expansion never silently expands the production release target.
-4. A release manifest records component, release-unit, artifact digest, config identity, migration requirements, checks and approval.
-5. Rollback is scoped to one release unit and a retained known-good image digest.
-6. Database migrations are assessed separately using forward/expand-contract compatibility and backup safeguards.
-7. Missing heartbeat or metrics mean unknown, never healthy.
-8. Every privileged operation has actor, scope, preflight, audit event and reported outcome.
+A platform-appropriate data directory contains:
+- database and schema migrations;
+- content-addressed artifact objects;
+- execution logs and evidence;
+- preview metadata and temporary runtime state;
+- encrypted or OS-backed credential references;
+- backups and diagnostic bundles.
 
-## Initial deployment topology
+Large artifacts and logs live in the filesystem/object store; SQLite stores metadata, indexes, digests, and lifecycle state.
 
-Run one Ops Console, one Rust Ops API and PostgreSQL; Redis remains optional. Install the local Executor as a separately managed host service under its own restricted identity. Keep Host Agent telemetry separate. Do not mount the Docker socket into the API or Console.
+## Execution model
+
+- Resolve the project root and validate all paths against it.
+- Resolve commands only from validated profiles and explicit user-approved configuration.
+- Never evaluate shell strings assembled from manifest data.
+- Prefer argument-vector process spawning with explicit working directory and environment.
+- Apply timeouts, cancellation, output limits, concurrency controls, and resource limits where supported.
+- Redact secrets from logs and child-process diagnostics.
+- For untrusted code, offer an isolated Docker/Podman backend when available and clearly state that native execution is not a security sandbox.
+- Do not mount the Docker socket or sensitive host directories into untrusted build containers.
+- Treat a local user's explicit execution approval as permission to run code, not as proof that code is safe.
+
+## Git and commit evidence
+
+- Every validation run records repository identity, working-tree state, branch, exact commit SHA, and whether uncommitted changes were included.
+- Evidence for a dirty working tree must include a stable diff/content digest or be marked non-reproducible.
+- Provider operations are optional and use least-privilege credentials.
+- A new commit invalidates prior commit-specific validation and review approval.
+
+## Provider connections and credentials
+
+The Integrations experience is implemented by Rust provider adapters behind Core-owned interfaces. See [Provider Connections](PROVIDER-CONNECTIONS.md) for the accepted GitHub and Cloudflare connection flows.
+
+- GitHub uses a Chetap-owned GitHub App with Device Flow for local desktop/CLI authorization; users then select App installations and repositories.
+- Cloudflare uses OAuth Authorization Code with PKCE and the exact pre-registered loopback callback URI. The current implementation uses a fixed local callback port; HTTP loopback acceptance by Cloudflare remains a release gate. A narrowly scoped API-token fallback is not part of the current Integrations Console flow.
+- Public client IDs may be shipped in the application; client secrets and private signing keys must never be embedded in desktop binaries.
+- Access/refresh tokens and API tokens live in the OS credential manager. SQLite stores opaque references and non-secret metadata only.
+- The local service performs token exchange, refresh, revocation, and provider API calls. The UI never receives raw credentials.
+- Connections grant capabilities, not blanket permission to act. Writes remain explicit and auditable.
+- Provider credentials are never inherited by untrusted build/test subprocesses.
+
+## Artifact and release invariants
+
+1. Artifact bytes are immutable after creation.
+2. Every artifact has a cryptographic content digest.
+3. Release metadata binds artifact digest to source revision and validation evidence.
+4. Deployment verifies the digest after transfer.
+5. Promotion reuses the same artifact digest; no implicit rebuild.
+6. Retention protects active and rollback-target artifacts.
+7. Configuration and database migration compatibility are tracked separately from application bytes.
+8. A rollback is allowed only when the target artifact and required configuration are retained and compatible.
+
+## Remote deployment trust boundary
+
+- SSH credentials remain on the user's machine and are never stored in repository files.
+- Prefer a dedicated unprivileged account and constrained commands or a small deployment broker.
+- Remote endpoint validates signed release metadata, artifact digest, target identity, expiry, and allowed operation.
+- No general-purpose public shell endpoint is introduced.
+- Production promotion requires an explicit confirmation and records target, actor, artifact, preflight, and outcome.
+- The remote target must retain the previous known-good release until the new version passes health checks.
+- Database migration rollback is a separate recovery procedure.
+
+## Network and provider integrations
+
+- GitHub and Cloudflare are optional adapters.
+- Local Git, build, test, and preview workflows must not call provider APIs unless the user requests a provider operation.
+- Cloudflare Tunnel and Access are optional for authenticated preview sharing; local preview is the default.
+- Provider outages must not prevent offline local development.
+
+## Migration from the previous Chetap Ops foundation
+
+The existing Console, Ops API, Host Agent, PostgreSQL/Redis Compose setup, and Runner protocol are not the target runtime architecture.
+
+Migration strategy:
+1. Preserve and test the existing Manifest crate and domain rules.
+2. Extract reusable typed API, auth, audit, and policy code into the shared Rust Core where appropriate.
+3. Introduce SQLite-backed local state and local service.
+4. Implement native local execution before any remote runner or agent work.
+5. Rework the Console as a local client and add CLI access to the same Core.
+6. Add artifact/release primitives before deployment.
+7. Add SSH and provider adapters only after local release verification works end to end.
+8. Retire obsolete central-control-plane and mandatory-runner assumptions only after equivalent local workflows are tested.
+
+## Quality gates
+
+- Core tests cover domain invariants without network access.
+- CLI and UI integration tests exercise the same Core interfaces.
+- Offline tests verify that provider-free workflows do not attempt network access.
+- Security tests cover path traversal, command injection, secret redaction, untrusted manifests, cancellation, timeouts, and artifact tampering.
+- Deployment tests use disposable local/SSH fixtures and never production by default.

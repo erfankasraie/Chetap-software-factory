@@ -1,8 +1,9 @@
 [workspace]
-members = ["crates/ops-api", "crates/ops-agent", "crates/ops-deployer", "crates/factory-manifest"]
+members = ["crates/factory-core", "crates/factory-cli", "crates/factory-provider-github", "crates/factory-provider-cloudflare", "crates/factory-local-service", "crates/factory-manifest", "crates/factory-executor", "crates/ops-api", "crates/ops-agent", "crates/ops-deployer"]
+exclude = ["apps/factory-desktop/src-tauri"]
 resolver = "2"
 
 [workspace.package]
 edition = "2024"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
 version = "0.1.0"

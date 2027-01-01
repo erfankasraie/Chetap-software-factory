@@ -12,3 +12,6 @@ target/
 # Local integration credentials
 secrets/
 *.pem
+# Tauri generated platform icons and build-time capability schemas
+apps/factory-desktop/src-tauri/icons/
+apps/factory-desktop/src-tauri/gen/

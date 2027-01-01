@@ -1,0 +1,15 @@
+{
+  "name": "chetap-factory-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri",
+    "predev": "tauri icon ./app-icon.svg",
+    "prebuild": "tauri icon ./app-icon.svg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

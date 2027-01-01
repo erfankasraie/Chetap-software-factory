@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Chetap Software Factory",
+  "version": "0.1.0",
+  "identifier": "ir.chetap.softwarefactory",
+  "build": {
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "../../factory-console",
+      "wait": false
+    },
+    "devUrl": "http://127.0.0.1:43820",
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "../../factory-console"
+    },
+    "frontendDist": "../../factory-console/out"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Chetap Software Factory",
+        "width": 1360,
+        "height": 900,
+        "minWidth": 860,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:43821 http://localhost:43821; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "category": "DeveloperTool",
+    "shortDescription": "Local-first software factory",
+    "longDescription": "A local-first development workspace for repository components, build and test execution, and provider connections.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

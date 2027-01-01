@@ -1,0 +1,17 @@
+[package]
+name = "chetap-factory-executor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Manifest-driven native process executor with explicit local approval"
+
+[dependencies]
+chetap-factory-manifest = { path = "../factory-manifest" }
+command-group = "5.0.1"
+globset = "0.4"
+serde_json = "1"
+thiserror = "2"
+walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"

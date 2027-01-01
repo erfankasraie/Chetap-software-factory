@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 use chetap_factory_manifest::{
@@ -265,6 +266,7 @@ fn contract_registry_requires_exact_unique_provider_versions() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn workspace_validator_rejects_symlink_escape() {
     let temporary = tempfile::tempdir().expect("temporary directory");
@@ -344,4 +346,30 @@ fn path_resolver_allows_workspace_root_and_rejects_parent_segments() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     assert!(resolve_workspace_match(temporary.path(), ".").is_ok());
     assert!(resolve_workspace_match(temporary.path(), "../etc").is_err());
+}
+
+const REPOSITORY_MANIFEST: &str = include_str!("../../../.chetap/factory.yaml");
+
+#[test]
+fn validates_the_factory_repository_manifest_and_workspace_contracts() {
+    let manifest = Manifest::parse_yaml(REPOSITORY_MANIFEST).expect("Factory repository Manifest");
+    assert_eq!(manifest.components.len(), 9);
+    assert!(
+        manifest
+            .components
+            .iter()
+            .any(|component| component.key == "factory-desktop")
+    );
+
+    let registry = ContractRegistry::from_manifests(std::slice::from_ref(&manifest))
+        .expect("all in-repository contracts must resolve");
+    assert_eq!(registry.len(), 6);
+    assert_eq!(
+        registry.provider_for("com.chetap.factory.local-api", "v1"),
+        Some("chetap-software-factory:factory-local-service")
+    );
+
+    let workspace_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    validate_workspace(&manifest, &workspace_root)
+        .expect("all declared component roots must exist in this checkout");
 }

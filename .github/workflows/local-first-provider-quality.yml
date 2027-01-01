@@ -1,0 +1,146 @@
+name: Local-first provider quality
+
+on:
+  push:
+    branches:
+      - feat/local-first-software-factory
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-first-provider-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust core, manifest, executor, and provider adapters
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        # v6.0.3+ initializes SHA-256 repositories correctly.
+        uses: actions/checkout@v6
+        with:
+          # Push events may be superseded by a newer commit before a hosted
+          # runner starts. Fetch the branch tip for pushes; keep the exact PR
+          # merge ref for pull_request validation.
+          ref: ${{ github.event_name == 'push' && github.ref || github.sha }}
+
+      - name: Install Linux credential-store build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y pkg-config libdbus-1-dev
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Test local Factory crates
+        run: >
+          cargo test
+          -p chetap-factory-core
+          -p chetap-factory-cli
+          -p chetap-factory-provider-github
+          -p chetap-factory-provider-cloudflare
+          -p chetap-factory-local-service
+          -p chetap-factory-executor
+          -p chetap-factory-manifest
+
+      - name: Run Clippy
+        run: >
+          cargo clippy
+          -p chetap-factory-core
+          -p chetap-factory-cli
+          -p chetap-factory-provider-github
+          -p chetap-factory-provider-cloudflare
+          -p chetap-factory-local-service
+          -p chetap-factory-executor
+          -p chetap-factory-manifest
+          --all-targets
+          -- -D warnings
+
+  desktop:
+    name: Tauri Desktop Shell (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || github.sha }}
+
+      - name: Install Tauri Linux prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            pkg-config libdbus-1-dev libwebkit2gtk-4.1-dev \
+            build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the static Console frontend
+        run: |
+          npm --prefix apps/factory-console install --no-audit --no-fund --no-package-lock
+          npm --prefix apps/factory-console run build
+
+      - name: Install Tauri CLI
+        run: npm --prefix apps/factory-desktop install --no-audit --no-fund --no-package-lock
+
+      - name: Generate platform app icons
+        run: npm --prefix apps/factory-desktop run tauri -- icon ./app-icon.svg
+
+      - name: Check Tauri Rust formatting
+        run: cargo fmt --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all -- --check
+
+      - name: Check Tauri desktop compilation
+        run: cargo check --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all-targets
+
+      - name: Run Tauri desktop Clippy
+        run: cargo clippy --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Build Debian desktop bundle
+        run: npm --prefix apps/factory-desktop run build -- --bundles deb
+
+  console:
+    name: Factory Integrations Console
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        # v6.0.3+ initializes SHA-256 repositories correctly.
+        uses: actions/checkout@v6
+        with:
+          # Push events may be superseded by a newer commit before a hosted
+          # runner starts. Fetch the branch tip for pushes; keep the exact PR
+          # merge ref for pull_request validation.
+          ref: ${{ github.event_name == 'push' && github.ref || github.sha }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        working-directory: apps/factory-console
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Build console
+        working-directory: apps/factory-console
+        run: npm run build

@@ -1,110 +1,134 @@
-# Chetap Ops
+# Chetap Software Factory
 
-Chetap Ops is the self-hosted operations and software-delivery control plane for Chetap: infrastructure inventory, resource-aware local validation, selected-PR previews, independent component releases, rollback, backups, and operational audit. The execution model is a bounded local executor, not a full sandbox platform.
+**Your Computer. Your Factory. Your Deployment.**
 
-GitHub remains the source of truth for source code, branches, and pull requests. Chetap Ops owns execution, preview lifecycle, artifacts, and controlled operations on Chetap infrastructure. The existing Software Factory concept becomes an execution capability within the wider Ops platform.
+Chetap Software Factory is an open-source, local-first software delivery platform. It helps developers manage repositories, validate changes, build immutable artifacts, review local previews, and deploy verified releases to their own machines or remote servers.
+
+The developer's computer is the default execution environment. A hosted CI service, GitHub Actions Runner, Chetap cloud account, VPS, or always-on control plane is not required.
+
+## Product principles
+
+- **Local-first:** builds, tests, previews, artifacts, and state live on the user's machine by default.
+- **No mandatory runners:** native local execution is the baseline; Docker and Podman are optional execution backends.
+- **No mandatory cloud:** GitHub, Cloudflare, and other providers are integrations, not prerequisites.
+- **One verified artifact:** deploy the exact artifact that passed validation; do not rebuild during promotion.
+- **Component-aware:** use the repository-owned `.chetap/factory.yaml` manifest and dependency contracts to validate only affected components, expanding validation when impact is uncertain.
+- **Safe by default:** untrusted repository code is not treated as trusted configuration; production actions require explicit authorization and audit.
+- **Open and extensible:** keep the core usable without proprietary hosted services and provide documented integration boundaries.
+
+## Product surfaces
+
+- **Desktop:** a Tauri application for project management, build/test runs, previews, releases, and deployment.
+- **CLI:** scriptable access to the same Rust core for terminals, automation, and headless machines.
+- **Local Web Console:** a loopback-only dashboard served by the local core; it is not a separately hosted control plane.
+- **Integrations:** GitHub for repository collaboration; Cloudflare for optional Workers, Pages, DNS, and Tunnel workflows; SSH for remote deployment; Docker/Podman for optional container execution.
+
+Desktop, CLI, and the local web console must share the same Rust domain logic and state model.
+
+## Architecture at a glance
+
+```text
+Desktop UI / CLI / Local Web Console
+                 |
+            Rust Core
+                 |
+  +--------------+----------------+
+  |              |                |
+Project       Local           Release &
+Registry      Execution       Artifact Store
+  |           Build/Test          |
+Git &         Preview         Verification
+Manifest      Runtime             |
+  |              |            Deploy Engine
+  +--------------+----------------+
+                 |
+       Optional Integrations
+       GitHub / Cloudflare / SSH
+       Docker / Podman
+```
 
 ## Repository layout
 
-- apps/ops-console — Persian, RTL Next.js operations console.
-- crates/ops-api — Rust API, PostgreSQL persistence, operator auth, and Host Agent trust API.
-- crates/ops-agent — unprivileged Rust Host Agent for one-time enrollment, local Ed25519 identity, and signed heartbeats.
-- crates/factory-manifest — safe parser, semantic validator, dependency graph, contract registry, workspace path checks and canonical digest for repository-owned `.chetap/factory.yaml` manifests.
-- crates/ops-api/src/repository_manifests.rs — exact-commit Manifest discovery, immutable history, Owner/Admin approval and an approved-only repository component catalog.
-- docs/PRODUCT-SCOPE.md — product scope and workflows.
-- docs/ARCHITECTURE.md — system architecture and trust boundaries.
-- docs/ROADMAP.md — staged implementation plan.
-- docs/SECURITY-BOUNDARIES.md — security rules.
-- docs/HOST-AGENT.md — Host Agent build, enrollment, and restricted systemd service.
-- docs/GITHUB-APP.md — least-privilege GitHub App setup, repository inventory, and commit-pinned Manifest discovery.
-- docs/REPOSITORY-MANIFEST-DISCOVERY.md — snapshot history, approval semantics and repository-owned component catalog.
-- docs/COMPONENT-CATALOG.md — Chetap Print component map, test impact and independent runtime release units.
-- docs/LOCAL-EXECUTION-AND-DELIVERY.md — resource-aware local validation and component delivery policy.
-- docs/LOCAL-DEVELOPMENT.md — Compose, local ports, and validation instructions.
+- `apps/desktop` — planned Tauri desktop shell.
+- `apps/ops-console` — existing Ops console; transition it into the local web console.
+- `apps/factory-console` — standalone local console for GitHub/Cloudflare account linking and confirmed Manifest-driven Build/Test runs.
+- `apps/factory-desktop` — Tauri 2 desktop shell embedding the statically exported Console and managing the shared local service lifecycle.
+- `crates/factory-core` — shared Rust domain core, SQLite project/provider registry, PKCE primitives, and OS credential-store abstraction.
+- `crates/factory-local-service` — loopback-only API for provider connections, project discovery, session bootstrap, and one-time execution plans.
+- `crates/factory-provider-github` and `crates/factory-provider-cloudflare` — separate provider adapters.
+- `crates/factory-cli` — CLI for project registration and explicit local profile execution.
+- `crates/factory-manifest` — existing safe parser, semantic validator, dependency graph, contract registry, workspace path checks, and canonical digest for repository-owned manifests.
+- `crates/factory-executor` — shell-free native execution planner/runner for typed Cargo, Node package scripts, pytest, and Ruff steps.
+- `crates/ops-api` — existing Rust API foundation; to be refactored into a loopback local service rather than a mandatory remote control plane.
+- `crates/ops-agent` — existing Host Agent foundation; retain only where a remote, constrained deployment endpoint is justified.
+- `docs/PRODUCT-SCOPE.md` — product scope and workflows.
+- `docs/ARCHITECTURE.md` — target architecture and trust boundaries.
+- `docs/ROADMAP.md` — implementation milestones.
+- `docs/SECURITY-BOUNDARIES.md` — security requirements.
+- `docs/PROVIDER-CONNECTIONS.md` — accepted integration architecture and credential model.
+- `docs/INTEGRATIONS-DEVELOPER-SETUP.md` — provider app registration and local development setup.
+- `docs/LOCAL-EXECUTION.md` — supported local tools, process limits, and the native execution trust boundary.
+- `docs/LOCAL-FIRST-FACTORY-ARCHITECTURE.md` — accepted architectural direction and migration decisions.
 
-## Run locally with Docker Compose
+## License
 
-```sh
-cp .env.example .env
-# Set a strong database password and a one-time bootstrap secret before first startup.
-openssl rand -hex 32
-docker compose up --build -d
-docker compose ps
-```
+The project is licensed under [Apache License 2.0](LICENSE). Third-party dependencies and assets retain their respective licenses; dependency and attribution checks are part of the release process. The Chetap name and logos are not granted under the software license.
 
-- Console: http://127.0.0.1:13000
-- API liveness: http://127.0.0.1:18080/healthz
-- API readiness: http://127.0.0.1:18080/readyz
-- PostgreSQL: 127.0.0.1:15432
+## Current implementation status
 
-Start optional Redis with:
+This repository is an evolving foundation. The local-first product direction is now the target architecture; the existing Ops API, console, Host Agent, PostgreSQL, Redis, and Runner protocol are legacy foundation pieces and must not be mistaken for a completed local-first product.
 
-```sh
-docker compose --profile cache up --build -d
-```
+The initial Core/CLI slice now includes a native execution path driven by the repository-owned Manifest. The first Tauri desktop shell now embeds the same Console UI and starts/stops the same Rust local service within the desktop lifecycle; it does not introduce a second API implementation or a separately installed service binary. The executor builds fixed argument vectors for Cargo, npm/pnpm/yarn scripts, pytest, and Ruff; validates workspace paths; applies per-step timeouts and bounded output capture; and requires an explicit `--execute` flag after the default dry-run plan. The local Console can list projects, create a five-minute server-held plan, show the exact commands, and execute that one-time plan only after explicit approval. A process-local session secret protects all local API routes except health and the PKCE callback. Container builds remain unavailable until an optional backend is added. Native execution is not a security sandbox and must only run code the local user trusts.
 
-PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readiness requires the latest auth-security schema. The API supports one-time Owner bootstrap, Argon2id password login, persistent throttling after five failed attempts per normalized email in 15 minutes, hashed 12-hour Bearer sessions, RBAC checks, one-time Agent enrollment, Ed25519-signed heartbeats with raw-body integrity and sequence-based replay protection, and authenticated host inventory. The Console now validates API sessions server-side with an HttpOnly cookie and renders live host/Agent inventory, reported telemetry, and the allow-listed operational Audit feed. GitHub can be connected through an optional App with **Metadata: Read-only** and **Contents: Read-only** permissions. The API reads installation repository metadata and only the canonical .chetap/factory.yaml file from an exact commit SHA; it never clones repositories, reads arbitrary source files, accesses PR content, Checks or Actions, or writes to GitHub. Valid repository Manifests are versioned and require Owner/Admin approval before their components enter the repository-owned catalog. This catalog remains separate from the Factory-owned Chetap Print deployment catalog. The versioned Component Catalog covers 12 Server/Client components, their dependencies, test profiles and independent runtime release units. Changed-path analysis separates downstream test impact from the directly selected services eligible for release. It does not dispatch jobs or run these commands. Physical printer/scanner acceptance stays a manual gate. Preview and release pages remain explicitly demo-only. Redis is provisioned but not yet consumed.
+Provider connection foundations include OS-backed credential storage, SQLite connection metadata, OAuth PKCE/state validation, GitHub App Device Flow, a Cloudflare OAuth adapter, a loopback API, and a standalone Integrations Console. Provider registration, end-to-end validation, and automated CI confirmation are still pending. Desktop packaging, previews, immutable artifacts, and remote deployment remain separate milestones.
 
-See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
+No production deployment is enabled by this architecture decision. No existing demo state should be interpreted as live infrastructure state.
 
-## Deploy and update on a host
+## First local CLI slice
 
-On a Linux host with Docker Compose, Git, curl, OpenSSL and Python 3:
+The initial Rust Core includes a SQLite-backed local project registry. It registers existing Git working trees without changing their files.
+
+Build and test the core:
 
 ```sh
-git clone https://github.com/erfankasraie/Chetap-software-factory.git
-cd Chetap-software-factory
-bash scripts/deploy.sh deploy
+cargo fmt --all --check
+cargo test -p chetap-factory-core
+cargo clippy -p chetap-factory-core --all-targets -- -D warnings
 ```
 
-For later updates run `bash scripts/deploy.sh update`. The script fast-forwards `main`, validates Compose, rebuilds/starts services and waits for readiness. It preserves `.env` and named database volumes. See [docs/HOST-DEPLOYMENT.md](docs/HOST-DEPLOYMENT.md) for the host procedure and safety boundaries.
-
-## Run the local full-stack smoke test
+Register this repository as a local project and list registrations:
 
 ```sh
-bash scripts/compose-smoke.sh
+cargo run -p chetap-factory-cli -- project add .
+cargo run -p chetap-factory-cli -- project list
 ```
 
-The script builds and starts a temporary Compose project for validation, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. This smoke fixture is not the production execution architecture. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Engine with Compose, curl, Python 3, OpenSSL, base64, tail, `id`, and `uname`.
-
-## Manual quality workflow
-
-Run **Actions → Ops Foundation Quality → Run workflow** to execute Rust formatting, tests, Clippy, release compilation, Next.js type-check/build, and the full Compose build/smoke test.
-
-The workflow runs for pull requests targeting main and can also be started manually from Actions. It formats Rust, runs tests and Clippy, builds Rust and Console, validates Compose, and runs the temporary Compose smoke test.
-
-## Run individual components without Compose
-
-Console:
+To isolate the local database during development:
 
 ```sh
-cd apps/ops-console
-npm install
-npm run dev
+cargo run -p chetap-factory-cli -- --data-dir /tmp/chetap-factory-dev project add .
 ```
 
-Rust API:
+The registry stores metadata only. Removing a registration never deletes or modifies the project directory.
+
+Plan or execute a component profile from its repository-owned Manifest (replace `<project-id>` with an ID from `project list`):
 
 ```sh
-cargo run -p chetap-ops-api
+# Review the resolved commands; nothing is executed.
+cargo run -p chetap-factory-cli -- run <project-id> --component api --profile quick
+
+# Explicitly approve and execute the profile.
+cargo run -p chetap-factory-cli -- run <project-id> --component api --profile quick --execute
 ```
 
-The API listens on port 8080 by default. Override it with OPS_API_PORT.
+See [docs/LOCAL-EXECUTION.md](docs/LOCAL-EXECUTION.md) for supported tools and the local execution trust boundary.
 
-Build the host-side Agent with `cargo build --release -p chetap-ops-agent`. Its enrollment, key-storage, and systemd instructions are in [docs/HOST-AGENT.md](docs/HOST-AGENT.md).
+## GitHub and Cloudflare integrations
 
-## Current status
+The standalone local console and API are available as an implementation slice. Follow [docs/INTEGRATIONS-DEVELOPER-SETUP.md](docs/INTEGRATIONS-DEVELOPER-SETUP.md) to register the first-party GitHub App and Cloudflare OAuth client, configure local environment variables, and run both processes. Until the OAuth clients are registered and automated build/test checks pass, treat provider connections as development-only. The local API must remain loopback-only.
 
-This is the initial foundation, not a production operations system.
+## Development
 
-- The Console login and host inventory are connected to the authenticated API. Preview and release sections remain clearly labelled demonstration data; the Audit feed is sourced from the authenticated, allow-listed Audit API.
-- The Rust Host Agent binary and restricted systemd unit template are implemented, including local key protection, single-process locking, graceful SIGTERM handling, and signed heartbeats; no production Host Agent, runner, Cloudflare account, or production server is connected. GitHub App support remains disconnected until Metadata: Read and Contents: Read credentials are configured and the App installation is updated.
-- PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
-- The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, host inventory, GitHub App authentication, a paginated read-only repository inventory API, and a validated versioned Component Catalog with dependency-aware impact analysis, plus a persistent commit-pinned validation request queue and an independent Ed25519 Runner identity/claim/lease protocol with bounded concurrency and lease recovery.
-- Runner identities and the signed Claim/Lease API are present, but no local Executor or job command is enabled. Normal jobs remain non-claimable until provider commit verification and an explicit local-execution policy are approved. The Component Catalog now describes service-scoped release units, but there is still no active Preview, Promote, Rollback, host-shell or production mutation endpoint.
-- The user reported that the integrated Compose smoke test passed on redlab after the API Dockerfile manifest-copy fix. The user confirmed that the Runner protocol smoke test passed on redlab at commit `741c7f3`. The post-review hardening adds drain-state and lease-derived inventory assertions and still requires one final redlab run.
-- The expanded smoke test now also covers Job request authorization, idempotency, cancellation, Runner enrollment/signatures/replay protection, atomic claim, per-Runner capacity, lease renewal/completion, lease-expiry recovery, revocation and the Runner Console. The Runner revision still needs smoke/hosted validation.
-- The Host Agent remains telemetry-only; its identity and permissions are not reused by the Runner.
-- npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
+Existing foundation workflows and Compose instructions are documented in [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md). These are transitional development tools, not runtime prerequisites for end users.
 
-Never interpret demo values as live infrastructure state.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the next implementation steps and [docs/LOCAL-EXECUTION.md](docs/LOCAL-EXECUTION.md) for the native process execution boundary.

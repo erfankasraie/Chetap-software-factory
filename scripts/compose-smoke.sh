@@ -359,6 +359,11 @@ for host in by_name.values():
     assert host["agent_count"] == 1, host
     assert host["last_heartbeat"]["sequence"] == 1, host
     assert isinstance(host["last_heartbeat"]["metrics"], dict), host
+rust_metrics = by_name["ops-smoke-agent-rust"]["last_heartbeat"]["metrics"]
+assert len(rust_metrics["load_average"]) == 3, rust_metrics
+assert rust_metrics["memory"]["total_bytes"] > 0, rust_metrics
+assert rust_metrics["memory"]["available_bytes"] >= 0, rust_metrics
+assert rust_metrics["uptime_seconds"] >= 0, rust_metrics
 PY
 
 curl --connect-timeout 2 --max-time 15 --fail --silent \

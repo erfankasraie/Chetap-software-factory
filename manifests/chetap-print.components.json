@@ -680,9 +680,7 @@
             "printer.py",
             "scripts/hardware-smoke-test.sh"
           ],
-          "depends_on": [
-            "client-legacy-runtime"
-          ],
+          "depends_on": [],
           "build": [],
           "profiles": {},
           "manual_gates": [

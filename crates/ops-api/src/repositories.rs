@@ -7,9 +7,36 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::types::Json as SqlJson;
+use sqlx::{types::Json as SqlJson, PgPool};
 
 use crate::{auth, github, AppState};
+
+async fn record_sync_failure(
+    pool: &PgPool,
+    actor_id: &str,
+    reason_code: &str,
+) -> Result<(), sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query(
+        "UPDATE ops_integration_sync_state
+         SET last_error_code = $1
+         WHERE provider = 'github'",
+    )
+    .bind(reason_code)
+    .execute(&mut *transaction)
+    .await?;
+    sqlx::query(
+        "INSERT INTO ops_audit_events
+            (actor_type, actor_id, action, target_type, target_id, outcome, metadata)
+         VALUES ('user', $1, 'github.repositories.sync', 'integration', 'github', 'failure',
+                 jsonb_build_object('reason_code', $2))",
+    )
+    .bind(actor_id)
+    .bind(reason_code)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await
+}
 
 fn parse_github_timestamp(value: Option<&str>) -> Result<Option<DateTime<Utc>>, ()> {
     value
@@ -199,26 +226,52 @@ async fn sync_github_repositories(
     let repositories = match github::fetch_installation_repositories(config).await {
         Ok(repositories) => repositories,
         Err(_) => {
-            let _ = sqlx::query(
-                "UPDATE ops_integration_sync_state
-                 SET last_attempt_at = now(), last_error_code = 'provider_unavailable'
-                 WHERE provider = 'github'",
-            )
-            .execute(&state.pool)
-            .await;
-            let _ = sqlx::query(
-                "INSERT INTO ops_audit_events
-                    (actor_type, actor_id, action, target_type, target_id, outcome, metadata)
-                 VALUES ('user', $1, 'github.repositories.sync', 'integration', 'github', 'failure', '{}'::jsonb)",
-            )
-            .bind(actor.user_id.to_string())
-            .execute(&state.pool)
-            .await;
+            let actor_id = actor.user_id.to_string();
+            record_sync_failure(&state.pool, &actor_id, "provider_unavailable")
+                .await
+                .map_err(|_| {
+                    auth::error(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "audit_write_failed",
+                        "Could not record the failed GitHub synchronization attempt.",
+                    )
+                })?;
 
             return Err(auth::error(
                 StatusCode::BAD_GATEWAY,
                 "github_inventory_unavailable",
                 "GitHub repository inventory could not be retrieved. No inventory changes were applied.",
+            ));
+        }
+    };
+
+    let parsed_timestamps: Result<Vec<_>, ()> = repositories
+        .iter()
+        .map(|repository| {
+            let pushed_at = parse_github_timestamp(repository.pushed_at.as_deref())?;
+            let provider_updated_at =
+                parse_github_timestamp(repository.updated_at.as_deref())?;
+            Ok((pushed_at, provider_updated_at))
+        })
+        .collect();
+
+    let parsed_timestamps = match parsed_timestamps {
+        Ok(timestamps) => timestamps,
+        Err(_) => {
+            let actor_id = actor.user_id.to_string();
+            record_sync_failure(&state.pool, &actor_id, "invalid_provider_metadata")
+                .await
+                .map_err(|_| {
+                    auth::error(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "audit_write_failed",
+                        "Could not record invalid GitHub repository metadata.",
+                    )
+                })?;
+            return Err(auth::error(
+                StatusCode::BAD_GATEWAY,
+                "github_invalid_metadata",
+                "GitHub returned an invalid repository timestamp; no inventory changes were applied.",
             ));
         }
     };
@@ -232,7 +285,7 @@ async fn sync_github_repositories(
     })?;
     let mut provider_ids = Vec::with_capacity(repositories.len());
 
-    for repository in &repositories {
+    for (repository, (pushed_at, provider_updated_at)) in repositories.iter().zip(parsed_timestamps) {
         let provider_id = repository.id.to_string();
         provider_ids.push(provider_id.clone());
         let visibility = match repository.visibility.as_deref() {
@@ -243,21 +296,6 @@ async fn sync_github_repositories(
             _ => "public",
         };
         let default_branch = repository.default_branch.as_deref().unwrap_or("—");
-        let pushed_at = parse_github_timestamp(repository.pushed_at.as_deref()).map_err(|_| {
-            auth::error(
-                StatusCode::BAD_GATEWAY,
-                "github_invalid_metadata",
-                "GitHub returned an invalid repository timestamp; no inventory changes were applied.",
-            )
-        })?;
-        let provider_updated_at =
-            parse_github_timestamp(repository.updated_at.as_deref()).map_err(|_| {
-                auth::error(
-                    StatusCode::BAD_GATEWAY,
-                    "github_invalid_metadata",
-                    "GitHub returned an invalid repository timestamp; no inventory changes were applied.",
-                )
-            })?;
         let html_url = repository
             .html_url
             .as_deref()

@@ -294,7 +294,9 @@ fn valid_pytest_arguments(arguments: &[&str]) -> bool {
             continue;
         }
         if !safe_relative_path(argument)
-            || !(argument.starts_with("tests/")
+            || !(*argument == "tests"
+                || *argument == "release-builder/tests"
+                || argument.starts_with("tests/")
                 || argument.starts_with("release-builder/tests/"))
         {
             return false;
@@ -653,6 +655,33 @@ mod tests {
             timeout_seconds: 300,
         };
         assert!(super::validate_command("portal", &arbitrary_script).is_err());
+    }
+
+
+    #[test]
+    fn reviewed_command_grammar_rejects_unreviewed_subcommands() {
+        let commands = [
+            vec!["cargo", "run", "--locked", "-p", "chetap-client-store"],
+            vec!["npm", "run", "preinstall"],
+            vec!["python3", "-c", "import os; os.system('id')"],
+            vec!["ruff", "check", "--fix", "."],
+            vec!["docker", "run", "--rm", "image:latest"],
+        ];
+
+        for argv in commands {
+            let command = super::CommandSpec {
+                cwd: ".".to_owned(),
+                argv: argv.into_iter().map(str::to_owned).collect(),
+                timeout_seconds: 300,
+            };
+            assert!(super::validate_command("untrusted", &command).is_err());
+        }
+    }
+
+    #[test]
+    fn built_in_manifest_command_grammars_are_all_supported() {
+        let manifest = builtin_manifest().expect("manifest commands should satisfy the reviewed grammar");
+        assert_eq!(manifest.repositories.len(), 2);
     }
 
     #[test]

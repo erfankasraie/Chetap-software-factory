@@ -1,6 +1,6 @@
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use axum::{
@@ -26,6 +26,14 @@ const PLAN_LIFETIME_SECONDS: i64 = 300;
 const MAX_PENDING_PLANS: usize = 10;
 const MAX_PLAN_STEPS: usize = 64;
 const MAX_RETURNED_OUTPUT_BYTES_PER_STREAM: usize = 32 * 1024;
+
+pub(crate) struct PendingExecutionPlan {
+    pub(crate) project_id: String,
+    pub(crate) workspace_root: PathBuf,
+    pub(crate) manifest_digest: String,
+    pub(crate) expires_at_unix: i64,
+    pub(crate) plan: ExecutionPlan,
+}
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct PlanRequest {

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2027.01.01.2",
+  "manifest_version": "2027.01.01.3",
   "product_key": "chetap-print",
   "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
   "repositories": [
@@ -569,7 +569,9 @@
             "rust/Cargo.lock",
             "rust/client-protocol/"
           ],
-          "depends_on": [],
+          "depends_on": [
+            "server-api"
+          ],
           "build": [
             {
               "cwd": "rust",

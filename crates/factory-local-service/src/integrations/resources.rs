@@ -203,19 +203,11 @@ async fn verify_cloudflare_resources(
     let allowed = chetap_factory_provider_cloudflare::CloudflareOAuthClient::capabilities_for_scopes(
         &connection.granted_scopes,
     );
-    let mut capabilities = allowed
-        .iter()
-        .copied()
-        .filter(|capability| {
-            matches!(
-                capability,
-                ProviderCapability::CloudflareDeployWorkers
-                    | ProviderCapability::CloudflareDeployPages
-                    | ProviderCapability::CloudflareManageDns
-                    | ProviderCapability::CloudflareManageTunnels
-            )
-        })
-        .collect::<Vec<_>>();
+    // Capabilities reflect provider grants, while the selected resource list
+    // independently limits which accounts/zones a future operation may target.
+    // Keep read capabilities stable when a user saves a partial selection so
+    // they can return later and discover additional child resources.
+    let mut capabilities = allowed.clone();
     let mut unique = HashSet::new();
 
     for resource in resources {
@@ -272,12 +264,6 @@ async fn verify_cloudflare_resources(
         }
     }
 
-    // If the user has not selected any resources yet, preserve the scopes that
-    // were actually granted. This allows later account/zone selection without
-    // accidentally turning an empty selection into a zero-permission state.
-    if resources.is_empty() {
-        capabilities = allowed;
-    }
     Ok(capabilities)
 }
 

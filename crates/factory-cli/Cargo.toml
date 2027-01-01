@@ -1,0 +1,15 @@
+[package]
+name = "chetap-factory-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command-line interface for Chetap Software Factory"
+
+[[bin]]
+name = "chetap-factory"
+path = "src/main.rs"
+
+[dependencies]
+chetap-factory-core = { path = "../factory-core" }
+clap = { version = "4", features = ["derive"] }
+directories = "6"

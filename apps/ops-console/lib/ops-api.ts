@@ -49,6 +49,32 @@ export type OpsSystem = {
   capabilities: Record<string, boolean>;
 };
 
+export type OpsRepository = {
+  id: string;
+  provider_id: string;
+  full_name: string;
+  default_branch: string;
+  visibility: "public" | "private" | "internal" | string;
+  archived: boolean;
+  is_private: boolean;
+  is_fork: boolean;
+  html_url: string | null;
+  clone_url: string | null;
+  pushed_at: string | null;
+  provider_updated_at: string | null;
+  synced_at: string | null;
+};
+
+export type OpsGithubIntegration = {
+  configured: boolean;
+  repository_count: number;
+  repositories_seen: number;
+  last_attempt_at: string | null;
+  last_success_at: string | null;
+  last_error_code: string | null;
+  permissions: string[];
+};
+
 export type OpsAuditEvent = {
   id: number;
   actor_type: string;
@@ -119,6 +145,18 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
   );
   if (!response || !Array.isArray(response.events)) return null;
   return response.events;
+}
+
+export async function getOpsRepositories(): Promise<OpsRepository[] | null> {
+  const response = await authenticatedGet<{ repositories: OpsRepository[] }>("/api/v1/repositories", true);
+  if (!response || !Array.isArray(response.repositories)) return null;
+  return response.repositories;
+}
+
+export async function getOpsGithubIntegration(): Promise<OpsGithubIntegration | null> {
+  const integration = await authenticatedGet<OpsGithubIntegration>("/api/v1/integrations/github", true);
+  if (!integration || typeof integration.configured !== "boolean") return null;
+  return integration;
 }
 
 export function formatBytes(value: number): string {

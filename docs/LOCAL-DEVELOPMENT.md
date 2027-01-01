@@ -91,7 +91,7 @@ Build the unprivileged Host Agent with:
 cargo build --release -p chetap-ops-agent
 ```
 
-The binary supports one-time enrollment and a continuous heartbeat loop. It generates an Ed25519 key locally, stores the private key with owner-only permissions, sends only the public key to the API, persists the next heartbeat sequence before sending, and signs the exact serialized request body. Remote API URLs must use HTTPS; plain HTTP is accepted only for localhost/loopback development.
+The binary supports one-time enrollment and a continuous heartbeat loop. It generates an Ed25519 key locally, stores the private key with owner-only permissions, refuses existing state directories with broad permissions rather than changing an arbitrary directory, sends only the public key to the API, persists the next heartbeat sequence before sending, and signs the exact serialized request body. Remote API URLs must use HTTPS; plain HTTP is accepted only for localhost/loopback development.
 
 The isolated smoke test builds the Agent image and runs an actual enrollment + heartbeat cycle against the test API. It also checks the local key/state directory permissions. See [HOST-AGENT.md](HOST-AGENT.md) for host installation, environment setup, and the restricted systemd unit.
 

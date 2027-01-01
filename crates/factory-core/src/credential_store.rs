@@ -20,8 +20,7 @@ impl CredentialRef {
     }
 
     pub(crate) fn from_stored(value: String) -> Result<Self, CredentialStoreError> {
-        Uuid::parse_str(&value)
-            .map_err(|_| CredentialStoreError::InvalidReference)?;
+        Uuid::parse_str(&value).map_err(|_| CredentialStoreError::InvalidReference)?;
         Ok(Self(value))
     }
 

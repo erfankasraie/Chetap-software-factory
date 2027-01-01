@@ -168,6 +168,34 @@ async fn sync_github_repositories(
         ));
     };
 
+    let sync_reserved = sqlx::query_scalar::<_, String>(
+        "UPDATE ops_integration_sync_state
+         SET last_attempt_at = now(), last_error_code = NULL
+         WHERE provider = 'github'
+           AND (
+               last_attempt_at IS NULL
+               OR last_attempt_at <= now() - interval '5 minutes'
+           )
+         RETURNING provider",
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "integration_status_unavailable",
+            "Could not reserve a GitHub synchronization attempt.",
+        )
+    })?;
+
+    if sync_reserved.is_none() {
+        return Err(auth::error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "github_sync_rate_limited",
+            "A GitHub inventory synchronization was attempted recently. Try again after five minutes.",
+        ));
+    }
+
     let repositories = match github::fetch_installation_repositories(config).await {
         Ok(repositories) => repositories,
         Err(_) => {

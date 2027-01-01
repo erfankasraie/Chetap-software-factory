@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     fmt,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use reqwest::{Client, Url, header};
@@ -57,6 +57,8 @@ impl GitHubAppClient {
 
         let http = Client::builder()
             .user_agent("Chetap-Software-Factory")
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(20))
             .build()
             .map_err(|_| GitHubProviderError::Transport)?;
         Ok(Self { client_id, http })

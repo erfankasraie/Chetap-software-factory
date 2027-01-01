@@ -23,10 +23,17 @@ Chetap Software Factory runs on a developer-controlled machine but frequently ha
 
 ## Secrets and provider integrations
 - Keep GitHub, Cloudflare, registry, and SSH credentials on the local machine.
-- Use provider-specific least-privilege scopes and revocable credentials.
-- Never pass provider write credentials into untrusted build/test processes.
-- Redact secrets from logs and child-process diagnostics.
-- Do not copy SSH private keys to remote targets or store them in Git.
+- Use GitHub App Device Flow and Cloudflare OAuth Authorization Code with PKCE for first-party account linking.
+- Never embed an OAuth client secret, GitHub App private key, or Cloudflare signing secret in desktop binaries or source repositories.
+- Store tokens in the OS credential manager/keychain; SQLite may contain only opaque credential references and non-secret connection metadata.
+- Never put credentials in browser storage, URLs, repository files, environment dumps, process arguments, build/test child-process environments, logs, crash reports, or diagnostic bundles.
+- The local service owns OAuth callbacks, token exchange, refresh, revocation, and provider API calls; the UI receives only safe connection metadata.
+- Validate OAuth state and PKCE; bind callback listeners to loopback on an ephemeral port and close them immediately after use.
+- Use least-privilege scopes and explicit resource selection. Do not request broad permissions by default.
+- Redact authorization headers and token-shaped values at every logging boundary.
+- Disconnect deletes local credential material and metadata and offers provider-side revocation where supported.
+- Provider credentials must never be inherited by untrusted build/test processes.
+- A missing, expired, or revoked integration is disconnected/needs-attention, never silently treated as healthy.
 
 ## Artifacts and releases
 - Compute a cryptographic digest for every artifact.
@@ -48,4 +55,3 @@ Chetap Software Factory runs on a developer-controlled machine but frequently ha
 - Record security-sensitive operations with redacted evidence.
 - Keep local audit history durable and exportable.
 - Diagnostic bundles must exclude credentials, private keys, and secret environment values by default.
-- A missing integration, stale status, or failed health check is unknown/unhealthy, never silently healthy.

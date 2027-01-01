@@ -65,6 +65,13 @@ export type OpsRepository = {
   synced_at: string | null;
 };
 
+export type OpsRepositoryPage = {
+  repositories: OpsRepository[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
 export type OpsGithubIntegration = {
   configured: boolean;
   repository_count: number;
@@ -147,10 +154,14 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
   return response.events;
 }
 
-export async function getOpsRepositories(): Promise<OpsRepository[] | null> {
-  const response = await authenticatedGet<{ repositories: OpsRepository[] }>("/api/v1/repositories", true);
-  if (!response || !Array.isArray(response.repositories)) return null;
-  return response.repositories;
+export async function getOpsRepositories(offset = 0): Promise<OpsRepositoryPage | null> {
+  const safeOffset = Math.max(0, Math.min(Math.floor(offset), 4900));
+  const response = await authenticatedGet<OpsRepositoryPage>(
+    `/api/v1/repositories?limit=100&offset=${safeOffset}`,
+    true,
+  );
+  if (!response || !Array.isArray(response.repositories) || typeof response.total !== "number") return null;
+  return response;
 }
 
 export async function getOpsGithubIntegration(): Promise<OpsGithubIntegration | null> {

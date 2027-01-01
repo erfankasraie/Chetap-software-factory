@@ -181,8 +181,6 @@ impl ProviderConnection {
     }
 }
 
-
-
 impl LocalStore {
     /// Persist connection metadata only. Secret bytes remain in CredentialStore.
     /// Reconnecting the same provider identity rotates its credential reference.
@@ -252,9 +250,7 @@ impl LocalStore {
         })
     }
 
-    pub fn list_provider_connections(
-        &self,
-    ) -> Result<Vec<ProviderConnection>, FactoryCoreError> {
+    pub fn list_provider_connections(&self) -> Result<Vec<ProviderConnection>, FactoryCoreError> {
         let mut statement = self.connection.prepare(
             "SELECT id, provider, external_account_id, display_name,
                     granted_scopes_json, capabilities_json, resources_json,
@@ -551,8 +547,9 @@ fn validate_selection(
             | ProviderResourceKind::CloudflareWorker => {
                 Some(ProviderResourceKind::CloudflareAccount)
             }
-            ProviderResourceKind::GitHubInstallation
-            | ProviderResourceKind::CloudflareAccount => None,
+            ProviderResourceKind::GitHubInstallation | ProviderResourceKind::CloudflareAccount => {
+                None
+            }
         };
 
         match (required_parent, resource.parent_id.as_deref()) {
@@ -584,8 +581,8 @@ fn connection_from_row(row: &Row<'_>) -> rusqlite::Result<ProviderConnection> {
     let status_value: String = row.get(8)?;
     let credential_ref_value: String = row.get(7)?;
 
-    let provider = ProviderKind::from_db_value(&provider_value)
-        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let provider =
+        ProviderKind::from_db_value(&provider_value).map_err(|_| rusqlite::Error::InvalidQuery)?;
     let status = ProviderConnectionStatus::from_db_value(&status_value)
         .map_err(|_| rusqlite::Error::InvalidQuery)?;
     let credential_ref = CredentialRef::from_stored(credential_ref_value)
@@ -595,12 +592,12 @@ fn connection_from_row(row: &Row<'_>) -> rusqlite::Result<ProviderConnection> {
     let capabilities_json: String = row.get(5)?;
     let resources_json: String = row.get(6)?;
 
-    let granted_scopes = serde_json::from_str(&scopes_json)
-        .map_err(|_| rusqlite::Error::InvalidQuery)?;
-    let capabilities = serde_json::from_str(&capabilities_json)
-        .map_err(|_| rusqlite::Error::InvalidQuery)?;
-    let resources = serde_json::from_str(&resources_json)
-        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let granted_scopes =
+        serde_json::from_str(&scopes_json).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let capabilities =
+        serde_json::from_str(&capabilities_json).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let resources =
+        serde_json::from_str(&resources_json).map_err(|_| rusqlite::Error::InvalidQuery)?;
 
     Ok(ProviderConnection {
         id: row.get(0)?,
@@ -636,14 +633,12 @@ mod tests {
     ) -> ProviderConnectionDraft {
         let mut resources = Vec::new();
         let parent = match resource_kind {
-            ProviderResourceKind::GitHubRepository => Some((
-                ProviderResourceKind::GitHubInstallation,
-                "installation-123",
-            )),
-            ProviderResourceKind::CloudflareZone => Some((
-                ProviderResourceKind::CloudflareAccount,
-                "account-123",
-            )),
+            ProviderResourceKind::GitHubRepository => {
+                Some((ProviderResourceKind::GitHubInstallation, "installation-123"))
+            }
+            ProviderResourceKind::CloudflareZone => {
+                Some((ProviderResourceKind::CloudflareAccount, "account-123"))
+            }
             _ => None,
         };
         if let Some((kind, external_id)) = parent {
@@ -696,9 +691,11 @@ mod tests {
 
         assert_eq!(saved.status, ProviderConnectionStatus::PendingVerification);
         assert!(saved.last_verified_at_unix.is_none());
-        assert!(store
-            .mark_provider_connection_verified(&saved.id, 1_800_000_000, Some(1_900_000_000))
-            .expect("mark verified"));
+        assert!(
+            store
+                .mark_provider_connection_verified(&saved.id, 1_800_000_000, Some(1_900_000_000))
+                .expect("mark verified")
+        );
         let reloaded = store
             .get_provider_connection(&saved.id)
             .expect("get connection")
@@ -843,7 +840,10 @@ mod tests {
             .expect("get")
             .expect("record");
         assert_eq!(reloaded.credential_reference(), &new_reference);
-        assert_eq!(reloaded.status, ProviderConnectionStatus::PendingVerification);
+        assert_eq!(
+            reloaded.status,
+            ProviderConnectionStatus::PendingVerification
+        );
         assert!(reloaded.last_verified_at_unix.is_none());
     }
 
@@ -862,24 +862,23 @@ mod tests {
             .expect("save")
             .connection;
 
-        assert!(store
-            .update_provider_token_lifetime(
-                &saved.id,
-                Some(1_850_000_000),
-                true,
-                Some(1_950_000_000),
-            )
-            .expect("update token lifetime"));
+        assert!(
+            store
+                .update_provider_token_lifetime(
+                    &saved.id,
+                    Some(1_850_000_000),
+                    true,
+                    Some(1_950_000_000),
+                )
+                .expect("update token lifetime")
+        );
         let reloaded = store
             .get_provider_connection(&saved.id)
             .expect("get")
             .expect("record");
         assert_eq!(reloaded.expires_at_unix, Some(1_850_000_000));
         assert!(reloaded.has_refresh_token);
-        assert_eq!(
-            reloaded.refresh_token_expires_at_unix,
-            Some(1_950_000_000)
-        );
+        assert_eq!(reloaded.refresh_token_expires_at_unix, Some(1_950_000_000));
     }
 
     #[test]
@@ -945,6 +944,11 @@ mod tests {
             .expect("credential ref");
 
         assert_eq!(reference, saved.credential_ref);
-        assert!(store.get_provider_connection(&saved.id).expect("get").is_none());
+        assert!(
+            store
+                .get_provider_connection(&saved.id)
+                .expect("get")
+                .is_none()
+        );
     }
 }

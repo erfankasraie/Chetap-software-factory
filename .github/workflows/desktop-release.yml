@@ -102,6 +102,10 @@ jobs:
         working-directory: apps/factory-desktop
         run: npm install --no-audit --no-fund --no-package-lock
 
+      - name: Generate platform app icons
+        working-directory: apps/factory-desktop
+        run: npm run tauri -- icon ./app-icon.svg
+
       - name: Build and upload signed updater bundles
         uses: tauri-apps/tauri-action@v1
         env:

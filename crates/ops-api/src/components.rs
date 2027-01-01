@@ -936,6 +936,25 @@ mod tests {
     }
 
     #[test]
+    fn conversion_worker_test_change_runs_only_conversion_validation() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
+            &["tests/test_conversion_queue.py".to_owned()]).expect("impact should calculate");
+        assert!(plan.matched_components.contains(&"server-conversion-worker".to_owned()));
+        assert!(!plan.matched_components.contains(&"server-api".to_owned()));
+        assert!(plan.release_units.is_empty());
+    }
+
+    #[test]
+    fn mqtt_worker_test_change_does_not_select_api_tests_or_release() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
+            &["tests/test_mqtt_runtime.py".to_owned()]).expect("impact should calculate");
+        assert_eq!(plan.matched_components, vec!["server-mqtt-worker".to_owned()]);
+        assert!(plan.release_units.is_empty());
+    }
+
+    #[test]
     fn test_only_file_changes_do_not_create_a_runtime_release_unit() {
         let manifest = builtin_manifest().expect("manifest should parse");
         let plan = calculate_impact(

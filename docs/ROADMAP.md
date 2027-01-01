@@ -29,15 +29,17 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [x] Implement the first process-based build/test/lint profiles without Docker (Cargo, Node package scripts, pytest, Ruff).
 - [x] Add safe argument-vector command execution and an explicit approval flag after a dry-run plan.
 - [x] Add per-step timeouts, process-group teardown, and bounded output capture.
-- [ ] Add user cancellation, concurrency limits, resource accounting, structured event streaming, and durable run history.
+- [x] Add a basic single-run admission lock for local execution.
+- [ ] Add user cancellation, resource accounting, structured event streaming, and durable run history.
 - [ ] Add component impact analysis and conservative fallback behavior.
 - [ ] Add dependency/build cache accounting and cleanup.
 - [ ] Add optional Docker/Podman execution backend; `container.build` intentionally fails closed until this exists.
 
 ## Milestone 3 — Desktop and Local Web Console
 - [ ] Add Tauri desktop shell for Windows, Linux, and macOS.
-- [ ] Convert existing Next.js Console into a loopback local-service client.
-- [ ] Add project dashboard, execution history, logs, and settings.
+- [x] Convert the Integrations Console into a loopback local-service client with process-local session authentication.
+- [x] Add project discovery, Manifest component/profile selection, dry-run plans, and explicit local execution confirmation.
+- [ ] Add a full project dashboard, persistent execution history, live log streaming, and settings.
 - [x] Add secure local credential references and integration connection status.
 - [ ] Ensure all clients use shared Rust Core contracts.
 

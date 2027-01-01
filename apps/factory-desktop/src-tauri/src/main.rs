@@ -130,6 +130,7 @@ fn run_local_service(
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let service = start_local_service()?;
             app.manage(service);

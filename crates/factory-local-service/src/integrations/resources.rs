@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AppState,
     integrations::{
-        ApiError, api_error, get_connection,
+        ApiError, api_error,
         cloudflare::load_cloudflare_tokens,
         github::load_github_tokens,
     },

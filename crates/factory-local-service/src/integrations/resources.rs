@@ -203,7 +203,19 @@ async fn verify_cloudflare_resources(
     let allowed = chetap_factory_provider_cloudflare::CloudflareOAuthClient::capabilities_for_scopes(
         &connection.granted_scopes,
     );
-    let mut capabilities = Vec::new();
+    let mut capabilities = allowed
+        .iter()
+        .copied()
+        .filter(|capability| {
+            matches!(
+                capability,
+                ProviderCapability::CloudflareDeployWorkers
+                    | ProviderCapability::CloudflareDeployPages
+                    | ProviderCapability::CloudflareManageDns
+                    | ProviderCapability::CloudflareManageTunnels
+            )
+        })
+        .collect::<Vec<_>>();
     let mut unique = HashSet::new();
 
     for resource in resources {

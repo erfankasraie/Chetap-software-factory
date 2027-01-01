@@ -107,6 +107,55 @@ type PageResult<T> = {
   total_pages?: number;
 };
 
+type LocalProject = {
+  id: string;
+  name: string;
+  root_path: string;
+  created_at_unix: number;
+  manifest_status: "ready" | "unavailable";
+  manifest_error?: string | null;
+  components: { key: string; name: string }[];
+};
+
+type ExecutionProfile = "build" | "quick" | "full" | "lint" | "integration";
+
+type PlannedExecution = {
+  plan_id: string;
+  project_id: string;
+  project_name: string;
+  component_key: string;
+  component_name: string;
+  profile: ExecutionProfile;
+  manifest_digest: string;
+  expires_at_unix: number;
+  steps: {
+    id: string;
+    tool: string;
+    program: string;
+    arguments: string[];
+    working_directory: string;
+    timeout_seconds: number;
+  }[];
+};
+
+type ExecutionResult = {
+  manifest_digest: string;
+  component_key: string;
+  profile: ExecutionProfile;
+  total_steps: number;
+  successful: boolean;
+  steps: {
+    id: string;
+    tool: string;
+    outcome: "passed" | "failed" | "timed_out";
+    exit_code?: number | null;
+    elapsed_ms: number;
+    stdout: string;
+    stderr: string;
+    output_truncated: boolean;
+  }[];
+};
+
 type SessionBootstrap = {
   session_token: string;
 };
@@ -231,8 +280,42 @@ export function IntegrationsPanel() {
   const [accounts, setAccounts] = useState<Record<string, CloudflareAccount[]>>({});
   const [zones, setZones] = useState<Record<string, CloudflareZone[]>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [projects, setProjects] = useState<LocalProject[]>([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [selectedComponentKey, setSelectedComponentKey] = useState("");
+  const [selectedExecutionProfile, setSelectedExecutionProfile] = useState<ExecutionProfile>("quick");
+  const [executionPlan, setExecutionPlan] = useState<PlannedExecution | null>(null);
+  const [executionResult, setExecutionResult] = useState<ExecutionResult | null>(null);
+  const [executionConfirmed, setExecutionConfirmed] = useState(false);
+  const [executionBusy, setExecutionBusy] = useState<"plan" | "run" | null>(null);
 
   const connections = snapshot?.connections ?? [];
+  const selectedProject = projects.find((project) => project.id === selectedProjectId);
+  const selectedComponent = selectedProject?.components.find(
+    (component) => component.key === selectedComponentKey,
+  ) ?? selectedProject?.components[0];
+  const loadProjects = useCallback(async () => {
+    setProjectsLoading(true);
+    try {
+      const data = await api<{ projects: LocalProject[] }>("/api/v1/projects");
+      setProjects(data.projects);
+      setSelectedProjectId((current) =>
+        current && data.projects.some((project) => project.id === current)
+          ? current
+          : data.projects[0]?.id ?? "",
+      );
+      setSelectedComponentKey("");
+      setExecutionPlan(null);
+      setExecutionResult(null);
+      setExecutionConfirmed(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "دریافت فهرست پروژه‌های محلی ناموفق بود.");
+    } finally {
+      setProjectsLoading(false);
+    }
+  }, []);
+
   const refresh = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
     try {
@@ -255,7 +338,8 @@ export function IntegrationsPanel() {
 
   useEffect(() => {
     void refresh(true);
-  }, [refresh]);
+    void loadProjects();
+  }, [refresh, loadProjects]);
 
   useEffect(() => {
     if (!deviceFlow) return;
@@ -362,6 +446,60 @@ export function IntegrationsPanel() {
       if (timer) clearTimeout(timer);
     };
   }, [cloudflareWaitingSince]);
+
+  const createExecutionPlan = async () => {
+    if (!selectedProject || !selectedComponent) return;
+    setExecutionBusy("plan");
+    setError(null);
+    setNotice(null);
+    setExecutionResult(null);
+    setExecutionConfirmed(false);
+    try {
+      const plan = await api<PlannedExecution>("/api/v1/execution/plans", {
+        method: "POST",
+        body: JSON.stringify({
+          project_id: selectedProject.id,
+          component: selectedComponent.key,
+          profile: selectedExecutionProfile,
+        }),
+      });
+      setExecutionPlan(plan);
+      setNotice("Plan آماده شد. هیچ فرایندی هنوز اجرا نشده است.");
+    } catch (cause) {
+      setExecutionPlan(null);
+      setError(cause instanceof Error ? cause.message : "ساخت Plan اجرا ناموفق بود.");
+    } finally {
+      setExecutionBusy(null);
+    }
+  };
+
+  const runExecutionPlan = async () => {
+    if (!executionPlan || !executionConfirmed) return;
+    setExecutionBusy("run");
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api<ExecutionResult>(
+        "/api/v1/execution/plans/" + encodeURIComponent(executionPlan.plan_id) + "/execute",
+        {
+          method: "POST",
+          body: JSON.stringify({ confirmed: true }),
+        },
+      );
+      setExecutionResult(result);
+      setExecutionPlan(null);
+      setExecutionConfirmed(false);
+      setNotice(
+        result.successful
+          ? "اجرای محلی با موفقیت تمام شد."
+          : "اجرا پایان یافت اما حداقل یک مرحله ناموفق بود.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "اجرای محلی ناموفق بود.");
+    } finally {
+      setExecutionBusy(null);
+    }
+  };
 
   const startGitHub = async () => {
     setBusy("github");

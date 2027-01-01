@@ -18,11 +18,11 @@ mapfile -t invalid_files < <(
   find tests/conformance/invalid -type f -name '*.yaml' -print | sort
 )
 
-(("${#valid_files[@]}" > 0)) || {
+((${#valid_files[@]} > 0)) || {
   echo "No positive conformance fixtures found." >&2
   exit 1
 }
-(("${#invalid_files[@]}" > 0)) || {
+((${#invalid_files[@]} > 0)) || {
   echo "No negative conformance fixtures found." >&2
   exit 1
 }

@@ -243,13 +243,16 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
     let argv = command.argv.iter().map(String::as_str).collect::<Vec<_>>();
     let allowed = match argv.as_slice() {
         ["docker", "build", "--file", dockerfile, "--tag", image_tag, context] => {
+            let tag_name = image_tag.strip_suffix(":ci").unwrap_or_default();
             safe_relative_path(dockerfile)
                 && safe_relative_path(context)
-                && image_tag.ends_with(":ci")
+                && !tag_name.is_empty()
                 && image_tag.len() <= 160
-                && image_tag
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_' | b'.' | b'/' | b':'))
+                && tag_name.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(byte, b'-' | b'_' | b'.' | b'/')
+                })
         }
         ["cargo", "build", "--locked", "--all-targets"]
         | ["cargo", "test", "--locked", "--all-targets"]

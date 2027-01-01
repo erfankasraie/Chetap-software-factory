@@ -1,5 +1,6 @@
 "use client";
 
+import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useState } from "react";
@@ -19,6 +20,7 @@ export function AppUpdatePanel() {
   const [message, setMessage] = useState("برای دریافت وضعیت نسخه، بررسی را اجرا کنید.");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const [runtimeSupported, setRuntimeSupported] = useState<boolean | null>(null);
 
   const checkForUpdates = useCallback(async () => {
     if (!UPDATER_ENABLED || !isTauriRuntime()) return;
@@ -47,9 +49,26 @@ export function AppUpdatePanel() {
   }, []);
 
   useEffect(() => {
-    if (UPDATER_ENABLED && isTauriRuntime()) {
-      void checkForUpdates();
-    }
+    if (!UPDATER_ENABLED || !isTauriRuntime()) return;
+    let active = true;
+    void invoke<boolean>("supports_in_app_updates")
+      .then((supported) => {
+        if (!active) return;
+        setRuntimeSupported(supported);
+        if (supported) {
+          void checkForUpdates();
+        } else {
+          setMessage("به‌روزرسانی درون‌برنامه‌ای Linux فقط برای AppImage فعال است؛ نسخه‌های DEB و RPM را باید با بسته جدید جایگزین کنید.");
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setRuntimeSupported(false);
+        setError(cause instanceof Error ? cause.message : "بررسی نوع نصب ناموفق بود.");
+      });
+    return () => {
+      active = false;
+    };
   }, [checkForUpdates]);
 
   const installUpdate = async () => {
@@ -87,6 +106,16 @@ export function AppUpdatePanel() {
   };
 
   if (!UPDATER_ENABLED || !isTauriRuntime()) return null;
+  if (runtimeSupported === null) {
+    return (
+      <section className="update-panel" aria-live="polite">
+        <div className="update-copy">
+          <span className="update-icon" aria-hidden="true">↻</span>
+          <div><strong>به‌روزرسانی Chetap Factory</strong><p>در حال بررسی پشتیبانی به‌روزرسانی برای نوع نصب…</p></div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="update-panel" aria-live="polite">

@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    integrations::{ApiError, PendingExecutionPlan, api_error, unix_now},
+    integrations::{ApiError, api_error, unix_now},
 };
 
 const PLAN_LIFETIME_SECONDS: i64 = 300;

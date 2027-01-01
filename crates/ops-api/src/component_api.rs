@@ -81,7 +81,16 @@ async fn list_components(
                     'root_path', component.root_path,
                     'kind', component.kind,
                     'manifest_version', component.manifest_version,
-                    'manifest', component.manifest,
+                    'name', component.manifest->>'name',
+                    'description', component.manifest->>'description',
+                    'operational_status', component.manifest->>'operational_status',
+                    'trigger_paths', COALESCE(component.manifest->'trigger_paths', '[]'::jsonb),
+                    'profiles', COALESCE((
+                        SELECT json_agg(profile.key ORDER BY profile.key)
+                        FROM jsonb_object_keys(COALESCE(component.manifest->'profiles', '{}'::jsonb)) AS profile(key)
+                    ), '[]'::json),
+                    'build_step_count', jsonb_array_length(COALESCE(component.manifest->'build', '[]'::jsonb)),
+                    'manual_gates', COALESCE(component.manifest->'manual_gates', '[]'::jsonb),
                     'repository', repository.full_name,
                     'default_branch', repository.default_branch,
                     'repository_available', repository.available,
@@ -391,7 +400,9 @@ async fn analyze_component_impact(
     let _viewer = auth::authenticate(&headers, &state.pool).await?;
     if input.repository_full_name.trim().is_empty()
         || input.repository_full_name.len() > 255
+        || input.changed_paths.is_empty()
         || input.changed_paths.len() > 500
+        || input.changed_paths.iter().any(|path| path.len() > 1_024)
     {
         return Err(auth::error(
             StatusCode::BAD_REQUEST,
@@ -407,6 +418,37 @@ async fn analyze_component_impact(
             "The built-in component manifest failed validation.",
         )
     })?;
+
+    let catalog_state = sqlx::query_as::<_, (String, String)>(
+        "SELECT manifest_version, manifest_sha256
+         FROM ops_component_catalog_state
+         WHERE id = 1",
+    )
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "component_catalog_unavailable",
+            "Could not verify the component catalog version.",
+        )
+    })?;
+
+    let expected_digest = components::builtin_manifest_digest();
+    let catalog_matches = catalog_state
+        .as_ref()
+        .map(|(version, digest)| {
+            version == &manifest.manifest_version && digest == &expected_digest
+        })
+        .unwrap_or(false);
+    if !catalog_matches {
+        return Err(auth::error(
+            StatusCode::CONFLICT,
+            "component_catalog_not_synced",
+            "The component catalog must be synchronized to the current manifest before impact analysis.",
+        ));
+    }
+
     let plan = components::calculate_impact(
         &manifest,
         &input.repository_full_name,

@@ -24,6 +24,7 @@ struct Config {
     docker_binary: PathBuf,
     project_directory: PathBuf,
     env_file: PathBuf,
+    override_directory: PathBuf,
     #[serde(default = "default_timeout")]
     command_timeout_seconds: u64,
     targets: Vec<Target>,
@@ -163,6 +164,7 @@ fn load(path: &Path) -> Result<Config, String> {
     if !c.socket_path.is_absolute()
         || !c.project_directory.is_absolute()
         || !c.docker_binary.is_absolute()
+        || !c.override_directory.is_absolute()
         || !c.docker_binary.is_file()
         || !Path::new(TIMEOUT).is_file()
         || !c.env_file.is_file()
@@ -223,6 +225,17 @@ fn compose_args(c: &Config, t: &Target) -> Vec<String> {
     for p in &t.profiles {
         a.push("--profile".into());
         a.push(p.clone());
+    }
+    // Include every persisted unit override so every Compose invocation sees
+    // the same effective image assignments as the production deploy script.
+    for release in &c.targets {
+        let override_path = c
+            .override_directory
+            .join(format!("{}.yaml", release.release_unit));
+        if override_path.is_file() {
+            a.push("-f".into());
+            a.push(override_path.to_string_lossy().into_owned());
+        }
     }
     a
 }
@@ -314,47 +327,56 @@ fn tag(c: &Config, t: &Target, id: &str) -> Result<String, String> {
     docker(c, &["image".into(), "tag".into(), id.into(), name.clone()])?;
     Ok(name)
 }
-struct TempOverride(PathBuf);
-impl Drop for TempOverride {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-fn override_file(
+fn write_persistent_override(
     c: &Config,
     t: &Target,
     request: &str,
     image: &str,
-) -> Result<TempOverride, String> {
+) -> Result<(), String> {
     if !request_id(request) {
         return Err("invalid_request_id".into());
     }
-    let dir = c.socket_path.parent().ok_or("invalid_socket_path")?;
-    fs::create_dir_all(dir).map_err(|_| "runtime_dir_unavailable")?;
-    let path = dir.join(format!("release-{request}.yaml"));
+    fs::create_dir_all(&c.override_directory).map_err(|_| "override_directory_unavailable")?;
+    let path = c
+        .override_directory
+        .join(format!("{}.yaml", t.release_unit));
+    let temp = c.override_directory.join(format!(
+        ".{}.{}.tmp",
+        t.release_unit, request
+    ));
     let yaml = format!(
-        "services:\n  {}:\n    image: {}\n    pull_policy: never\n",
+        "services:\\n  {}:\\n    image: {}\\n    pull_policy: never\\n",
         t.service,
         serde_json::to_string(image).map_err(|_| "yaml_encode_failed")?
     );
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|_| "override_create_failed")?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))
-        .map_err(|_| "override_permissions_failed")?;
-    file.write_all(yaml.as_bytes())
-        .map_err(|_| "override_write_failed")?;
-    Ok(TempOverride(path))
+    let result = (|| {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .map_err(|_| "override_create_failed")?;
+        file.set_permissions(fs::Permissions::from_mode(0o640))
+            .map_err(|_| "override_permissions_failed")?;
+        file.write_all(yaml.as_bytes())
+            .map_err(|_| "override_write_failed")?;
+        file.sync_all().map_err(|_| "override_sync_failed")?;
+        fs::rename(&temp, &path).map_err(|_| "override_replace_failed")?;
+        fs::File::open(&c.override_directory)
+            .and_then(|directory| directory.sync_all())
+            .map_err(|_| "override_directory_sync_failed")?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
 }
+
 fn apply(c: &Config, t: &Target, req: &str, id: &str) -> Result<(), String> {
     let image = tag(c, t, id)?;
-    let temp = override_file(c, t, req, &image)?;
+    write_persistent_override(c, t, req, &image)?;
     let mut args = compose_args(c, t);
     args.extend([
-        "-f".into(),
-        temp.0.to_string_lossy().into_owned(),
         "up".into(),
         "-d".into(),
         "--no-deps".into(),
@@ -373,6 +395,7 @@ fn apply(c: &Config, t: &Target, req: &str, id: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
 fn wait_health(c: &Config, t: &Target, expected: &str) -> Result<Container, String> {
     let until = Instant::now() + Duration::from_secs(t.health_timeout_seconds);
     loop {
@@ -605,6 +628,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let c = Arc::new(load(&config_path).map_err(|e| format!("Broker config rejected: {e}"))?);
     let dir = c.socket_path.parent().ok_or("Invalid socket path")?;
     fs::create_dir_all(dir)?;
+    fs::create_dir_all(&c.override_directory)?;
+    fs::set_permissions(
+        &c.override_directory,
+        fs::Permissions::from_mode(0o750),
+    )?;
     if let Ok(m) = fs::symlink_metadata(&c.socket_path) {
         if !m.file_type().is_socket() {
             return Err("Refusing to replace non-socket path".into());

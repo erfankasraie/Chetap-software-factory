@@ -53,7 +53,7 @@ sudo --preserve-env=OPS_AGENT_ENROLLMENT_TOKEN -u chetap-ops-agent \
 unset OPS_AGENT_ENROLLMENT_TOKEN
 ```
 
-Replace the example API URL and inventory name with the values for the host. Do not put the enrollment token in command-line arguments. Enrollment stores a 32-byte Ed25519 private key as `agent-key.bin` with mode `0600`; the state directory is forced to `0700`, and the state file is written atomically with mode `0600`. Only the public key is sent to Ops.
+Replace the example API URL and inventory name with the values for the host. Do not put the enrollment token in command-line arguments. Enrollment stores a 32-byte Ed25519 private key as `agent-key.bin` with mode `0600`; a newly created state directory is made with mode `0700`, while an existing directory must already be owner-only or enrollment stops without changing its permissions. The state file is written atomically with mode `0600`. Only the public key is sent to Ops.
 
 ## Run continuously with systemd
 

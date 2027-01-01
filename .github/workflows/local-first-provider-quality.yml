@@ -3,7 +3,8 @@ name: Local-first provider quality
 on:
   push:
     branches:
-      - feat/local-first-software-factory
+      - main
+  workflow_dispatch:
   pull_request:
     branches:
       - main
@@ -70,8 +71,34 @@ jobs:
           -- -D warnings
 
   desktop:
-    name: Tauri Desktop Shell (Linux)
-    runs-on: ubuntu-latest
+    name: Tauri Desktop (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux (x86_64)
+            os: ubuntu-22.04
+            bundles: deb,appimage,rpm
+            artifact_name: linux-x64
+            artifact_path: apps/factory-desktop/src-tauri/target/release/bundle/
+          - platform: Windows
+            os: windows-latest
+            bundles: msi,nsis
+            artifact_name: windows
+            artifact_path: |
+              apps/factory-desktop/src-tauri/target/release/bundle/msi/*.msi
+              apps/factory-desktop/src-tauri/target/release/bundle/nsis/*.exe
+          - platform: macOS (Apple Silicon)
+            os: macos-26
+            bundles: dmg
+            artifact_name: macos-arm64
+            artifact_path: apps/factory-desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          - platform: macOS (Intel)
+            os: macos-26-intel
+            bundles: dmg
+            artifact_name: macos-x64
+            artifact_path: apps/factory-desktop/src-tauri/target/release/bundle/dmg/*.dmg
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -79,12 +106,17 @@ jobs:
           ref: ${{ github.event_name == 'push' && github.ref || github.sha }}
 
       - name: Install Tauri Linux prerequisites
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
             pkg-config libdbus-1-dev libwebkit2gtk-4.1-dev \
             build-essential curl wget file libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev
+            libayatana-appindicator3-dev librsvg2-dev rpm patchelf libfuse2
+
+      - name: Install Windows NSIS bundler
+        if: runner.os == 'Windows'
+        run: choco install nsis -y --no-progress
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
@@ -97,15 +129,18 @@ jobs:
           node-version: 22
 
       - name: Build the static Console frontend
+        working-directory: apps/factory-console
         run: |
-          npm --prefix apps/factory-console install --no-audit --no-fund --no-package-lock
-          npm --prefix apps/factory-console run build
+          npm install --no-audit --no-fund --no-package-lock
+          npm run build
 
       - name: Install Tauri CLI
-        run: npm --prefix apps/factory-desktop install --no-audit --no-fund --no-package-lock
+        working-directory: apps/factory-desktop
+        run: npm install --no-audit --no-fund --no-package-lock
 
       - name: Generate platform app icons
-        run: npm --prefix apps/factory-desktop run tauri -- icon ./app-icon.svg
+        working-directory: apps/factory-desktop
+        run: npm run tauri -- icon ./app-icon.svg
 
       - name: Check Tauri Rust formatting
         run: cargo fmt --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all -- --check
@@ -116,8 +151,17 @@ jobs:
       - name: Run Tauri desktop Clippy
         run: cargo clippy --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      - name: Build Debian desktop bundle
-        run: npm --prefix apps/factory-desktop run build -- --bundles deb
+      - name: Build platform desktop bundles
+        working-directory: apps/factory-desktop
+        run: npm run build -- --bundles ${{ matrix.bundles }}
+
+      - name: Upload unsigned desktop installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: chetap-factory-${{ matrix.artifact_name }}-${{ github.sha }}
+          path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
+          retention-days: 14
 
   console:
     name: Factory Integrations Console

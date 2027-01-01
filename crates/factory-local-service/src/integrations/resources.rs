@@ -115,7 +115,9 @@ async fn verify_github_resources(
                 let installation_id = resource
                     .parent_id
                     .as_deref()
-                    .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "repository_parent_required"))?
+                    .ok_or_else(|| {
+                        api_error(StatusCode::BAD_REQUEST, "repository_parent_required")
+                    })?
                     .parse::<u64>()
                     .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_installation_id"))?;
                 let installation = installation_map
@@ -200,7 +202,8 @@ async fn verify_cloudflare_resources(
         )
     })?;
     let tokens = load_cloudflare_tokens(state, client, connection).await?;
-    let allowed = chetap_factory_provider_cloudflare::CloudflareOAuthClient::capabilities_for_scopes(
+    let allowed =
+        chetap_factory_provider_cloudflare::CloudflareOAuthClient::capabilities_for_scopes(
         &connection.granted_scopes,
     );
     // Capabilities reflect provider grants, while the selected resource list

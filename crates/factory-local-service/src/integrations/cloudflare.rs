@@ -89,7 +89,7 @@ pub(crate) async fn cloudflare_callback(
         return callback_response(false);
     };
     let Some(pending) = state.pending_cloudflare.lock().await.remove(received_state) else {
-        return Html(callback_html(false));
+        return callback_response(false);
     };
 
     if query.error.is_some() || query.error_description.is_some() {
@@ -218,17 +218,17 @@ fn callback_response(success: bool) -> Response {
         "no-cache".parse().expect("static header"),
     );
     response.headers_mut().insert(
-        header::REFERRER_POLICY,
-        "no-referrer".parse().expect("static header"),
+        axum::http::header::HeaderName::from_static("referrer-policy"),
+        axum::http::HeaderValue::from_static("no-referrer"),
     );
     response
 }
 
 fn callback_html(success: bool) -> &'static str {
     if success {
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cloudflare connected</title><body style="font-family:system-ui;max-width:34rem;margin:4rem auto;padding:1rem"><h1>Cloudflare connected</h1><p>You can close this window and return to Chetap Software Factory.</p><script>window.close()</script></body></html>"#
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cloudflare connected</title><body style="font-family:system-ui;max-width:34rem;margin:4rem auto;padding:1rem"><h1>Cloudflare connected</h1><p>You can close this window and return to Chetap Software Factory.</p><script>window.close()</script></body></html>"#
     } else {
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connection not completed</title><body style="font-family:system-ui;max-width:34rem;margin:4rem auto;padding:1rem"><h1>Connection not completed</h1><p>Return to Chetap Software Factory and try connecting again. No access token was shown in this page.</p></body></html>"#
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connection not completed</title><body style="font-family:system-ui;max-width:34rem;margin:4rem auto;padding:1rem"><h1>Connection not completed</h1><p>Return to Chetap Software Factory and try connecting again. No access token was shown in this page.</p></body></html>"#
     }
 }
 

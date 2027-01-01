@@ -538,6 +538,34 @@ fn validate_selection(
             return Err(FactoryCoreError::InvalidProviderMetadata);
         }
     }
+
+    // Child resources are meaningful only while their selected parent remains
+    // selected. This keeps capability/resource selection coherent after reload.
+    for resource in resources {
+        let required_parent = match resource.kind {
+            ProviderResourceKind::GitHubRepository => {
+                Some(ProviderResourceKind::GitHubInstallation)
+            }
+            ProviderResourceKind::CloudflareZone
+            | ProviderResourceKind::CloudflarePagesProject
+            | ProviderResourceKind::CloudflareWorker => {
+                Some(ProviderResourceKind::CloudflareAccount)
+            }
+            ProviderResourceKind::GitHubInstallation
+            | ProviderResourceKind::CloudflareAccount => None,
+        };
+
+        match (required_parent, resource.parent_id.as_deref()) {
+            (None, None) => {}
+            (None, Some(_)) => return Err(FactoryCoreError::InvalidProviderMetadata),
+            (Some(_), None) => return Err(FactoryCoreError::InvalidProviderMetadata),
+            (Some(parent_kind), Some(parent_id)) => {
+                if !resource_ids.contains(&(parent_kind, parent_id)) {
+                    return Err(FactoryCoreError::InvalidProviderMetadata);
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -606,22 +634,44 @@ mod tests {
         resource_kind: ProviderResourceKind,
         capability: ProviderCapability,
     ) -> ProviderConnectionDraft {
+        let mut resources = Vec::new();
+        let parent = match resource_kind {
+            ProviderResourceKind::GitHubRepository => Some((
+                ProviderResourceKind::GitHubInstallation,
+                "installation-123",
+            )),
+            ProviderResourceKind::CloudflareZone => Some((
+                ProviderResourceKind::CloudflareAccount,
+                "account-123",
+            )),
+            _ => None,
+        };
+        if let Some((kind, external_id)) = parent {
+            resources.push(ProviderResource {
+                kind,
+                external_id: external_id.to_owned(),
+                display_name: "Selected parent".to_owned(),
+                parent_id: None,
+            });
+        }
+        resources.push(ProviderResource {
+            kind: resource_kind,
+            external_id: "resource-123".to_owned(),
+            display_name: "Selected resource".to_owned(),
+            parent_id: parent.map(|(_, external_id)| external_id.to_owned()),
+        });
+
         ProviderConnectionDraft {
             provider,
             external_account_id: account_id.to_owned(),
             display_name: "Developer Account".to_owned(),
             granted_scopes: if provider == ProviderKind::Cloudflare {
-                vec!["account:read".to_owned(), "zone:read".to_owned()]
+                vec!["account.read".to_owned(), "zone.read".to_owned()]
             } else {
                 Vec::new()
             },
             capabilities: vec![capability],
-            resources: vec![ProviderResource {
-                kind: resource_kind,
-                external_id: "resource-123".to_owned(),
-                display_name: "Selected resource".to_owned(),
-                parent_id: None,
-            }],
+            resources,
             credential_ref: CredentialRef::generate(),
             expires_at_unix: Some(1_900_000_000),
             has_refresh_token: true,

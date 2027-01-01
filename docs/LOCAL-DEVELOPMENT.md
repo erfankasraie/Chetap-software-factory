@@ -80,7 +80,8 @@ Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail. The scr
 - API liveness, PostgreSQL, Redis, and migration-backed readiness.
 - Owner bootstrap is one-time; password login and authenticated identity work.
 - Failed login attempts are reset by a successful login; the sixth unsuccessful attempt in the same 15-minute identity window is throttled with HTTP 429, including a case/whitespace-normalized identifier. Eight concurrent attempts for a separate identity must yield exactly five HTTP 401 responses and three HTTP 429 responses.
-- Private inventory and Audit endpoints reject unauthenticated requests.
+- Private repository inventory, GitHub integration status, and Audit endpoints reject unauthenticated requests.
+- With GitHub App settings blank, repository inventory is empty, status is disconnected, and sync is rejected. Repository pagination is clamped to a maximum of 100 records per request and a maximum offset of 4,900.
 - The Owner can read the allow-listed Audit event feed; event metadata and actor IDs are not returned.
 - The authenticated Console renders live host/Agent telemetry and recent Audit events server-side.
 - An authenticated Owner can issue a one-time Agent token.

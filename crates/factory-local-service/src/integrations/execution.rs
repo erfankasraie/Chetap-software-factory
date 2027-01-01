@@ -22,6 +22,9 @@ const PLAN_LIFETIME_SECONDS: i64 = 300;
 const MAX_PENDING_PLANS: usize = 10;
 const MAX_PLAN_STEPS: usize = 64;
 const MAX_RETURNED_OUTPUT_BYTES_PER_STREAM: usize = 32 * 1024;
+const MAX_PLAN_SUMMARY_BYTES: usize = 256 * 1024;
+const MAX_PLAN_SCAN_ENTRIES: usize = 25_000;
+const MAX_PLAN_MATCHED_PATHS: usize = 2_048;
 
 pub(crate) struct PendingExecutionPlan {
     pub(crate) project_id: String,
@@ -180,7 +183,12 @@ pub(crate) async fn execution_plan_create(
 
     let (workspace_root, manifest) = load_project_manifest(&project)
         .map_err(|_| api_error(StatusCode::UNPROCESSABLE_ENTITY, "manifest_unavailable"))?;
-    let executor = LocalExecutor::default();
+    let planning_policy = ExecutionPolicy {
+        max_workspace_entries_to_scan: MAX_PLAN_SCAN_ENTRIES,
+        max_matched_paths: MAX_PLAN_MATCHED_PATHS,
+        ..ExecutionPolicy::default()
+    };
+    let executor = LocalExecutor::new(planning_policy);
     let plan = executor
         .plan(&manifest, &workspace_root, &request.component, profile)
         .map_err(|_| api_error(StatusCode::UNPROCESSABLE_ENTITY, "execution_plan_invalid"))?;
@@ -192,29 +200,52 @@ pub(crate) async fn execution_plan_create(
         ));
     }
 
+    let mut summaries = Vec::with_capacity(plan.steps().len());
+    let mut summary_bytes = 0usize;
+    for step in plan.steps() {
+        let id = step.id().to_owned();
+        let tool = format!("{:?}", step.tool());
+        let program = step.program().to_owned();
+        let working_directory = step
+            .working_directory()
+            .to_string_lossy()
+            .into_owned();
+        summary_bytes = summary_bytes
+            .saturating_add(id.len())
+            .saturating_add(tool.len())
+            .saturating_add(program.len())
+            .saturating_add(working_directory.len());
+        let mut arguments = Vec::with_capacity(step.arguments().len());
+        for argument in step.arguments() {
+            let argument = argument.to_string_lossy().into_owned();
+            summary_bytes = summary_bytes.saturating_add(argument.len());
+            if summary_bytes > MAX_PLAN_SUMMARY_BYTES {
+                return Err(api_error(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "execution_plan_too_large",
+                ));
+            }
+            arguments.push(argument);
+        }
+        if summary_bytes > MAX_PLAN_SUMMARY_BYTES {
+            return Err(api_error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "execution_plan_too_large",
+            ));
+        }
+        summaries.push(PlannedStepSummary {
+            id,
+            tool,
+            program,
+            arguments,
+            working_directory,
+            timeout_seconds: step.timeout_seconds(),
+        });
+    }
+
     let now = unix_now()?;
     let expires_at_unix = now.saturating_add(PLAN_LIFETIME_SECONDS);
     let plan_id = Uuid::new_v4().to_string();
-
-    let summaries = plan
-        .steps()
-        .iter()
-        .map(|step| PlannedStepSummary {
-            id: step.id().to_owned(),
-            tool: format!("{:?}", step.tool()),
-            program: step.program().to_owned(),
-            arguments: step
-                .arguments()
-                .iter()
-                .map(|argument| argument.to_string_lossy().into_owned())
-                .collect(),
-            working_directory: step
-                .working_directory()
-                .to_string_lossy()
-                .into_owned(),
-            timeout_seconds: step.timeout_seconds(),
-        })
-        .collect();
 
     {
         let mut pending = state.pending_execution_plans.lock().await;

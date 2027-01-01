@@ -250,21 +250,25 @@ async fn local_origin_guard(
         return StatusCode::FORBIDDEN.into_response();
     }
 
+    let is_oauth_callback = request.uri().path() == "/oauth/cloudflare/callback";
     let origin = request
         .headers()
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok());
 
-    if let Some(origin) = origin {
-        if !config.allowed_origins.contains(origin) {
+    // The top-level OAuth redirect originates from Cloudflare, not the local
+    // console. It is protected by one-time state + PKCE validation in handler.
+    if !is_oauth_callback {
+        if let Some(origin) = origin {
+            if !config.allowed_origins.contains(origin) {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+        } else if request.method() != Method::GET
+            && request.method() != Method::HEAD
+            && request.method() != Method::OPTIONS
+        {
             return StatusCode::FORBIDDEN.into_response();
         }
-    } else if request.method() != Method::GET
-        && request.method() != Method::HEAD
-        && request.method() != Method::OPTIONS
-        && request.uri().path() != "/oauth/cloudflare/callback"
-    {
-        return StatusCode::FORBIDDEN.into_response();
     }
 
     next.run(request).await

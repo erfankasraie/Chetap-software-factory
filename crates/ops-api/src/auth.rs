@@ -44,6 +44,66 @@ struct LoginRequest {
     password: String,
 }
 
+const LOGIN_FAILURE_LIMIT: i32 = 5;
+
+async fn login_is_rate_limited(pool: &PgPool, identifier_hash: &[u8]) -> ApiResult<bool> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(
+            SELECT 1
+            FROM ops_login_rate_limits
+            WHERE identifier_hash = $1
+              AND window_started_at > now() - interval '15 minutes'
+              AND attempt_count >= $2
+        )",
+    )
+    .bind(identifier_hash)
+    .bind(LOGIN_FAILURE_LIMIT)
+    .fetch_one(pool)
+    .await
+    .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "rate_limit_unavailable", "Login protection is temporarily unavailable."))
+}
+
+async fn record_login_failure(pool: &PgPool, identifier_hash: &[u8]) -> ApiResult<()> {
+    sqlx::query(
+        "INSERT INTO ops_login_rate_limits (identifier_hash, attempt_count, window_started_at)
+         VALUES ($1, 1, now())
+         ON CONFLICT (identifier_hash) DO UPDATE SET
+            attempt_count = CASE
+                WHEN ops_login_rate_limits.window_started_at <= now() - interval '15 minutes' THEN 1
+                ELSE ops_login_rate_limits.attempt_count + 1
+            END,
+            window_started_at = CASE
+                WHEN ops_login_rate_limits.window_started_at <= now() - interval '15 minutes' THEN now()
+                ELSE ops_login_rate_limits.window_started_at
+            END,
+            updated_at = now()",
+    )
+    .bind(identifier_hash)
+    .execute(pool)
+    .await
+    .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "rate_limit_unavailable", "Login protection is temporarily unavailable."))?;
+
+    // Opportunistically remove old identifiers so random, failed login names
+    // cannot grow this table forever.
+    sqlx::query(
+        "DELETE FROM ops_login_rate_limits
+         WHERE updated_at < now() - interval '24 hours'",
+    )
+    .execute(pool)
+    .await
+    .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "rate_limit_cleanup_failed", "Login protection cleanup is temporarily unavailable."))?;
+
+    Ok(())
+}
+
+fn burn_password_hash_work(password: &str) -> ApiResult<()> {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|_| ())
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "password_hash_failed", "Could not verify the supplied credentials."))
+}
+
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/auth/bootstrap", post(bootstrap))
@@ -232,6 +292,15 @@ async fn login(
     Json(input): Json<LoginRequest>,
 ) -> ApiResult<Json<Value>> {
     let email = input.email.trim().to_lowercase();
+    if email.is_empty() || email.len() > 254 || input.password.is_empty() || input.password.len() > 256 {
+        return Err(error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Email or password is incorrect."));
+    }
+
+    let identifier_hash = digest(&email);
+    if login_is_rate_limited(&state.pool, &identifier_hash).await? {
+        return Err(error(StatusCode::TOO_MANY_REQUESTS, "login_rate_limited", "Too many failed login attempts. Try again in 15 minutes."));
+    }
+
     let user = sqlx::query_as::<_, (Uuid, String, String)>(
         "SELECT id, display_name, password_hash
          FROM ops_users
@@ -243,12 +312,17 @@ async fn login(
     .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "database_error", "Could not query operator credentials."))?;
 
     let Some((user_id, display_name, encoded_hash)) = user else {
+        // Make unknown accounts take password-hashing work comparable to a
+        // real password verification, reducing account-enumeration signals.
+        burn_password_hash_work(&input.password)?;
+        record_login_failure(&state.pool, &identifier_hash).await?;
         return Err(error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Email or password is incorrect."));
     };
 
     let parsed_hash = PasswordHash::new(&encoded_hash)
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "password_hash_invalid", "The stored credential cannot be verified."))?;
     if Argon2::default().verify_password(input.password.as_bytes(), &parsed_hash).is_err() {
+        record_login_failure(&state.pool, &identifier_hash).await?;
         return Err(error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Email or password is incorrect."));
     }
 
@@ -265,6 +339,12 @@ async fn login(
     .execute(&mut *tx)
     .await
     .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "session_creation_failed", "Could not create the session."))?;
+
+    sqlx::query("DELETE FROM ops_login_rate_limits WHERE identifier_hash = $1")
+        .bind(&identifier_hash)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "rate_limit_reset_failed", "Could not reset login protection state."))?;
 
     sqlx::query("UPDATE ops_users SET last_login_at = now(), updated_at = now() WHERE id = $1")
         .bind(user_id)

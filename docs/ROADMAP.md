@@ -1,12 +1,14 @@
 # Chetap Ops — Implementation Roadmap
 
-## Foundation — in progress
+## Foundation — validation pending
 - [x] Establish product scope and architecture boundaries.
 - [x] Create the first RTL operations console shell.
 - [x] Add demo views for overview, previews, releases, and infrastructure.
 - [x] Bootstrap a Rust API with explicit liveness, readiness, and disconnected integration state.
-- [ ] Add automated format, test, and build workflows.
-- [ ] Add local Compose topology for console, API, PostgreSQL, and optional Redis.
+- [x] Add a manual quality workflow for format, test, lint, type-check, and build validation.
+- [x] Add local Compose topology for console, API, PostgreSQL, and optional Redis.
+- [ ] Commit and review npm and Cargo lockfiles for repeatable dependency resolution.
+- [ ] Execute the first manual quality workflow and local Compose smoke test.
 
 ## Milestone 1 — identity and inventory
 - GitHub App installation and repository inventory.

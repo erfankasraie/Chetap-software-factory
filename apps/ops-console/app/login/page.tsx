@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { loginAction } from "@/app/actions";
 import { getOpsUser } from "@/lib/ops-api";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "ورود به Chetap Ops",
   robots: { index: false, follow: false },
@@ -48,7 +50,7 @@ export default async function LoginPage({
           <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={256} placeholder="گذرواژه حساب" />
           <button className="button login-submit" type="submit">ورود امن</button>
         </form>
-        <p className="login-security-note">نشست ورود در Cookie امن و HttpOnly نگهداری می‌شود؛ توکن در کد مرورگر ذخیره نمی‌شود.</p>
+        <p className="login-security-note">توکن نشست فقط در Cookie با ویژگی HttpOnly نگهداری می‌شود و در کد یا حافظه مرورگر در دسترس نیست.</p>
       </section>
     </main>
   );

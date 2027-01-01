@@ -52,6 +52,7 @@ Treat Cloudflare's live `GET /oauth/scopes` response as the source of truth for 
 - Never put credentials in browser local storage, URLs, SQLite plaintext, repository files, environment dumps, process arguments, build/test child-process environments, logs, crash reports, or diagnostic bundles.
 - The local service owns token exchange, refresh, revocation, and provider API calls. The UI receives status and safe metadata, never raw tokens.
 - Use PKCE, state validation, strict callback binding to loopback, short callback lifetime, and one-time authorization transactions.
+- The local service creates a fresh process-local session secret on startup. The Console obtains it through a no-store bootstrap response available only to exact allowlisted Origins, keeps it in memory, and sends it in `x-chetap-session`; service restart invalidates the secret.
 - Redact authorization headers and token-shaped values at every logging boundary.
 - Disconnect removes local credentials and metadata; where supported, offer provider-side revocation and explain its result.
 - Handle expired/revoked credentials as Needs attention; never silently downgrade to weaker credentials.
@@ -93,4 +94,4 @@ The first Core slice now provides:
 - Token-set serialization into the secure credential store, zeroization of temporary serialized buffers, and opaque credential references in SQLite.
 - Explicit return of replaced/removed credential references so callers can delete the old keychain entries during reconnect/disconnect.
 
-The current code also contains GitHub Device Flow, Cloudflare PKCE exchange, local loopback API routes, token refresh, account/zone/repository discovery, parent-resource validation, disconnect, and a standalone Integrations Console. This is an implementation slice, not yet a release-ready integration: provider app registration, Cloudflare loopback redirect compatibility, format/build/test/Clippy, and a per-installation local session handshake still need validation.
+The current code also contains GitHub Device Flow, Cloudflare PKCE exchange, local loopback API routes, token refresh, account/zone/repository discovery, parent-resource validation, disconnect, and a standalone Integrations Console. This is an implementation slice, not yet a release-ready integration: provider app registration, Cloudflare loopback redirect compatibility, format/build/test/Clippy and end-to-end session/CSRF validation still need confirmation.

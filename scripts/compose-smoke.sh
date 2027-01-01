@@ -261,8 +261,9 @@ expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-s
 expect_status 401 "$api_url/api/v1/components" "$temp_dir/components-unauthenticated.json"
 expect_status 401 "$api_url/api/v1/jobs" "$temp_dir/jobs-unauthenticated.json"
 expect_status 401 "$api_url/api/v1/runners" "$temp_dir/runners-unauthenticated.json"
+runner_unauthenticated_enrollment_payload='{"host_id":"00000000-0000-0000-0000-000000000001","runner_name":"unauthenticated-smoke","allowed_profiles":["quick"],"max_parallel_jobs":1}'
 expect_status 401 "$api_url/api/v1/runners/enrollment-tokens" "$temp_dir/runner-enrollment-unauthenticated.json" \
-  -X POST -H 'content-type: application/json' --data-binary '{}'
+  -X POST -H 'content-type: application/json' --data-binary "$runner_unauthenticated_enrollment_payload"
 expect_status 401 "$api_url/api/v1/jobs" "$temp_dir/jobs-create-unauthenticated.json" \
   -X POST -H 'content-type: application/json' -H 'idempotency-key: smoke-job-unauthenticated-1' \
   --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"0123456789012345678901234567890123456789","changed_paths":["app/main.py"]}'

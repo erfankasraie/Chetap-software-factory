@@ -5,6 +5,7 @@ use reqwest::{Client, Url, header};
 use serde::Deserialize;
 use thiserror::Error;
 use url::Host;
+use zeroize::Zeroize;
 
 const AUTHORIZATION_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/auth";
 const TOKEN_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/token";
@@ -395,7 +396,7 @@ impl fmt::Debug for CloudflareTokenResponse {
 
 impl CloudflareTokenResponse {
     pub fn into_core_token_set(
-        self,
+        mut self,
         now_unix: i64,
     ) -> Result<ProviderTokenSet, CloudflareProviderError> {
         if self.access_token.is_empty() || self.token_type.is_empty() {
@@ -408,12 +409,22 @@ impl CloudflareTokenResponse {
             now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
         });
         Ok(ProviderTokenSet {
-            access_token: self.access_token,
-            refresh_token: self.refresh_token,
-            token_type: self.token_type,
+            access_token: std::mem::take(&mut self.access_token),
+            refresh_token: self.refresh_token.take(),
+            token_type: std::mem::take(&mut self.token_type),
             expires_at_unix,
             refresh_token_expires_at_unix,
         })
+    }
+}
+
+impl Drop for CloudflareTokenResponse {
+    fn drop(&mut self) {
+        self.access_token.zeroize();
+        if let Some(token) = self.refresh_token.as_mut() {
+            token.zeroize();
+        }
+        self.token_type.zeroize();
     }
 }
 

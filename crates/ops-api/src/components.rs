@@ -57,6 +57,7 @@ pub struct ImpactComponent {
     pub operational_status: String,
     pub recommended_profile: String,
     pub manual: bool,
+    pub manual_gates: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -130,6 +131,7 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
                 || component.kind.trim().is_empty()
                 || component.operational_status.trim().is_empty()
                 || component.trigger_paths.is_empty()
+                || component.trigger_paths.len() > 200
                 || component.trigger_paths.iter().any(|pattern| !valid_trigger_pattern(pattern))
                 || component.depends_on.len() > 30
                 || component.build.len() > 20
@@ -153,6 +155,7 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
             for (profile, commands) in &component.profiles {
                 if !matches!(profile.as_str(), "quick" | "full" | "lint" | "integration" | "release")
                     || commands.is_empty()
+                    || commands.len() > 30
                 {
                     return Err(format!("Component '{}' has an unsupported or empty profile.", component.key));
                 }
@@ -396,6 +399,7 @@ pub fn calculate_impact(
                     operational_status: component.operational_status.clone(),
                     recommended_profile: recommended_profile.clone(),
                     manual: component.kind == "manual_acceptance",
+                    manual_gates: component.manual_gates.clone(),
                 }
             })
         })

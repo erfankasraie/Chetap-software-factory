@@ -340,6 +340,20 @@ async fn list_hosts(
                 'architecture', h.architecture,
                 'status', h.status,
                 'last_heartbeat_at', h.last_heartbeat_at,
+                'last_heartbeat', (
+                    SELECT json_build_object(
+                        'sequence', hb.sequence,
+                        'received_at', hb.received_at,
+                        'metrics', hb.payload
+                    )
+                    FROM ops_host_heartbeats hb
+                    JOIN ops_agents active_agent
+                      ON active_agent.id = hb.agent_id
+                     AND active_agent.host_id = h.id
+                     AND active_agent.status = 'active'
+                    ORDER BY hb.received_at DESC
+                    LIMIT 1
+                ),
                 'freshness', CASE
                     WHEN h.last_heartbeat_at IS NULL THEN 'never'
                     WHEN h.last_heartbeat_at > now() - interval '90 seconds' THEN 'fresh'

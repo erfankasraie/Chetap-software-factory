@@ -7,18 +7,23 @@ GitHub remains the source of truth for source code, branches, and pull requests.
 ## Repository layout
 
 - apps/ops-console — Persian, RTL Next.js operations console.
-- crates/ops-api — Rust API bootstrap.
+- crates/ops-api — Rust API, PostgreSQL persistence, operator auth, and Host Agent trust API.
+- crates/ops-agent — unprivileged Rust Host Agent for one-time enrollment, local Ed25519 identity, and signed heartbeats.
 - docs/PRODUCT-SCOPE.md — product scope and workflows.
 - docs/ARCHITECTURE.md — system architecture and trust boundaries.
 - docs/ROADMAP.md — staged implementation plan.
 - docs/SECURITY-BOUNDARIES.md — security rules.
+- docs/HOST-AGENT.md — Host Agent build, enrollment, and restricted systemd service.
+- docs/GITHUB-APP.md — least-privilege GitHub App setup and repository inventory sync.
+- docs/COMPONENT-CATALOG.md — Chetap Print component map, dependencies, impact analysis and execution boundaries.
 - docs/LOCAL-DEVELOPMENT.md — Compose, local ports, and validation instructions.
 
 ## Run locally with Docker Compose
 
 ```sh
 cp .env.example .env
-# Change OPS_POSTGRES_PASSWORD in .env before sharing this environment.
+# Set a strong database password and a one-time bootstrap secret before first startup.
+openssl rand -hex 32
 docker compose up --build -d
 docker compose ps
 ```
@@ -34,7 +39,7 @@ Start optional Redis with:
 docker compose --profile cache up --build -d
 ```
 
-PostgreSQL and Redis are local development dependencies only; the bootstrap API does not connect to them yet. The API's `/readyz` endpoint intentionally returns HTTP 503 until identity, database, and durable job-store integration is complete. The console still uses clearly labelled demo data.
+PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readiness requires the latest auth-security schema. The API supports one-time Owner bootstrap, Argon2id password login, persistent throttling after five failed attempts per normalized email in 15 minutes, hashed 12-hour Bearer sessions, RBAC checks, one-time Agent enrollment, Ed25519-signed heartbeats with raw-body integrity and sequence-based replay protection, and authenticated host inventory. The Console now validates API sessions server-side with an HttpOnly cookie and renders live host/Agent inventory, reported telemetry, and the allow-listed operational Audit feed. GitHub can be connected through an optional App with **Metadata: Read-only** permission. The API reads installation repository metadata into PostgreSQL and the Console shows a paginated inventory; it does not read source code, PR content, Checks, Actions, or write to GitHub. The versioned Component Catalog covers 11 Server/Client components, their dependencies and build/test declarations, and offers conservative changed-path impact analysis. It does not dispatch jobs or run these commands. Physical printer/scanner acceptance stays a manual gate. Preview and release pages remain explicitly demo-only. Redis is provisioned but not yet consumed.
 
 See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
 
@@ -44,7 +49,7 @@ See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-
 bash scripts/compose-smoke.sh
 ```
 
-The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Compose, curl, and Python 3.
+The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Engine with Compose, curl, Python 3, OpenSSL, base64, tail, `id`, and `uname`.
 
 ## Manual quality workflow
 
@@ -70,16 +75,20 @@ cargo run -p chetap-ops-api
 
 The API listens on port 8080 by default. Override it with OPS_API_PORT.
 
+Build the host-side Agent with `cargo build --release -p chetap-ops-agent`. Its enrollment, key-storage, and systemd instructions are in [docs/HOST-AGENT.md](docs/HOST-AGENT.md).
+
 ## Current status
 
 This is the initial foundation, not a production operations system.
 
-- The console currently uses clearly labelled demonstration data.
-- No GitHub App, host agent, runner, database connection, Cloudflare account, or production server is connected.
-- PostgreSQL and optional Redis are available in local Compose, but the API does not consume them yet.
-- The API exposes liveness and bootstrap integration state only. Readiness intentionally stays unavailable until runtime dependencies are configured.
-- No deploy, merge, rollback, host-shell, or destructive action is exposed by this foundation.
-- The manual quality workflow and isolated smoke-test script are in place, but neither has yet completed its first runtime validation.
+- The Console login and host inventory are connected to the authenticated API. Preview and release sections remain clearly labelled demonstration data; the Audit feed is sourced from the authenticated, allow-listed Audit API.
+- The Rust Host Agent binary and restricted systemd unit template are implemented, including local key protection, single-process locking, graceful SIGTERM handling, and signed heartbeats; no production Host Agent, runner, Cloudflare account, or production server is connected. GitHub App support is implemented but remains disconnected until its metadata-only credentials are configured.
+- PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
+- The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, host inventory, GitHub App authentication, a paginated read-only repository inventory API, and a validated versioned Component Catalog with dependency-aware impact analysis, plus a persistent commit-pinned validation request queue and an independent Ed25519 Runner identity/claim/lease protocol with bounded concurrency and lease recovery.
+- Runner identities and the signed Claim/Lease API are now present, including drain-aware claim suppression and deadlock-safe lease reaping, but no Runner process or job command is executed. Normal jobs remain non-claimable until provider commit verification and an explicit execution policy approve them. There is no deploy, merge, rollback, host-shell, arbitrary command execution, Docker access, or destructive action endpoint.
+- The user reported that the integrated Compose smoke test passed on redlab after the API Dockerfile manifest-copy fix. The user confirmed that the Runner protocol smoke test passed on redlab at commit `741c7f3`. The post-review hardening adds drain-state and lease-derived inventory assertions and still requires one final redlab run.
+- The expanded smoke test now also covers Job request authorization, idempotency, cancellation, Runner enrollment/signatures/replay protection, atomic claim, per-Runner capacity, lease renewal/completion, lease-expiry recovery, revocation and the Runner Console. The Runner revision still needs smoke/hosted validation.
+- The Host Agent remains telemetry-only; its identity and permissions are not reused by the Runner.
 - npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

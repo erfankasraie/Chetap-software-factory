@@ -1,0 +1,32 @@
+[Unit]
+Description=Chetap Ops Host Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=chetap-ops-agent
+Group=chetap-ops-agent
+StateDirectory=chetap-ops-agent
+StateDirectoryMode=0700
+Environment=OPS_AGENT_STATE_DIR=/var/lib/chetap-ops-agent
+ExecStart=/usr/local/bin/chetap-ops-agent run --state-dir /var/lib/chetap-ops-agent --interval-seconds 30
+Restart=on-failure
+RestartSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

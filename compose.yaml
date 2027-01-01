@@ -9,6 +9,8 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
+      OPS_API_BASE_URL: http://api:8080
+      OPS_COOKIE_SECURE: ${OPS_COOKIE_SECURE:-false}
     ports:
       - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_CONSOLE_HOST_PORT:-13000}:3000"
     restart: unless-stopped
@@ -29,7 +31,15 @@ services:
       dockerfile: crates/ops-api/Dockerfile
     environment:
       OPS_API_PORT: "8080"
+      DATABASE_URL: postgres://chetap_ops:${OPS_POSTGRES_PASSWORD}@postgres:5432/chetap_ops
+      OPS_BOOTSTRAP_TOKEN: ${OPS_BOOTSTRAP_TOKEN:-}
+      OPS_GITHUB_APP_ID: ${OPS_GITHUB_APP_ID:-}
+      OPS_GITHUB_INSTALLATION_ID: ${OPS_GITHUB_INSTALLATION_ID:-}
+      OPS_GITHUB_PRIVATE_KEY_PATH: ${OPS_GITHUB_PRIVATE_KEY_PATH:-}
       RUST_LOG: info
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_API_HOST_PORT:-18080}:8080"
     restart: unless-stopped

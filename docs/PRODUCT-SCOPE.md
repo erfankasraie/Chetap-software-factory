@@ -13,6 +13,9 @@ Provide one auditable control plane for operating Chetap repositories, build inf
 - Missing telemetry is unknown, never healthy.
 
 ### Infrastructure
+- One-time host enrollment using short-lived credentials and host-held Ed25519 identity.
+- Signed, replay-protected Agent heartbeats and explicit telemetry freshness.
+- Authenticated host inventory and role-gated enrollment-token management.
 - Register hosts and identify roles, capacity, labels, region, and maintenance state.
 - Observe CPU, memory, swap, disk, Docker/container state, network, database, Redis, object storage, and agent heartbeat.
 - Track service dependencies and host placement.

@@ -1,0 +1,383 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+
+export const OPS_SESSION_COOKIE = "chetap_ops_session";
+
+export type OpsUser = {
+  id: string;
+  email: string;
+  display_name: string;
+  roles: string[];
+};
+
+export type OpsHeartbeat = {
+  sequence: number;
+  received_at: string;
+  metrics: Record<string, unknown>;
+};
+
+export type OpsHost = {
+  id: string;
+  name: string;
+  hostname: string;
+  platform: string;
+  architecture: string;
+  status: string;
+  last_heartbeat_at: string | null;
+  last_heartbeat: OpsHeartbeat | null;
+  freshness: "never" | "fresh" | "delayed" | "stale" | string;
+  agent_count: number;
+  labels: Record<string, unknown>;
+  capacity: Record<string, unknown>;
+};
+
+export type OpsSystem = {
+  mode: string;
+  data_source: string;
+  integrations: {
+    github: { configured: boolean };
+    cloudflare: { configured: boolean };
+    host_agents: { registered: number };
+    job_runners: { registered: number };
+  };
+  inventory: {
+    hosts: number;
+    agents: number;
+    repositories: number;
+    components: number;
+    jobs: number;
+    runners: number;
+  };
+  capabilities: Record<string, boolean>;
+};
+
+export type OpsRepository = {
+  id: string;
+  provider_id: string;
+  full_name: string;
+  default_branch: string;
+  visibility: "public" | "private" | "internal" | string;
+  archived: boolean;
+  is_private: boolean;
+  is_fork: boolean;
+  html_url: string | null;
+  clone_url: string | null;
+  pushed_at: string | null;
+  provider_updated_at: string | null;
+  synced_at: string | null;
+};
+
+export type OpsRepositoryPage = {
+  repositories: OpsRepository[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type OpsGithubIntegration = {
+  configured: boolean;
+  repository_count: number;
+  repositories_seen: number;
+  last_attempt_at: string | null;
+  last_success_at: string | null;
+  last_error_code: string | null;
+  required_permissions: string[];
+};
+
+export type OpsComponent = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  root_path: string;
+  kind: string;
+  operational_status: string;
+  manifest_version: string;
+  trigger_paths: string[];
+  profiles: string[];
+  build_step_count: number;
+  manual_gates: string[];
+  repository: string;
+  default_branch: string;
+  repository_available: boolean;
+  dependencies: string[];
+};
+
+export type OpsDeclaredRepository = {
+  full_name: string;
+  default_branch: string;
+  component_count: number;
+};
+
+export type OpsComponentCatalogState = {
+  manifest_version: string;
+  manifest_sha256: string;
+  repository_count: number;
+  component_count: number;
+  synced_at: string;
+};
+
+export type OpsComponentCatalog = {
+  catalog: OpsComponentCatalogState | null;
+  source_manifest: {
+    version: string;
+    sha256: string;
+  };
+  components: OpsComponent[];
+  declared_repositories: OpsDeclaredRepository[];
+};
+
+export type OpsImpactComponent = {
+  key: string;
+  name: string;
+  repository: string;
+  kind: string;
+  operational_status: string;
+  recommended_profile: string;
+  manual: boolean;
+  manual_gates: string[];
+};
+
+export type OpsComponentImpact = {
+  repository: string;
+  changed_paths: string[];
+  matched_components: string[];
+  unmatched_paths: string[];
+  conservative_fallback_paths: string[];
+  requires_full_validation: boolean;
+  recommended_profile: string;
+  affected_components: OpsImpactComponent[];
+  required_components: OpsImpactComponent[];
+  manual_gates: string[];
+};
+
+export type ComponentImpactActionResult =
+  | { ok: true; plan: OpsComponentImpact }
+  | { ok: false; message: string };
+
+export type OpsJob = {
+  id: string;
+  repository: string | null;
+  commit_sha: string | null;
+  kind: string;
+  profile: string;
+  status: string;
+  attempt_count: number;
+  max_attempts: number;
+  retry_count: number;
+  created_at: string;
+  next_attempt_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  cancel_requested_at: string | null;
+  failure_code: string | null;
+  affected_component_count: number;
+  manual_gates: string[];
+};
+
+export type OpsJobPage = {
+  jobs: OpsJob[];
+  total: number;
+  limit: number;
+  offset: number;
+  execution_enabled: boolean;
+};
+
+export type OpsRunner = {
+  id: string;
+  name: string;
+  host_id: string;
+  host_name: string;
+  status: "active" | "revoked" | string;
+  runner_state: "ready" | "busy" | "draining" | string;
+  allowed_profiles: string[];
+  max_parallel_jobs: number;
+  active_attempts: number;
+  last_seen_at: string | null;
+  last_sequence: number;
+  created_at: string;
+  revoked_at: string | null;
+};
+
+export type OpsAuditEvent = {
+  id: number;
+  actor_type: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  outcome: string;
+  occurred_at: string;
+};
+
+function apiBaseUrl(): string {
+  return (process.env.OPS_API_BASE_URL || "http://127.0.0.1:18080").replace(/\/+$/, "");
+}
+
+export async function getSessionToken(): Promise<string | null> {
+  const store = await cookies();
+  return store.get(OPS_SESSION_COOKIE)?.value ?? null;
+}
+
+async function authenticatedGet<T>(path: string, redirectOnUnauthorized = false): Promise<T | null> {
+  const token = await getSessionToken();
+  if (!token) return null;
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+  } catch {
+    return null;
+  }
+
+  if (response.status === 401 && redirectOnUnauthorized) redirect("/login?error=session");
+  if (!response.ok) return null;
+
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function getOpsUser(): Promise<OpsUser | null> {
+  const user = await authenticatedGet<OpsUser>("/api/v1/auth/me");
+  if (!user || !user.id || !user.email || !Array.isArray(user.roles)) return null;
+  return user;
+}
+
+export async function getOpsSystem(): Promise<OpsSystem | null> {
+  const system = await authenticatedGet<OpsSystem>("/api/v1/system", true);
+  if (!system || !system.inventory || typeof system.inventory.hosts !== "number") return null;
+  return system;
+}
+
+export async function getOpsHosts(): Promise<OpsHost[] | null> {
+  const hosts = await authenticatedGet<OpsHost[]>("/api/v1/hosts", true);
+  if (!Array.isArray(hosts)) return null;
+  return hosts;
+}
+
+export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | null> {
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 50));
+  const response = await authenticatedGet<{ events: OpsAuditEvent[] }>(
+    `/api/v1/audit?limit=${safeLimit}`,
+    true,
+  );
+  if (!response || !Array.isArray(response.events)) return null;
+  return response.events;
+}
+
+export async function getOpsComponentCatalog(): Promise<OpsComponentCatalog | null> {
+  const response = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
+  if (!response || !Array.isArray(response.components) || !Array.isArray(response.declared_repositories) || !response.source_manifest?.version || !response.source_manifest?.sha256) return null;
+  return response;
+}
+
+export async function getOpsRepositories(offset = 0): Promise<OpsRepositoryPage | null> {
+  const safeOffset = Math.max(0, Math.min(Math.floor(offset), 4900));
+  const response = await authenticatedGet<OpsRepositoryPage>(
+    `/api/v1/repositories?limit=100&offset=${safeOffset}`,
+    true,
+  );
+  if (!response || !Array.isArray(response.repositories) || typeof response.total !== "number") return null;
+  return response;
+}
+
+export async function getOpsJobs(limit = 50, status?: string): Promise<OpsJobPage | null> {
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
+  const query = new URLSearchParams({ limit: String(safeLimit), offset: "0" });
+  if (status) query.set("status", status);
+  const response = await authenticatedGet<OpsJobPage>("/api/v1/jobs?" + query.toString(), true);
+  if (!response || !Array.isArray(response.jobs) || typeof response.total !== "number") return null;
+  return response;
+}
+
+export async function getOpsRunners(): Promise<OpsRunner[] | null> {
+  const response = await authenticatedGet<{ runners: OpsRunner[] }>("/api/v1/runners", true);
+  if (!response || !Array.isArray(response.runners)) return null;
+  return response.runners;
+}
+
+export async function getOpsGithubIntegration(): Promise<OpsGithubIntegration | null> {
+  const integration = await authenticatedGet<OpsGithubIntegration>("/api/v1/integrations/github", true);
+  if (!integration || typeof integration.configured !== "boolean") return null;
+  return integration;
+}
+
+export function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value < 1024) return `${Math.round(value)} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let amount = value;
+  let unit = -1;
+  do {
+    amount /= 1024;
+    unit += 1;
+  } while (amount >= 1024 && unit < units.length - 1);
+  return `${amount.toFixed(1)} ${units[unit]}`;
+}
+
+export function getMemoryUsage(host: OpsHost): { percent: number; used: number; total: number } | null {
+  const metrics = host.last_heartbeat?.metrics;
+  if (!metrics || typeof metrics !== "object") return null;
+  const memory = (metrics as Record<string, unknown>).memory;
+  if (!memory || typeof memory !== "object") return null;
+
+  const values = memory as Record<string, unknown>;
+  const total = Number(values.total_bytes);
+  const available = Number(values.available_bytes);
+  if (!Number.isFinite(total) || !Number.isFinite(available) || total <= 0 || available < 0) return null;
+
+  const used = Math.max(0, Math.min(total, total - available));
+  return { percent: Math.round((used / total) * 100), used, total };
+}
+
+export function getLoadAverage(host: OpsHost): number[] | null {
+  const metrics = host.last_heartbeat?.metrics;
+  if (!metrics || typeof metrics !== "object") return null;
+  const raw = (metrics as Record<string, unknown>).load_average;
+  if (!Array.isArray(raw) || raw.length !== 3) return null;
+  const values = raw.map(Number);
+  return values.every(Number.isFinite) ? values : null;
+}
+
+export function getUptimeSeconds(host: OpsHost): number | null {
+  const metrics = host.last_heartbeat?.metrics;
+  if (!metrics || typeof metrics !== "object") return null;
+  const uptime = Number((metrics as Record<string, unknown>).uptime_seconds);
+  return Number.isFinite(uptime) && uptime >= 0 ? uptime : null;
+}
+
+export function formatDuration(seconds: number): string {
+  const total = Math.floor(seconds);
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3_600);
+  const minutes = Math.floor((total % 3_600) / 60);
+  if (days > 0) return `${days} روز و ${hours} ساعت`;
+  if (hours > 0) return `${hours} ساعت و ${minutes} دقیقه`;
+  return `${minutes} دقیقه`;
+}
+
+export function formatTimestamp(value: string | null): string {
+  if (!value) return "دریافت نشده";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "زمان نامعتبر";
+  return date.toLocaleString("fa-IR", { dateStyle: "short", timeStyle: "medium" });
+}
+
+export function freshnessPresentation(freshness: string): { label: string; tone: "positive" | "warning" | "danger" | "muted" } {
+  switch (freshness) {
+    case "fresh":
+      return { label: "تازه و متصل", tone: "positive" };
+    case "delayed":
+      return { label: "با تأخیر", tone: "warning" };
+    case "stale":
+      return { label: "قدیمی", tone: "danger" };
+    default:
+      return { label: "بدون heartbeat", tone: "muted" };
+  }
+}

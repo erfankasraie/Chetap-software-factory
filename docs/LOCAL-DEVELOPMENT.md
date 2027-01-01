@@ -126,13 +126,13 @@ Use **کنسول عملیات → اجزا و وابستگی‌ها** to synchro
 
 Impact analysis uses `POST /api/v1/components/impact`. It validates relative paths, finds direct component matches, expands downstream dependency consumers and forces Full validation when any changed path is unknown or hits a broad fallback. The API returns HTTP 409 until the persisted catalog version and SHA-256 digest match the current built-in manifest. The Console displays that version mismatch and keeps the Impact form disabled until a fresh sync.
 
-The manifest command arrays are declarative only. The API does not execute them or create Jobs. The physical printer/scanner component is a manual acceptance gate and is never run by generic CI. Runner provisioning, job lifecycle, isolation, GitHub Check Runs and execution remain future work.
+The manifest command arrays are declarative only. The API does not execute them or create Jobs. The physical printer/scanner component is a manual acceptance gate and is never run by generic CI. Job lifecycle and the signed Runner API protocol are implemented. The API stores Runner identities and enforces atomic claims, concurrency, leases and completion, but no Runner process or commands are executed.
 
 ## Current integration boundary
 
-The Console uses API-validated HttpOnly sessions and renders live PostgreSQL host/Agent inventory with the last heartbeat telemetry available from the Agent. It also renders the optional read-only GitHub repository inventory. Preview and release sections remain demo-only. The user reported that the expanded GitHub-inventory + Host Agent smoke test passed on redlab before the Component Catalog addition. The current Component Catalog + GitHub + Host Agent smoke suite, Rust formatting/tests/Clippy/release build, and Console production build still require validation for the exact latest branch head. The manual hosted quality workflow has not yet been dispatched.
+The Console uses API-validated HttpOnly sessions and renders live PostgreSQL host/Agent inventory with the last heartbeat telemetry available from the Agent. It also renders the optional read-only GitHub repository inventory. Preview and release sections remain demo-only. The user confirmed that the Compose smoke test passed on redlab after the API Dockerfile began copying the versioned manifest (commit `21a9adab`). The newer Runner identity/Claim/Lease expansion is a subsequent change and still requires its own redlab smoke run and hosted validation. The manual hosted quality workflow has not yet been dispatched for that Runner revision.
 
-No CI jobs are dispatched, no arbitrary commands or Docker operations are exposed, and no production host is connected.
+No normal CI job is claimable: newly requested Jobs remain `execution_enabled=false` and Provider verification remains pending. No Runner executable, command dispatch, Docker operation or privileged host action is enabled.
 
 ## Manual quality workflow
 
@@ -141,3 +141,12 @@ The `Ops Foundation Quality` GitHub Actions workflow is available through **Acti
 The workflow is intentionally `workflow_dispatch`-only. A push or pull-request update does not start a hosted CI run automatically.
 
 The npm and Cargo lockfiles are still pending. Dependency resolution is not yet fully reproducible; add and review both lockfiles before making this workflow a required release gate.
+
+
+## Runner identity and Claim/Lease protocol
+
+See [RUNNER-PROTOCOL.md](RUNNER-PROTOCOL.md) for enrollment, signed request headers, sequence rules, claim, lease renewal, completion, expiry recovery and revocation.
+
+The Runner Console is available at `/runners`. Owner/Admin/Operator can issue a 15-minute single-use token for a Host whose Host Agent heartbeat is fresh, choose Quick/Full profiles and concurrency, then view/revoke the Runner identity. Runner keys are independent from Host Agent keys.
+
+This milestone adds the API contract only. There is no Runner binary/service yet, and the API never returns command arrays. Default Job requests remain non-claimable until a separate Provider commit-verification and execution-approval path is implemented.

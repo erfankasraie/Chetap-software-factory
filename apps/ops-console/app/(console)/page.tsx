@@ -36,6 +36,12 @@ function auditTitle(event: OpsAuditEvent): string {
     case "auth.logout": return "خروج از کنسول";
     case "agent.enrollment_token.create": return "توکن ثبت میزبان صادر شد";
     case "agent.enroll": return "Host Agent ثبت شد";
+    case "runner.enrollment_token.create": return "توکن ثبت Runner صادر شد";
+    case "runner.enroll": return "Runner ثبت شد";
+    case "runner.revoke": return "هویت Runner لغو شد";
+    case "job.claim": return "Runner یک Job را دریافت کرد";
+    case "job.complete": return event.outcome === "succeeded" ? "اعتبارسنجی Job پایان یافت" : "تلاش Runner ناموفق یا لغو شد";
+    case "job.lease.expired": return "Lease یک Job منقضی شد";
     case "github.repositories.sync": return event.outcome === "success" ? "موجودی مخازن GitHub همگام شد" : "همگام‌سازی مخازن GitHub ناموفق بود";
     case "component_catalog.sync": return "کاتالوگ اجزا و وابستگی‌ها همگام شد";
     default: return event.action;
@@ -96,6 +102,7 @@ export default async function OverviewPage() {
         <MetricCard label="Host Agent فعال" value={inventory ? numberFa(inventory.agents) : "—"} detail="Agent با وضعیت active" icon="◉" tone="green" />
         <MetricCard label="مخازن متصل" value={inventory ? numberFa(inventory.repositories) : "—"} detail={system?.integrations.github.configured ? "GitHub App پیکربندی شده؛ فهرست در صفحه مخازن" : "GitHub App نصب یا پیکربندی نشده"} icon="◈" tone="blue" />
         <MetricCard label="Jobهای ثبت‌شده" value={inventory ? numberFa(inventory.jobs) : "—"} detail="اجرای Job فعلاً غیرفعال است" icon="▣" tone="default" />
+        <MetricCard label="Runner فعال" value={inventory ? numberFa(inventory.runners) : "—"} detail="هویت مستقل؛ اجرای فرمان همچنان غیرفعال" icon="⇥" tone="blue" />
       </section>
 
       <section className="overview-grid">

@@ -33,7 +33,7 @@ export default async function InfrastructurePage() {
       ) : (
         <section className="live-data-notice" role="status">
           <span className="live-indicator" />
-          <div><strong>موجودی واقعی از PostgreSQL</strong><p>{numberFa(system.inventory.hosts)} میزبان · {numberFa(system.inventory.agents)} Agent ثبت‌شده · داده‌ها فقط‌خواندنی هستند.</p></div>
+          <div><strong>موجودی واقعی از PostgreSQL</strong><p>{numberFa(system.inventory.hosts)} میزبان · {numberFa(system.inventory.agents)} Agent · {numberFa(system.inventory.runners)} Runner فعال · داده‌ها فقط‌خواندنی هستند.</p></div>
           <span className="subtle-tag">Read-only</span>
         </section>
       )}

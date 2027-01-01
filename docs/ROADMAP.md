@@ -29,8 +29,8 @@
 - [x] Add conservative changed-path impact analysis, downstream dependency expansion, Full fallback for unknown paths, and explicit manual hardware gates.
 - [x] Define declarative Quick/Full profiles and reviewed build targets without enabling execution.
 - [x] Persist commit-pinned validation requests with idempotency, requester-scoped visibility, cancellation, bounded retries, Audit events, and attempt/lease schema.
-- [ ] Authenticated Runner identity, atomic claim/lease renewal/completion, worker heartbeats, and queue concurrency enforcement.
-- [ ] Isolated runner provisioning with CPU, memory, storage, and network quotas.
+- [x] Add independent Ed25519 Runner identities, single-use enrollment, signed replay-protected heartbeats, atomic Job claim, per-Runner capacity limits, lease renewal/completion, lease expiry recovery, revocation, and audit. (Protocol/API only; no Runner process or command execution.)
+- [ ] Implement and provision the Runner process with CPU, memory, storage, and network quotas; run it without host Docker socket or privileged host access.
 - [ ] Enforce Quick/Full/Integration test profiles on isolated runners.
 - [ ] GitHub Check Runs and commit-pinned result reporting.
 - [ ] Local OCI registry, BuildKit cache, dependency cache, and bandwidth reporting.

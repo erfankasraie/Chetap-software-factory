@@ -86,3 +86,10 @@ The service runs as `chetap-ops-agent`, has no Linux capabilities, uses a read-o
 - The Agent sends uptime, Linux load average, and memory totals when `/proc` exposes them. Missing metrics are omitted.
 
 This is the first host-side Agent slice. Automatic installation, updates, remote jobs, shell access, Docker integration, and privileged operations are intentionally out of scope.
+
+
+## Host Agent versus Job Runner
+
+The Host Agent and Job Runner are separate identities and processes. The Host Agent remains a telemetry-only service: it enrolls against one host, stores its own Ed25519 key, and sends signed host heartbeats. It never polls or claims Jobs.
+
+A future Runner process must be provisioned separately on an enrolled host and use its own Ed25519 keypair and one-time Runner enrollment token. The Runner API protocol is documented in [RUNNER-PROTOCOL.md](RUNNER-PROTOCOL.md). It uses signed, sequence-protected heartbeats, atomic claims, short leases and bounded result reports. No Runner executable or command-execution capability is included in the current milestone; do not add shell or Docker access to the Host Agent.

@@ -302,3 +302,99 @@ export async function retryValidationJobAction(formData: FormData): Promise<void
   if (!response.ok) redirect("/jobs?request=failed");
   redirect("/jobs?request=requeued");
 }
+
+
+const OPS_RUNNER_ENROLLMENT_COOKIE = "chetap_ops_runner_enrollment";
+
+export async function createRunnerEnrollmentTokenAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+
+  const hostId = String(formData.get("host_id") ?? "").trim();
+  const runnerName = String(formData.get("runner_name") ?? "").trim();
+  const allowedProfiles = Array.from(new Set(
+    formData.getAll("allowed_profiles")
+      .map((value) => String(value).trim())
+      .filter((value): value is "quick" | "full" => value === "quick" || value === "full"),
+  ));
+  const maxParallelJobs = Number(formData.get("max_parallel_jobs") ?? "1");
+
+  if (!/^[0-9a-f-]{36}$/i.test(hostId)
+      || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$/.test(runnerName)
+      || allowedProfiles.length === 0
+      || !Number.isInteger(maxParallelJobs)
+      || maxParallelJobs < 1 || maxParallelJobs > 4) {
+    redirect("/runners?request=invalid");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/runners/enrollment-tokens", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        host_id: hostId,
+        runner_name: runnerName,
+        allowed_profiles: allowedProfiles,
+        max_parallel_jobs: maxParallelJobs,
+      }),
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/runners?request=unavailable");
+  }
+
+  if (response.status === 403) redirect("/runners?request=forbidden");
+  if (response.status === 409) redirect("/runners?request=host-not-ready");
+  if (!response.ok) redirect("/runners?request=failed");
+
+  let payload: { enrollment_token?: unknown };
+  try {
+    payload = await response.json();
+  } catch {
+    redirect("/runners?request=failed");
+  }
+  if (typeof payload.enrollment_token !== "string" || payload.enrollment_token.length < 32) {
+    redirect("/runners?request=failed");
+  }
+
+  const store = await cookies();
+  store.set(OPS_RUNNER_ENROLLMENT_COOKIE, payload.enrollment_token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.OPS_COOKIE_SECURE === "true",
+    path: "/",
+    maxAge: 900,
+  });
+  redirect("/runners?request=token-created");
+}
+
+export async function clearRunnerEnrollmentTokenAction(): Promise<void> {
+  const store = await cookies();
+  store.delete(OPS_RUNNER_ENROLLMENT_COOKIE);
+  redirect("/runners");
+}
+
+export async function revokeRunnerAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+  const runnerId = String(formData.get("runner_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(runnerId)) redirect("/runners?request=invalid");
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/runners/" + encodeURIComponent(runnerId) + "/revoke", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/runners?request=unavailable");
+  }
+  if (response.status === 403) redirect("/runners?request=forbidden");
+  if (!response.ok) redirect("/runners?request=revoke-failed");
+  redirect("/runners?request=revoked");
+}

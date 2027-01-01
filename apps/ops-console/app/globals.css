@@ -52,7 +52,7 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .notice-mark { display: grid; flex: 0 0 auto; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #9d672f; background: #ffe4c6; font-size: 12px; font-weight: 900; }
 .data-mode-notice strong { display: block; margin-bottom: 3px; color: #815326; font-size: 11px; }
 .data-mode-notice p { margin: 0; color: #9a7957; font-size: 10px; line-height: 1.8; }
-.metric-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin-bottom: 18px; }
+.metric-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 14px; margin-bottom: 18px; }
 .metric-card,.panel { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
 .metric-card { position: relative; min-height: 135px; padding: 17px 18px; overflow: hidden; }
 .metric-card::after { position: absolute; left: -22px; bottom: -38px; width: 105px; height: 105px; border: 1px solid rgba(30,50,80,.045); border-radius: 50%; content: ""; }
@@ -189,7 +189,7 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .page-footer { display: flex; justify-content: space-between; padding: 0 38px 24px; color: #a7afbb; font-size: 8px; direction: ltr; }
 .mobile-nav { display: none; }
 @media(max-width:1150px) {
-  .sidebar { width: 220px; } .main-area { margin-right: 220px; } .page-content { padding-right: 25px; padding-left: 25px; } .topbar { padding: 0 25px; } .host-card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sidebar { width: 220px; } .main-area { margin-right: 220px; } .page-content { padding-right: 25px; padding-left: 25px; } .topbar { padding: 0 25px; } .host-card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .metric-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media(max-width:850px) {
   .sidebar { width: 76px; padding: 19px 10px; align-items: center; } .brand { padding: 0 0 28px; } .brand-mark { width: 42px; height: 42px; } .brand-copy,.workspace-label,.nav-item>span:not(.nav-icon),.sidebar-connection,.sidebar-footer { display: none; } .sidebar-nav { width: 100%; } .nav-item { justify-content: center; padding: 0; } .nav-icon { width: auto; } .nav-active-dot { left: 7px; } .main-area { margin-right: 76px; } .metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .overview-grid,.lower-grid { grid-template-columns: 1fr; } .page-content { padding: 25px 20px 35px; } .topbar { min-height: 66px; padding: 0 20px; } .page-footer { padding-right: 20px; padding-left: 20px; }

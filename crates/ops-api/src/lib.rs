@@ -5,6 +5,7 @@ mod components;
 mod github;
 mod jobs;
 mod repositories;
+mod runners;
 
 pub use github::GitHubAppConfig;
 
@@ -46,6 +47,7 @@ pub fn app_with_github(
         .merge(repositories::routes())
         .merge(component_api::routes())
         .merge(jobs::routes())
+        .merge(runners::routes())
         .with_state(AppState { pool, bootstrap_token, github_app })
         .layer(DefaultBodyLimit::max(65_536))
         .layer(SetResponseHeaderLayer::if_not_present(
@@ -67,7 +69,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM _sqlx_migrations
-            WHERE version = 6 AND success = true
+            WHERE version = 7 AND success = true
         )",
     )
     .fetch_one(&state.pool)
@@ -114,6 +116,9 @@ async fn system_overview(
     let jobs = count_rows(&state.pool, "ops_jobs")
         .await
         .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read job inventory."))?;
+    let runners = count_rows(&state.pool, "ops_runners")
+        .await
+        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read Runner inventory."))?;
 
     Ok(Json(json!({
         "mode": "runtime",
@@ -122,14 +127,15 @@ async fn system_overview(
             "github": { "configured": state.github_app.is_some() },
             "cloudflare": { "configured": false },
             "host_agents": { "registered": agents },
-            "job_runners": { "registered": 0 }
+            "job_runners": { "registered": runners }
         },
         "inventory": {
             "hosts": hosts,
             "agents": agents,
             "repositories": repositories,
             "components": components,
-            "jobs": jobs
+            "jobs": jobs,
+            "runners": runners
         },
         "capabilities": {
             "repository_sync": state.github_app.is_some(),
@@ -191,6 +197,7 @@ fn inventory_count_statement(table: &str) -> Option<&'static str> {
         "ops_repositories" => Some("SELECT COUNT(*) FROM ops_repositories WHERE available = true"),
         "ops_components" => Some("SELECT COUNT(*) FROM ops_components WHERE catalog_managed = true AND enabled = true"),
         "ops_jobs" => Some("SELECT COUNT(*) FROM ops_jobs"),
+        "ops_runners" => Some("SELECT COUNT(*) FROM ops_runners WHERE status = 'active'"),
         _ => None,
     }
 }
@@ -230,6 +237,10 @@ mod tests {
         assert_eq!(
             inventory_count_statement("ops_jobs"),
             Some("SELECT COUNT(*) FROM ops_jobs")
+        );
+        assert_eq!(
+            inventory_count_statement("ops_runners"),
+            Some("SELECT COUNT(*) FROM ops_runners WHERE status = 'active'")
         );
         assert_eq!(inventory_count_statement("ops_users; DROP TABLE ops_hosts"), None);
     }

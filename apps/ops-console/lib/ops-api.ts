@@ -46,6 +46,7 @@ export type OpsSystem = {
     repositories: number;
     components: number;
     jobs: number;
+    runners: number;
   };
   capabilities: Record<string, boolean>;
 };
@@ -182,6 +183,22 @@ export type OpsJobPage = {
   execution_enabled: boolean;
 };
 
+export type OpsRunner = {
+  id: string;
+  name: string;
+  host_id: string;
+  host_name: string;
+  status: "active" | "revoked" | string;
+  runner_state: "ready" | "busy" | "draining" | string;
+  allowed_profiles: string[];
+  max_parallel_jobs: number;
+  active_attempts: number;
+  last_seen_at: string | null;
+  last_sequence: number;
+  created_at: string;
+  revoked_at: string | null;
+};
+
 export type OpsAuditEvent = {
   id: number;
   actor_type: string;
@@ -277,6 +294,12 @@ export async function getOpsJobs(limit = 50, status?: string): Promise<OpsJobPag
   const response = await authenticatedGet<OpsJobPage>("/api/v1/jobs?" + query.toString(), true);
   if (!response || !Array.isArray(response.jobs) || typeof response.total !== "number") return null;
   return response;
+}
+
+export async function getOpsRunners(): Promise<OpsRunner[] | null> {
+  const response = await authenticatedGet<{ runners: OpsRunner[] }>("/api/v1/runners", true);
+  if (!response || !Array.isArray(response.runners)) return null;
+  return response.runners;
 }
 
 export async function getOpsGithubIntegration(): Promise<OpsGithubIntegration | null> {

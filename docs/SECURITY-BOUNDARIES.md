@@ -97,5 +97,19 @@ Every privileged event records actor/service identity, operation and target, aut
 - Request creation and Audit insertion are transactional. Cancellation/retry are row-locked state transitions with an Audit event.
 - Cancellation of queued work is immediate. Cancellation of running work is recorded as a request and must be honored by a future authenticated worker.
 - Retry is restricted to Owner/Admin/Operator, requires a terminal failed/expired attempt, and is bounded by the job's max_attempts.
-- Job and attempt lease fields are reserved for a future worker protocol. There is no public claim, lease-token, completion, or command-execution endpoint in this milestone.
-- A syntactically valid SHA is pinned but is not provider-verified with the current Metadata-only GitHub permission. Do not execute a job until Provider commit verification and isolated Runner authorization are implemented.
+- Runner-only claim, lease-renewal and completion endpoints now exist behind independent Ed25519 identities and one-active-attempt constraints. There is still no command-execution endpoint or Runner process; Claim returns metadata only and rejects all normal Jobs until explicit Provider verification and execution approval are available.
+- A syntactically valid SHA is pinned but is not provider-verified with the current Metadata-only GitHub permission. Runner identity authorization is implemented, but no Runner process or isolation policy is present; do not enable execution until Provider commit verification and isolated Runner provisioning are reviewed.
+
+
+## Authenticated Runner identity and leases
+
+- A Runner is a distinct workload identity; it is not the Host Agent and must use an independent Ed25519 keypair.
+- Enrollment is issued only by Owner/Admin/Operator for a specific host with a fresh active Host Agent heartbeat. The enrollment token is bound to the Runner name, allowed Quick/Full profiles, and a maximum concurrency of 1–4; it expires after 15 minutes and is stored only as a SHA-256 digest.
+- Runner requests use `x-ops-runner-id`, `x-ops-runner-sequence`, and `x-ops-runner-signature`. The signature is domain-separated and covers the Runner UUID, decimal sequence, and exact raw request body. The sequence must strictly increase in PostgreSQL.
+- Runner private keys remain on the Runner host. Ops stores only the public key. Revocation is immediate for new signed requests.
+- Claims use a PostgreSQL transaction, `FOR UPDATE SKIP LOCKED`, an active-attempt uniqueness constraint, and a per-Runner concurrency cap. Each attempt gets a random 90-second lease token; only its SHA-256 digest is persisted.
+- Lease renewal and completion require a valid Runner signature, active Runner identity, matching attempt ownership, unexpired lease, and the plaintext lease token. Result fields are bounded and allow-listed.
+- Expired leases are closed and jobs are either requeued with backoff or made terminal according to retry limits and cancellation state. Runner revocation closes its active attempts and recovers affected Jobs.
+- A normal validation request is created with `execution_enabled=false` and `provider_commit_verification=pending`. The claim query rejects it. Only an independently reviewed policy/provider-verification path may change those gates; no current public API exposes that transition.
+- Claim responses contain only commit/manifest/path/component metadata and a lease. They do not contain commands, executable arrays, shell snippets, or Docker instructions.
+- The API protocol is not a Runner executable. No Runner process is provisioned by this milestone, and no job command is executed. Keep CI execution, shell, Docker, host mutation, and privileged operations disabled until isolated Runner provisioning and a separate execution policy review are complete.

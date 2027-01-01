@@ -154,6 +154,33 @@ expect_status() {
   fi
 }
 
+runner_signed_request() {
+  local expected="$1"
+  local path="$2"
+  local response_file="$3"
+  local sequence="$4"
+  local request_body="$5"
+  local signing_body="$6"
+  if [[ -z "$signing_body" ]]; then signing_body="$request_body"; fi
+  local signing_input="$temp_dir/runner-signing-$sequence.bin"
+  local signature_file="$temp_dir/runner-signature-$sequence.bin"
+  {
+    printf 'chetap-ops-runner-request-v1\n%s\n%s\n' "$runner_id" "$sequence"
+    cat "$signing_body"
+  } > "$signing_input"
+  openssl pkeyutl -sign -inkey "$temp_dir/runner-private.pem" -rawin \
+    -in "$signing_input" -out "$signature_file"
+  local signature_base64
+  signature_base64="$(base64 -w0 "$signature_file")"
+  expect_status "$expected" "$api_url$path" "$response_file" \
+    -X POST -H 'content-type: application/json' \
+    -H "x-ops-runner-id: $runner_id" \
+    -H "x-ops-runner-sequence: $sequence" \
+    -H "x-ops-runner-signature: $signature_base64" \
+    --data-binary "@$request_body"
+}
+
+
 wait_for_http "$console_url/" "Ops Console redirect" "$temp_dir/console.json"
 expect_status 200 "$console_url/login" "$temp_dir/console-login.html"
 expect_status 307 "$console_url/" "$temp_dir/console-unauthorized.html"
@@ -233,6 +260,9 @@ expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-s
 # Component catalog is private and impact analysis requires a synchronized manifest.
 expect_status 401 "$api_url/api/v1/components" "$temp_dir/components-unauthenticated.json"
 expect_status 401 "$api_url/api/v1/jobs" "$temp_dir/jobs-unauthenticated.json"
+expect_status 401 "$api_url/api/v1/runners" "$temp_dir/runners-unauthenticated.json"
+expect_status 401 "$api_url/api/v1/runners/enrollment-tokens" "$temp_dir/runner-enrollment-unauthenticated.json" \
+  -X POST -H 'content-type: application/json' --data-binary '{}'
 expect_status 401 "$api_url/api/v1/jobs" "$temp_dir/jobs-create-unauthenticated.json" \
   -X POST -H 'content-type: application/json' -H 'idempotency-key: smoke-job-unauthenticated-1' \
   --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"0123456789012345678901234567890123456789","changed_paths":["app/main.py"]}'
@@ -541,6 +571,178 @@ if [[ "$agent_seen" != "true" ]]; then
   exit 1
 fi
 
+# Runner identity is independent of the Host Agent identity.
+runner_host_id="$(python3 - "$temp_dir/hosts-with-rust-agent.json" <<'PY'
+import json, sys
+hosts = json.load(open(sys.argv[1], encoding="utf-8"))
+print(next(host["id"] for host in hosts if host["name"] == "ops-smoke-agent-rust"))
+PY
+)"
+runner_token_payload="$(printf '{"host_id":"%s","runner_name":"smoke-runner-01","allowed_profiles":["quick","full"],"max_parallel_jobs":1}' "$runner_host_id")"
+expect_status 200 "$api_url/api/v1/runners/enrollment-tokens" "$temp_dir/runner-enrollment-token.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$runner_token_payload"
+runner_enrollment_token="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["enrollment_token"])' "$temp_dir/runner-enrollment-token.json")"
+
+openssl genpkey -algorithm ED25519 -out "$temp_dir/runner-private.pem"
+openssl pkey -in "$temp_dir/runner-private.pem" -pubout -outform DER -out "$temp_dir/runner-public.der"
+runner_public_key_base64="$(tail -c 32 "$temp_dir/runner-public.der" | base64 -w0)"
+runner_enroll_payload="$(printf '{"enrollment_token":"%s","public_key_base64":"%s"}' "$runner_enrollment_token" "$runner_public_key_base64")"
+expect_status 200 "$api_url/api/v1/runners/enroll" "$temp_dir/runner-enrolled.json" \
+  -X POST -H 'content-type: application/json' --data-binary "$runner_enroll_payload"
+runner_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["runner_id"])' "$temp_dir/runner-enrolled.json")"
+expect_status 401 "$api_url/api/v1/runners/enroll" "$temp_dir/runner-enrollment-replay.json" \
+  -X POST -H 'content-type: application/json' --data-binary "$runner_enroll_payload"
+
+printf '%s' '{"state":"ready"}' > "$temp_dir/runner-heartbeat.json"
+printf '%s' '{"state":"busy"}' > "$temp_dir/runner-heartbeat-tampered.json"
+runner_signed_request 401 "/api/v1/runners/heartbeat" "$temp_dir/runner-heartbeat-tampered-response.json" \
+  1 "$temp_dir/runner-heartbeat-tampered.json" "$temp_dir/runner-heartbeat.json"
+runner_signed_request 200 "/api/v1/runners/heartbeat" "$temp_dir/runner-heartbeat-response.json" \
+  1 "$temp_dir/runner-heartbeat.json" ""
+runner_signed_request 409 "/api/v1/runners/heartbeat" "$temp_dir/runner-heartbeat-replay.json" \
+  1 "$temp_dir/runner-heartbeat.json" ""
+
+runner_signed_request 200 "/api/v1/runners/claim" "$temp_dir/runner-claim-disabled.json" \
+  2 "$temp_dir/runner-claim.json" ""
+python3 - "$temp_dir/runner-claim-disabled.json" <<'PY'
+import json, sys
+claim = json.load(open(sys.argv[1], encoding="utf-8"))
+assert claim["job"] is None, claim
+assert claim["reason"] == "no_eligible_jobs", claim
+assert claim["execution_enabled"] is False, claim
+PY
+
+# Enable only an isolated smoke fixture; normal API-created Jobs remain non-claimable.
+runner_job_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"2123456789abcdef0123456789abcdef01234567","changed_paths":["app/api/v1/customer_orders.py"]}'
+expect_status 201 "$api_url/api/v1/jobs" "$temp_dir/runner-job-created.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" \
+  -H 'idempotency-key: smoke-runner-job-0001' --data-binary "$runner_job_payload"
+runner_job_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$temp_dir/runner-job-created.json")"
+compose exec -T postgres psql -v ON_ERROR_STOP=1 -U chetap_ops -d chetap_ops \
+  -c "UPDATE ops_jobs SET payload = jsonb_set(jsonb_set(payload, '{execution_enabled}', 'true'::jsonb, true), '{provider_commit_verification}', '\"verified\"'::jsonb, true) WHERE id = '$runner_job_id' AND status = 'queued';" >/dev/null
+
+printf '%s' '{}' > "$temp_dir/runner-claim.json"
+runner_signed_request 200 "/api/v1/runners/claim" "$temp_dir/runner-claim-response.json" \
+  3 "$temp_dir/runner-claim.json" ""
+python3 - "$temp_dir/runner-claim-response.json" "$runner_job_id" <<'PY'
+import json, sys
+response = json.load(open(sys.argv[1], encoding="utf-8"))
+job = response["job"]
+assert job["id"] == sys.argv[2], response
+assert job["profile"] == "quick", job
+assert job["execution_enabled"] is True, job
+assert job["commands_included"] is False, job
+assert job["lease_token"], job
+assert job["attempt_number"] == 1, job
+assert job["validation_plan"]["affected_component_keys"], job
+assert "argv" not in job and "commands" not in job, job
+PY
+runner_attempt_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["job"]["attempt_id"])' "$temp_dir/runner-claim-response.json")"
+runner_lease_token="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["job"]["lease_token"])' "$temp_dir/runner-claim-response.json")"
+
+# The enrolled concurrency limit is one active attempt.
+runner_signed_request 200 "/api/v1/runners/claim" "$temp_dir/runner-capacity-claim.json" \
+  4 "$temp_dir/runner-claim.json" ""
+python3 - "$temp_dir/runner-capacity-claim.json" <<'PY'
+import json, sys
+response = json.load(open(sys.argv[1], encoding="utf-8"))
+assert response["job"] is None, response
+assert response["reason"] == "capacity_reached", response
+PY
+
+expect_status 200 "$api_url/api/v1/runners" "$temp_dir/runners-busy.json" -H "$auth_header"
+python3 - "$temp_dir/runners-busy.json" "$runner_id" <<'PY'
+import json, sys
+items = json.load(open(sys.argv[1], encoding="utf-8"))["runners"]
+runner = next(item for item in items if item["id"] == sys.argv[2])
+assert runner["runner_state"] == "busy", runner
+assert runner["active_attempts"] == 1, runner
+PY
+
+printf '{"attempt_id":"%s","lease_token":"%s"}' "$runner_attempt_id" "$runner_lease_token" > "$temp_dir/runner-renew.json"
+runner_signed_request 200 "/api/v1/runners/lease/renew" "$temp_dir/runner-renew-response.json" \
+  5 "$temp_dir/runner-renew.json" ""
+python3 - "$temp_dir/runner-renew-response.json" <<'PY'
+import json, sys
+response = json.load(open(sys.argv[1], encoding="utf-8"))
+assert response["status"] == "renewed", response
+assert response["cancel_requested"] is False, response
+assert response["lease_expires_at"], response
+PY
+
+printf '{"attempt_id":"%s","lease_token":"%s","outcome":"succeeded","exit_code":0,"summary":"smoke runner completed a verified fixture"}' \
+  "$runner_attempt_id" "$runner_lease_token" > "$temp_dir/runner-complete.json"
+runner_signed_request 200 "/api/v1/runners/complete" "$temp_dir/runner-complete-response.json" \
+  6 "$temp_dir/runner-complete.json" ""
+expect_status 200 "$api_url/api/v1/jobs/$runner_job_id" "$temp_dir/runner-job-detail.json" -H "$auth_header"
+python3 - "$temp_dir/runner-job-detail.json" <<'PY'
+import json, sys
+detail = json.load(open(sys.argv[1], encoding="utf-8"))
+assert detail["job"]["status"] == "succeeded", detail
+assert detail["attempts"][0]["status"] == "succeeded", detail
+assert detail["attempts"][0]["exit_code"] == 0, detail
+PY
+
+expect_status 200 "$api_url/api/v1/runners" "$temp_dir/runners-ready.json" -H "$auth_header"
+python3 - "$temp_dir/runners-ready.json" "$runner_id" <<'PY'
+import json, sys
+items = json.load(open(sys.argv[1], encoding="utf-8"))["runners"]
+runner = next(item for item in items if item["id"] == sys.argv[2])
+assert runner["runner_state"] == "ready", runner
+assert runner["active_attempts"] == 0, runner
+PY
+
+# Expired leases are reaped transactionally and their old token cannot renew.
+expiry_job_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","commit_sha":"3123456789abcdef0123456789abcdef01234567","changed_paths":["app/api/v1/customer_orders.py"]}'
+expect_status 201 "$api_url/api/v1/jobs" "$temp_dir/runner-expiry-job-created.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" \
+  -H 'idempotency-key: smoke-runner-expiry-0001' --data-binary "$expiry_job_payload"
+expiry_job_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$temp_dir/runner-expiry-job-created.json")"
+compose exec -T postgres psql -v ON_ERROR_STOP=1 -U chetap_ops -d chetap_ops \
+  -c "UPDATE ops_jobs SET payload = jsonb_set(jsonb_set(payload, '{execution_enabled}', 'true'::jsonb, true), '{provider_commit_verification}', '\"verified\"'::jsonb, true) WHERE id = '$expiry_job_id' AND status = 'queued';" >/dev/null
+runner_signed_request 200 "/api/v1/runners/claim" "$temp_dir/runner-expiry-claim.json" \
+  7 "$temp_dir/runner-claim.json" ""
+expiry_attempt_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["job"]["attempt_id"])' "$temp_dir/runner-expiry-claim.json")"
+expiry_lease_token="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["job"]["lease_token"])' "$temp_dir/runner-expiry-claim.json")"
+compose exec -T postgres psql -v ON_ERROR_STOP=1 -U chetap_ops -d chetap_ops \
+  -c "UPDATE ops_job_attempts SET lease_expires_at = now() - interval '1 second' WHERE id = '$expiry_attempt_id' AND status = 'running';" >/dev/null
+runner_signed_request 200 "/api/v1/runners/claim" "$temp_dir/runner-after-expiry-claim.json" \
+  8 "$temp_dir/runner-claim.json" ""
+expect_status 200 "$api_url/api/v1/jobs/$expiry_job_id" "$temp_dir/runner-expiry-job-detail.json" -H "$auth_header"
+python3 - "$temp_dir/runner-after-expiry-claim.json" "$temp_dir/runner-expiry-job-detail.json" <<'PY'
+import json, sys
+claim, detail = [json.load(open(path, encoding="utf-8")) for path in sys.argv[1:]]
+assert claim["job"] is None, claim
+assert claim["reaped_attempts"] == 1, claim
+assert detail["job"]["status"] == "queued", detail
+assert detail["job"]["retry_count"] == 1, detail
+assert detail["attempts"][0]["status"] == "expired", detail
+assert detail["attempts"][0]["failure_code"] == "lease_expired", detail
+PY
+printf '{"attempt_id":"%s","lease_token":"%s"}' "$expiry_attempt_id" "$expiry_lease_token" > "$temp_dir/runner-expired-renew.json"
+runner_signed_request 409 "/api/v1/runners/lease/renew" "$temp_dir/runner-expired-renew-response.json" \
+  9 "$temp_dir/runner-expired-renew.json" ""
+
+expect_status 200 "$api_url/api/v1/runners/$runner_id/revoke" "$temp_dir/runner-revoke.json" \
+  -X POST -H "$auth_header"
+runner_signed_request 401 "/api/v1/runners/heartbeat" "$temp_dir/runner-revoked-heartbeat.json" \
+  9 "$temp_dir/runner-heartbeat.json" ""
+expect_status 200 "$api_url/api/v1/runners" "$temp_dir/runners.json" -H "$auth_header"
+python3 - "$temp_dir/runners.json" "$runner_id" <<'PY'
+import json, sys
+runners = json.load(open(sys.argv[1], encoding="utf-8"))["runners"]
+runner = next(item for item in runners if item["id"] == sys.argv[2])
+assert runner["status"] == "revoked", runner
+assert runner["last_sequence"] == 8, runner
+assert runner["last_seen_at"], runner
+assert "public_key" not in runner, runner
+PY
+curl --connect-timeout 2 --max-time 15 --fail --silent \
+  -H "Cookie: chetap_ops_session=$access_token" \
+  "$console_url/runners" -o "$temp_dir/console-runners.html"
+grep -q "Runnerها" "$temp_dir/console-runners.html"
+grep -q "smoke-runner-01" "$temp_dir/console-runners.html"
+
 docker stop --time 3 "$agent_container" >/dev/null
 agent_logs="$(docker logs "$agent_container" 2>&1)"
 if ! grep -q "Heartbeat accepted: agent=$agent_binary_id sequence=1" <<< "$agent_logs"; then
@@ -601,7 +803,7 @@ import json, sys
 payload = json.load(open(sys.argv[1], encoding="utf-8"))
 events = payload["events"]
 actions = {event["action"] for event in events}
-assert {"auth.bootstrap", "auth.login", "agent.enrollment_token.create", "agent.enroll", "job.request", "job.cancel"} <= actions, actions
+assert {"auth.bootstrap", "auth.login", "agent.enrollment_token.create", "agent.enroll", "runner.enrollment_token.create", "runner.enroll", "runner.revoke", "job.request", "job.cancel", "job.claim", "job.complete", "job.lease.expired"} <= actions, actions
 for event in events:
     assert "actor_id" not in event, event
     assert "metadata" not in event, event
@@ -626,7 +828,8 @@ assert system["mode"] == "runtime", system
 assert system["data_source"] == "postgresql", system
 assert system["inventory"]["hosts"] == 2, system
 assert system["inventory"]["agents"] == 2, system
-assert system["inventory"]["jobs"] == 1, system
+assert system["inventory"]["jobs"] == 3, system
+assert system["inventory"]["runners"] == 0, system
 assert system["inventory"]["components"] == 11, system
 for capability, enabled in system["capabilities"].items():
     assert enabled is False, (capability, enabled)
@@ -676,6 +879,6 @@ assert statuses.count("401") == 5, statuses
 assert statuses.count("429") == 3, statuses
 PY
 
-echo "Compose smoke test passed: Console login/protected SSR/live host and audit rendering, authenticated read-only audit API, API/PostgreSQL, Owner bootstrap/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent key storage/locking/sequence/SIGTERM, durable idempotent Job creation/list/detail/cancel/retry-guard, Redis, and disabled CI execution."
+echo "Compose smoke test passed: Console login/protected SSR/live host and audit rendering, authenticated read-only audit API, API/PostgreSQL, Owner bootstrap/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent key storage/locking/sequence/SIGTERM, independent Ed25519 Runner enrollment/signatures/replay protection, atomic claim/capacity/lease renewal/completion/expiry reaping/revocation, durable Job lifecycle, Redis, and disabled default CI execution."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

@@ -362,3 +362,5 @@ button:disabled { cursor: not-allowed; opacity: .62; }
   .component-impact-row { align-items: flex-start; flex-direction: column; }
   .component-impact-tags { justify-content: flex-start; }
 }
+
+.component-manual-gate-detail { flex-basis: 100%; color: #966d3f; font-size: 8px; line-height: 1.7; direction: rtl; text-align: right; }

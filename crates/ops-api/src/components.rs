@@ -230,12 +230,15 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
     }
 
     let executable = command.argv.first().map(String::as_str).unwrap_or_default();
-    let allowed = matches!(executable, "cargo" | "docker" | "npm" | "python3" | "ruff" | "bash");
+    let allowed = matches!(executable, "cargo" | "docker" | "npm" | "node" | "python3" | "ruff" | "bash");
     if !allowed {
         return Err(format!("Component '{}' uses a command outside the approved executable allow-list.", component_key));
     }
 
     match executable {
+        "node" if command.argv.get(1).map(String::as_str) != Some("--test") || command.argv.len() != 2 => {
+            Err(format!("Component '{}' may only invoke Node's built-in test runner.", component_key))
+        }
         "docker" if command.argv.get(1).map(String::as_str) != Some("build") => {
             Err(format!("Component '{}' may only declare Docker image builds.", component_key))
         }
@@ -576,6 +579,24 @@ mod tests {
             "docker".to_owned(), "build".to_owned(), "--privileged".to_owned(), ".".to_owned()
         ];
         assert!(super::validate_manifest(&manifest).is_err());
+    }
+
+
+    #[test]
+    fn node_is_limited_to_its_built_in_test_runner() {
+        let test_command = super::CommandSpec {
+            cwd: "customer-portal".to_owned(),
+            argv: vec!["node".to_owned(), "--test".to_owned()],
+            timeout_seconds: 300,
+        };
+        assert!(super::validate_command("portal", &test_command).is_ok());
+
+        let arbitrary_script = super::CommandSpec {
+            cwd: "customer-portal".to_owned(),
+            argv: vec!["node".to_owned(), "scripts/custom.js".to_owned()],
+            timeout_seconds: 300,
+        };
+        assert!(super::validate_command("portal", &arbitrary_script).is_err());
     }
 
     #[test]

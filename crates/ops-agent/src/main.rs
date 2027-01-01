@@ -84,7 +84,8 @@ fn io_error(kind: ErrorKind, message: impl Into<String>) -> IoError {
 }
 
 fn other_io_error(message: impl Into<String>) -> IoError {
-    IoError::other(message.into())
+    let message = message.into();
+    IoError::other(message)
 }
 
 fn ensure_only_options(options: &HashMap<String, String>, allowed: &[&str]) -> AgentResult<()> {

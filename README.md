@@ -38,9 +38,17 @@ PostgreSQL and Redis are local development dependencies only; the bootstrap API 
 
 See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
 
+## Run the isolated full-stack smoke test
+
+```sh
+bash scripts/compose-smoke.sh
+```
+
+The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Compose, curl, and Python 3.
+
 ## Manual quality workflow
 
-Run **Actions → Ops Foundation Quality → Run workflow** to execute Rust formatting, tests, Clippy, release compilation, Next.js type-check/build, and Compose configuration validation.
+Run **Actions → Ops Foundation Quality → Run workflow** to execute Rust formatting, tests, Clippy, release compilation, Next.js type-check/build, and the full Compose build/smoke test.
 
 The workflow is intentionally manual-only. Pushes and pull requests do not trigger hosted CI automatically.
 
@@ -71,6 +79,7 @@ This is the initial foundation, not a production operations system.
 - PostgreSQL and optional Redis are available in local Compose, but the API does not consume them yet.
 - The API exposes liveness and bootstrap integration state only. Readiness intentionally stays unavailable until runtime dependencies are configured.
 - No deploy, merge, rollback, host-shell, or destructive action is exposed by this foundation.
-- The automated quality workflow has been added but its first manual run and the local Compose smoke test are still pending.
+- The manual quality workflow and isolated smoke-test script are in place, but neither has yet completed its first runtime validation.
+- npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

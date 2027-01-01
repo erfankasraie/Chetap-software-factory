@@ -7,6 +7,7 @@
 - [x] Bootstrap a Rust API with explicit liveness, readiness, and disconnected integration state.
 - [x] Add a manual quality workflow for format, test, lint, type-check, and build validation.
 - [x] Add local Compose topology for console, API, PostgreSQL, and optional Redis.
+- [x] Add an isolated Compose smoke-test script for Console, API, PostgreSQL, Redis, and bootstrap safety invariants.
 - [ ] Commit and review npm and Cargo lockfiles for repeatable dependency resolution.
 - [ ] Execute the first manual quality workflow and local Compose smoke test.
 

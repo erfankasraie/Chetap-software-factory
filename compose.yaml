@@ -10,7 +10,7 @@ services:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
     ports:
-      - "127.0.0.1:13000:3000"
+      - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_CONSOLE_HOST_PORT:-13000}:3000"
     restart: unless-stopped
     healthcheck:
       test:
@@ -31,7 +31,7 @@ services:
       OPS_API_PORT: "8080"
       RUST_LOG: info
     ports:
-      - "127.0.0.1:18080:8080"
+      - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_API_HOST_PORT:-18080}:8080"
     restart: unless-stopped
 
   postgres:
@@ -41,7 +41,7 @@ services:
       POSTGRES_USER: chetap_ops
       POSTGRES_PASSWORD: ${OPS_POSTGRES_PASSWORD:?Copy .env.example to .env and set OPS_POSTGRES_PASSWORD}
     ports:
-      - "127.0.0.1:15432:5432"
+      - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_POSTGRES_HOST_PORT:-15432}:5432"
     volumes:
       - ops-postgres-data:/var/lib/postgresql/data
     healthcheck:

@@ -331,7 +331,7 @@ pub(crate) async fn load_cloudflare_tokens(
             .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"))?
             .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "connection_not_found"))?
     };
-    let tokens = ProviderTokenSet::restore(
+    let mut tokens = ProviderTokenSet::restore(
         state.credential_store.as_ref(),
         latest_connection.credential_reference(),
     )
@@ -374,9 +374,21 @@ pub(crate) async fn load_cloudflare_tokens(
         }
         Err(error) => return Err(cloudflare_error(error)),
     };
-    let refreshed_tokens = refreshed
+    let mut refreshed_tokens = refreshed
         .into_core_token_set(now)
         .map_err(cloudflare_error)?;
+
+    // Some OAuth providers rotate refresh tokens, while others omit the field
+    // when the existing refresh token remains valid. Never discard a working
+    // credential merely because the response omitted an optional field.
+    if refreshed_tokens.refresh_token.is_none() {
+        refreshed_tokens.refresh_token = tokens.refresh_token.take();
+    }
+    if refreshed_tokens.refresh_token_expires_at_unix.is_none() {
+        refreshed_tokens.refresh_token_expires_at_unix =
+            tokens.refresh_token_expires_at_unix;
+    }
+
     client
         .authenticated_user(&refreshed_tokens.access_token)
         .await

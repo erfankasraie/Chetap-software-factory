@@ -1,4 +1,5 @@
 mod cloudflare;
+mod execution;
 mod github;
 mod resources;
 
@@ -21,6 +22,9 @@ pub(crate) use cloudflare::{
 };
 pub(crate) use github::{
     github_device_poll, github_device_start, github_installations, github_repositories,
+};
+pub(crate) use execution::{
+    PendingExecutionPlan, execution_plan_create, execution_plan_run, projects_list,
 };
 pub(crate) use resources::{integration_disconnect, resources_update};
 

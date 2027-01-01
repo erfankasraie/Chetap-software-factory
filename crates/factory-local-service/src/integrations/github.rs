@@ -297,7 +297,7 @@ pub(crate) async fn github_repositories(
     }))
 }
 
-async fn load_github_tokens(
+pub(crate) async fn load_github_tokens(
     state: &AppState,
     client: &GitHubAppClient,
     connection: &chetap_factory_core::ProviderConnection,

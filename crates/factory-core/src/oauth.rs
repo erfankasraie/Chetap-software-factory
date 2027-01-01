@@ -23,13 +23,8 @@ pub struct OAuthTransaction {
 
 impl OAuthTransaction {
     /// Generate independent 256-bit state and PKCE verifier values.
-    pub fn new_pkce(
-        now_unix: i64,
-        ttl_seconds: i64,
-    ) -> Result<Self, OAuthTransactionError> {
-        if !(MIN_TRANSACTION_TTL_SECONDS..=MAX_TRANSACTION_TTL_SECONDS)
-            .contains(&ttl_seconds)
-        {
+    pub fn new_pkce(now_unix: i64, ttl_seconds: i64) -> Result<Self, OAuthTransactionError> {
+        if !(MIN_TRANSACTION_TTL_SECONDS..=MAX_TRANSACTION_TTL_SECONDS).contains(&ttl_seconds) {
             return Err(OAuthTransactionError::InvalidLifetime);
         }
         let expires_at_unix = now_unix
@@ -126,9 +121,7 @@ fn challenge_for_verifier(verifier: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        OAuthTransaction, OAuthTransactionError, challenge_for_verifier,
-    };
+    use super::{OAuthTransaction, OAuthTransactionError, challenge_for_verifier};
 
     #[test]
     fn generates_pkce_s256_challenge() {
@@ -141,8 +134,8 @@ mod tests {
 
     #[test]
     fn accepts_matching_state_before_expiry() {
-        let transaction = OAuthTransaction::new_pkce(1_800_000_000, 300)
-            .expect("create OAuth transaction");
+        let transaction =
+            OAuthTransaction::new_pkce(1_800_000_000, 300).expect("create OAuth transaction");
         assert_eq!(transaction.code_challenge().len(), 43);
         assert_eq!(transaction.code_verifier().len(), 43);
         assert_eq!(transaction.state().len(), 43);

@@ -4,6 +4,6 @@ services:
       OPS_GITHUB_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
     volumes:
       - type: bind
-        source: ${OPS_GITHUB_PRIVATE_KEY_FILE:?Set OPS_GITHUB_PRIVATE_KEY_FILE to the host-side PEM path}
+        source: "${OPS_GITHUB_PRIVATE_KEY_FILE:?Set OPS_GITHUB_PRIVATE_KEY_FILE to the host-side PEM path}"
         target: /run/secrets/github-app.pem
         read_only: true

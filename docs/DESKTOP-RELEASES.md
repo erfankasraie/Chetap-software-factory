@@ -23,13 +23,13 @@ npm run tauri signer generate -- -w "$HOME/.tauri/chetap-factory-updater.key"
 
 Choose a strong key password when prompted. The command writes the private key to the selected file and prints the public key.
 
-In GitHub repository Settings → Secrets and variables → Actions, create:
+In GitHub repository Settings → Environments → `release`, create:
 
 | Name | Type | Value |
 | --- | --- | --- |
-| `TAURI_UPDATER_PUBLIC_KEY` | Repository variable | Complete public key printed by the signer |
-| `TAURI_SIGNING_PRIVATE_KEY` | Repository secret | Complete contents of the private key file |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Repository secret | Password used when generating the key |
+| `TAURI_UPDATER_PUBLIC_KEY` | Environment variable | Complete public key printed by the signer |
+| `TAURI_SIGNING_PRIVATE_KEY` | Environment secret | Complete contents of the private key file |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Environment secret | Password used when generating the key |
 
 Do not upload the private key file as a repository artifact or commit it. The workflow deliberately fails closed if either required key is missing.
 
@@ -40,7 +40,7 @@ Before enabling public releases:
 1. Create the GitHub Actions environment named `release`.
 2. Configure required reviewers for that environment and restrict deployment branches/tags to the intended release policy.
 3. Add a repository ruleset for version tags (`v*`) so only trusted maintainers can create or update them. Published version tags must never be moved or reused.
-4. Keep the updater private key as a repository Actions secret (or move it to the protected environment if the workflow is adjusted to read environment secrets). Do not expose it to pull-request workflows.
+4. Store the updater private key and its password as secrets in the protected `release` environment, not as general repository secrets. Store the public key as a variable in the same environment. Do not expose the private key to pull-request workflows.
 
 The release job targets the `release` environment, so configured environment protection rules must be satisfied before signing and uploading.
 

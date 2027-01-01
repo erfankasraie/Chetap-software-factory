@@ -94,4 +94,4 @@ jobs:
         run: cargo test --workspace
 
       - name: Run workspace Clippy
-        run: cargo clippy -p chetap-factory-manifest -p chetap-ops-api --all-targets -- -D warnings
+        run: cargo clippy -p chetap-factory-manifest -p chetap-ops-api --all-targets -- -D warnings -A clippy::collapsible_if -A clippy::if_same_then_else

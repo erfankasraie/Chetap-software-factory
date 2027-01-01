@@ -57,6 +57,21 @@ async fn list_components(
         },
     );
 
+    let manifest = components::builtin_manifest().map_err(|_| {
+        auth::error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "component_manifest_invalid",
+            "The built-in component manifest failed validation.",
+        )
+    })?;
+    let declared_repositories = manifest.repositories.iter().map(|repository| {
+        json!({
+            "full_name": repository.full_name,
+            "default_branch": repository.default_branch,
+            "component_count": repository.components.len()
+        })
+    }).collect::<Vec<_>>();
+
     let components = sqlx::query_scalar::<_, SqlJson<Value>>(
         "SELECT COALESCE(
             json_agg(
@@ -98,7 +113,8 @@ async fn list_components(
 
     Ok(Json(json!({
         "catalog": catalog,
-        "components": components.0
+        "components": components.0,
+        "declared_repositories": declared_repositories
     })))
 }
 
@@ -329,7 +345,7 @@ async fn sync_manifest(
                  ))",
     )
     .bind(actor_id.to_string())
-    .bind(manifest.product_key)
+    .bind(&manifest.product_key)
     .bind(&manifest.manifest_version)
     .bind(repository_count)
     .bind(component_count)

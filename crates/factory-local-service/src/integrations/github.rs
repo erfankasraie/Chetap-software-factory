@@ -328,7 +328,7 @@ pub(crate) async fn load_github_tokens(
     let latest_connection = {
         let store = state.store.lock().await;
         store
-            .get_provider_connection(&latest_connection.id)
+            .get_provider_connection(&connection.id)
             .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"))?
             .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "connection_not_found"))?
     };

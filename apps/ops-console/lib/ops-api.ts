@@ -82,33 +82,19 @@ export type OpsGithubIntegration = {
   required_permissions: string[];
 };
 
-export type OpsComponentCommand = {
-  cwd: string;
-  argv: string[];
-  timeout_seconds: number;
-};
-
-export type OpsComponentDefinition = {
+export type OpsComponent = {
+  id: string;
   key: string;
   name: string;
   description: string;
   root_path: string;
   kind: string;
   operational_status: string;
-  trigger_paths: string[];
-  depends_on: string[];
-  build: OpsComponentCommand[];
-  profiles: Record<string, OpsComponentCommand[]>;
-  manual_gates: string[];
-};
-
-export type OpsComponent = {
-  id: string;
-  key: string;
-  root_path: string;
-  kind: string;
   manifest_version: string;
-  manifest: OpsComponentDefinition;
+  trigger_paths: string[];
+  profiles: string[];
+  build_step_count: number;
+  manual_gates: string[];
   repository: string;
   default_branch: string;
   repository_available: boolean;
@@ -151,70 +137,14 @@ export type OpsComponentImpact = {
     operational_status: string;
     recommended_profile: "quick" | "full" | string;
     manual: boolean;
+    manual_gates: string[];
   }>;
   manual_gates: string[];
 };
 
-export type OpsComponent = {
-  id: string;
-  key: string;
-  name: string;
-  description: string;
-  root_path: string;
-  kind: string;
-  operational_status: string;
-  manifest_version: string;
-  trigger_paths: string[];
-  profiles: string[];
-  build_step_count: number;
-  manual_gates: string[];
-  repository: string;
-  default_branch: string;
-  repository_available: boolean;
-  dependencies: string[];
-};
-
-export type OpsComponentCatalogState = {
-  manifest_version: string;
-  manifest_sha256: string;
-  repository_count: number;
-  component_count: number;
-  synced_at: string;
-};
-
-export type OpsComponentCatalog = {
-  catalog: OpsComponentCatalogState | null;
-  components: OpsComponent[];
-};
-
-export type OpsImpactComponent = {
-  key: string;
-  name: string;
-  repository: string;
-  kind: string;
-  operational_status: string;
-  recommended_profile: string;
-  manual: boolean;
-  manual_gates: string[];
-};
-
-export type OpsImpactPlan = {
-  repository: string;
-  changed_paths: string[];
-  matched_components: string[];
-  unmatched_paths: string[];
-  conservative_fallback_paths: string[];
-  requires_full_validation: boolean;
-  recommended_profile: string;
-  affected_components: OpsImpactComponent[];
-  manual_gates: string[];
-};
-
-export type ComponentImpactActionResult = {
-  ok: boolean;
-  plan?: OpsImpactPlan;
-  error?: string;
-};
+export type ComponentImpactActionResult =
+  | { ok: true; plan: OpsComponentImpact }
+  | { ok: false; message: string };
 
 export type OpsAuditEvent = {
   id: number;
@@ -289,15 +219,31 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
 }
 
 export async function getOpsComponentCatalog(): Promise<OpsComponentCatalog | null> {
-  const catalog = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
-  if (!catalog || !Array.isArray(catalog.components) || !Array.isArray(catalog.declared_repositories)) return null;
-  return catalog;
-}
+  const response = await authenticatedGet<{
+    catalog: OpsComponentCatalogState | null;
+    components: OpsComponent[];
+  }>("/api/v1/components", true);
+  if (!response || !Array.isArray(response.components)) return null;
 
-export async function getOpsComponents(): Promise<OpsComponentCatalog | null> {
-  const catalog = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
-  if (!catalog || !Array.isArray(catalog.components)) return null;
-  return catalog;
+  const repositories = new Map<string, OpsDeclaredRepository>();
+  for (const component of response.components) {
+    const current = repositories.get(component.repository);
+    if (current) {
+      current.component_count += 1;
+    } else {
+      repositories.set(component.repository, {
+        full_name: component.repository,
+        default_branch: component.default_branch,
+        component_count: 1,
+      });
+    }
+  }
+
+  return {
+    catalog: response.catalog,
+    components: response.components,
+    declared_repositories: [...repositories.values()].sort((a, b) => a.full_name.localeCompare(b.full_name)),
+  };
 }
 
 export async function getOpsRepositories(offset = 0): Promise<OpsRepositoryPage | null> {

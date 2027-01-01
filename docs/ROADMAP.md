@@ -36,12 +36,13 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [ ] Add optional Docker/Podman execution backend; `container.build` intentionally fails closed until this exists.
 
 ## Milestone 3 — Desktop and Local Web Console
-- [ ] Add Tauri desktop shell for Windows, Linux, and macOS.
+- [x] Add the initial Tauri 2 desktop shell and embed the shared local Console/API lifecycle.
+- [ ] Validate packaged builds, signing, updates, and startup behavior on Windows, Linux, and macOS.
 - [x] Convert the Integrations Console into a loopback local-service client with process-local session authentication.
 - [x] Add project discovery, Manifest component/profile selection, dry-run plans, and explicit local execution confirmation.
 - [ ] Add a full project dashboard, persistent execution history, live log streaming, and settings.
 - [x] Add secure local credential references and integration connection status.
-- [ ] Ensure all clients use shared Rust Core contracts.
+- [x] Keep the desktop shell, CLI, and Console on the same Rust Core/local-service contracts.
 
 ## Milestone 4 — Preview and Git Collaboration
 - [x] Add first-pass GitHub/Cloudflare account linking foundations, credential storage, and resource selection UI (provider app registration and end-to-end validation remain open).

@@ -37,8 +37,10 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
     ? "موجودی با موفقیت همگام شد؛ " + (query.count ?? "0") + " مخزن دریافت شد."
     : query.sync === "not-configured"
       ? "GitHub App هنوز پیکربندی نشده است."
-      : query.sync === "forbidden"
-        ? "نقش کاربری اجازه همگام‌سازی موجودی را ندارد."
+      : query.sync === "rate-limited"
+        ? "در پنج دقیقهٔ اخیر تلاش همگام‌سازی انجام شده است؛ کمی بعد دوباره امتحان کن."
+        : query.sync === "forbidden"
+          ? "نقش کاربری اجازه همگام‌سازی موجودی را ندارد."
         : query.sync
           ? "همگام‌سازی انجام نشد؛ موجودی قبلی حفظ شده است."
           : null;
@@ -84,7 +86,9 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
         </section>
       )}
 
-      {!integration?.configured ? (
+      {integration === null ? (
+        <section className="panel"><EmptyState title="وضعیت مخازن قابل نمایش نیست" description="ابتدا اتصال API و پایگاه داده را بررسی کن." /></section>
+      ) : !integration.configured ? (
         <section className="panel">
           <EmptyState
             title="اتصال GitHub هنوز آماده نیست"

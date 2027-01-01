@@ -125,22 +125,21 @@ pub(crate) async fn projects_list(
 
     let mut summaries = Vec::with_capacity(projects.len());
     for project in projects {
-        let (manifest_status, manifest_error, components) =
-            match load_project_manifest(&project) {
-                Ok((_, manifest)) => (
-                    "ready",
-                    None,
-                    manifest
-                        .components
-                        .iter()
-                        .map(|component| ProjectComponentSummary {
-                            key: component.key.clone(),
-                            name: component.name.clone(),
-                        })
-                        .collect(),
-                ),
-                Err(error) => ("unavailable", Some(error), Vec::new()),
-            };
+        let (manifest_status, manifest_error, components) = match load_project_manifest(&project) {
+            Ok((_, manifest)) => (
+                "ready",
+                None,
+                manifest
+                    .components
+                    .iter()
+                    .map(|component| ProjectComponentSummary {
+                        key: component.key.clone(),
+                        name: component.name.clone(),
+                    })
+                    .collect(),
+            ),
+            Err(error) => ("unavailable", Some(error), Vec::new()),
+        };
 
         summaries.push(ProjectSummary {
             id: project.id,
@@ -153,7 +152,9 @@ pub(crate) async fn projects_list(
         });
     }
 
-    Ok(Json(ProjectsResponse { projects: summaries }))
+    Ok(Json(ProjectsResponse {
+        projects: summaries,
+    }))
 }
 
 pub(crate) async fn execution_plan_create(
@@ -206,10 +207,7 @@ pub(crate) async fn execution_plan_create(
         let id = step.id().to_owned();
         let tool = format!("{:?}", step.tool());
         let program = step.program().to_owned();
-        let working_directory = step
-            .working_directory()
-            .to_string_lossy()
-            .into_owned();
+        let working_directory = step.working_directory().to_string_lossy().into_owned();
         summary_bytes = summary_bytes
             .saturating_add(id.len())
             .saturating_add(tool.len())
@@ -401,9 +399,7 @@ fn parse_profile(value: &str) -> Option<ExecutionProfile> {
     }
 }
 
-fn load_project_manifest(
-    project: &ProjectRecord,
-) -> Result<(PathBuf, Manifest), &'static str> {
+fn load_project_manifest(project: &ProjectRecord) -> Result<(PathBuf, Manifest), &'static str> {
     let workspace_root = project
         .root_path
         .canonicalize()
@@ -412,8 +408,8 @@ fn load_project_manifest(
         return Err("project_root_unavailable");
     }
 
-    let manifest_path = fs::canonicalize(workspace_root.join(MANIFEST_PATH))
-        .map_err(|_| "manifest_missing")?;
+    let manifest_path =
+        fs::canonicalize(workspace_root.join(MANIFEST_PATH)).map_err(|_| "manifest_missing")?;
     if !manifest_path.starts_with(&workspace_root) || !manifest_path.is_file() {
         return Err("manifest_path_invalid");
     }
@@ -439,13 +435,9 @@ fn load_project_manifest(
     Ok((workspace_root, manifest))
 }
 
-
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        MAX_RETURNED_OUTPUT_BYTES_PER_STREAM, bound_output, parse_profile,
-    };
+    use super::{MAX_RETURNED_OUTPUT_BYTES_PER_STREAM, bound_output, parse_profile};
     use chetap_factory_executor::ExecutionProfile;
 
     #[test]
@@ -464,10 +456,7 @@ mod tests {
 
     #[test]
     fn response_output_is_bounded_without_splitting_utf8() {
-        let input = format!(
-            "{}م",
-            "a".repeat(MAX_RETURNED_OUTPUT_BYTES_PER_STREAM - 1)
-        );
+        let input = format!("{}م", "a".repeat(MAX_RETURNED_OUTPUT_BYTES_PER_STREAM - 1));
         let (output, truncated) = bound_output(input);
 
         assert!(truncated);

@@ -273,6 +273,32 @@ normalized_login_payload='{"email":"  SMOKE-OWNER@example.invalid  ","password":
 expect_status 429 "$api_url/api/v1/auth/login" "$temp_dir/login-rate-limited.json" \
   -X POST -H 'content-type: application/json' --data-binary "$normalized_login_payload"
 
-echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Owner bootstrap/login/RBAC, login throttling, one-time Agent enrolment, signed tamper-resistant replay-protected heartbeat, host inventory, Redis, and disabled privileged capabilities."
+# Concurrent attempts for a separate unknown identity must still reserve
+# exactly five slots; all additional requests should receive HTTP 429.
+parallel_login_payload='{"email":"parallel-operator@example.invalid","password":"Parallel-Wrong-Password-2027!"}'
+for attempt in {1..8}; do
+  (
+    status="$(curl --connect-timeout 2 --max-time 20 --silent \
+      --output "$temp_dir/parallel-login-$attempt.json" --write-out '%{http_code}' \
+      -X POST -H 'content-type: application/json' \
+      --data-binary "$parallel_login_payload" "$api_url/api/v1/auth/login")"
+    printf '%s\n' "$status" > "$temp_dir/parallel-login-$attempt.status"
+  ) &
+done
+wait
+python3 - "$temp_dir" <<'PY'
+from pathlib import Path
+import sys
+directory = Path(sys.argv[1])
+statuses = sorted(
+    path.read_text(encoding="utf-8").strip()
+    for path in directory.glob("parallel-login-*.status")
+)
+assert len(statuses) == 8, statuses
+assert statuses.count("401") == 5, statuses
+assert statuses.count("429") == 3, statuses
+PY
+
+echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Owner bootstrap/login/RBAC, sequential and concurrent login throttling, one-time Agent enrolment, signed tamper-resistant replay-protected heartbeat, host inventory, Redis, and disabled privileged capabilities."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

@@ -9,8 +9,8 @@ use axum::{
     response::IntoResponse,
 };
 use chetap_factory_core::{
-    FactoryCoreError, LocalStore, ProviderCapability, ProviderConnection,
-    ProviderConnectionStatus, ProviderKind, ProviderResource, ProviderTokenSet,
+    LocalStore, ProviderCapability, ProviderConnection, ProviderConnectionStatus,
+    ProviderKind, ProviderResource, ProviderTokenSet,
 };
 use serde::Serialize;
 
@@ -140,31 +140,6 @@ pub(crate) fn unix_now() -> Result<i64, (StatusCode, Json<ApiError>)> {
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "system_clock_error"))
 }
 
-pub(crate) fn is_capability_for_provider(
-    provider: ProviderKind,
-    capability: ProviderCapability,
-) -> bool {
-    match provider {
-        ProviderKind::GitHub => matches!(
-            capability,
-            ProviderCapability::GitHubReadRepositories
-                | ProviderCapability::GitHubReadPullRequests
-                | ProviderCapability::GitHubPushBranches
-                | ProviderCapability::GitHubCreatePullRequests
-                | ProviderCapability::GitHubPublishChecks
-        ),
-        ProviderKind::Cloudflare => matches!(
-            capability,
-            ProviderCapability::CloudflareReadAccounts
-                | ProviderCapability::CloudflareReadZones
-                | ProviderCapability::CloudflareDeployWorkers
-                | ProviderCapability::CloudflareDeployPages
-                | ProviderCapability::CloudflareManageDns
-                | ProviderCapability::CloudflareManageTunnels
-        ),
-    }
-}
-
 /// Carry forward a refresh credential when a provider omits the optional
 /// replacement fields in a successful refresh response.
 pub(crate) fn preserve_refresh_token(
@@ -178,12 +153,6 @@ pub(crate) fn preserve_refresh_token(
         refreshed.refresh_token_expires_at_unix =
             previous.refresh_token_expires_at_unix;
     }
-}
-
-pub(crate) fn core_error_response(
-    _error: FactoryCoreError,
-) -> (StatusCode, Json<ApiError>) {
-    api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error")
 }
 
 #[cfg(test)]

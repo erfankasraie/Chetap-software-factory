@@ -109,7 +109,7 @@ impl LocalServiceHandle {
     }
 }
 
-pub async fn start_from_env() -> Result<LocalServiceHandle, Box<dyn Error + Send + Sync>> {
+pub async fn start_from_env() -> Result<LocalServiceHandle, Box<dyn Error>> {
     let port = env::var("CHETAP_FACTORY_LOCAL_PORT")
         .ok()
         .map(|value| value.parse::<u16>())

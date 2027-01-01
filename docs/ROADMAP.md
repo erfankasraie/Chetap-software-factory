@@ -18,21 +18,26 @@
 - [x] Connect the Console to authenticated API sessions, live host inventory, and optional read-only GitHub repository metadata; keep Preview/Release data disconnected.
 - [x] Expose a role-gated, read-only Audit API and render allow-listed recent events in the authenticated Console.
 - [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
-- [ ] Run the expanded GitHub-inventory + Host Agent Compose smoke test on redlab and run the manual hosted quality workflow for the exact branch head.
+- [x] Run the expanded GitHub-inventory + Host Agent Compose smoke test on redlab (user-reported success before Component Catalog expansion, 2027-01-01).
+- [ ] Run the Component Catalog + GitHub-inventory + Host Agent expanded smoke test on redlab for the current branch head.
+- [ ] Run the manual hosted quality workflow for the exact branch head.
 - [x] Implement optional GitHub App authentication, bounded read-only installation repository sync, PostgreSQL inventory reconciliation, Audit event, and authenticated Console inventory page.
 - [ ] Install/configure the GitHub App with Metadata: Read-only and validate a real installation sync.
 
 ## Milestone 2 — CI execution plane
-- [ ] Component manifest and dependency graph for Chetap Print Server and Client.
+- [x] Add a versioned component manifest and persisted dependency graph for Chetap Print Server and Client.
+- [x] Add conservative changed-path impact analysis, downstream dependency expansion, Full fallback for unknown paths, and explicit manual hardware gates.
+- [x] Define declarative Quick/Full profiles and reviewed build targets without enabling execution.
 - [ ] Durable job lifecycle, cancellation, retries, and concurrency limits.
 - [ ] Isolated runner provisioning with CPU, memory, storage, and network quotas.
-- [ ] Quick/Full/Integration test profiles.
+- [ ] Enforce Quick/Full/Integration test profiles on isolated runners.
 - [ ] GitHub Check Runs and commit-pinned result reporting.
 - [ ] Local OCI registry, BuildKit cache, dependency cache, and bandwidth reporting.
 
 ## Milestone 3 — Preview & Review Center
 - [ ] PR discovery and immutable SHA pinning.
-- [ ] Component impact analysis and combined-preview decision.
+- [x] Component impact analysis from the versioned catalog.
+- [ ] Combined-preview decision across affected components.
 - [ ] Isolated runtime and test-only data.
 - [ ] Cloudflare Tunnel route, DNS, Access application, and policy lifecycle.
 - [ ] Logs, build evidence, resource usage, expiry, sleep, and cleanup.

@@ -11,7 +11,7 @@ use std::{
 use chetap_factory_manifest::{
     Manifest, Step, ToolKind, resolve_workspace_match, validate_workspace,
 };
-use command_group::CommandGroup;
+use command_group::{CommandGroup, GroupChild};
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use serde_json::Value;
 use thiserror::Error;
@@ -698,6 +698,46 @@ fn join_capture(
         })
 }
 
+struct ProcessGroupGuard {
+    child: GroupChild,
+    armed: bool,
+}
+
+impl ProcessGroupGuard {
+    fn new(child: GroupChild) -> Self {
+        Self { child, armed: true }
+    }
+
+    fn terminate(&mut self) {
+        if self.armed {
+            // GroupChild::kill terminates the entire process group/job object.
+            // A second kill after an already-exited group is harmless.
+            let _ = self.child.kill();
+            self.armed = false;
+        }
+    }
+}
+
+impl std::ops::Deref for ProcessGroupGuard {
+    type Target = GroupChild;
+
+    fn deref(&self) -> &Self::Target {
+        &self.child
+    }
+}
+
+impl std::ops::DerefMut for ProcessGroupGuard {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.child
+    }
+}
+
+impl Drop for ProcessGroupGuard {
+    fn drop(&mut self) {
+        self.terminate();
+    }
+}
+
 fn run_step(step: &PlannedStep, output_limit_bytes: usize) -> Result<StepResult, ExecutorError> {
     let start = Instant::now();
     let mut command = Command::new(&step.program);
@@ -709,14 +749,15 @@ fn run_step(step: &PlannedStep, output_limit_bytes: usize) -> Result<StepResult,
         .stderr(Stdio::piped());
     apply_safe_environment(&mut command);
 
-    let mut child = command
-        .group()
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|source| ExecutorError::Spawn {
-            program: step.program.clone(),
-            source,
-        })?;
+    let mut child = ProcessGroupGuard::new(
+        command
+            .group()
+            .spawn()
+            .map_err(|source| ExecutorError::Spawn {
+                program: step.program.clone(),
+                source,
+            })?,
+    );
 
     let stdout = child
         .inner()
@@ -738,12 +779,12 @@ fn run_step(step: &PlannedStep, output_limit_bytes: usize) -> Result<StepResult,
         match child.try_wait() {
             Ok(Some(status)) => {
                 // A tool must not leave background processes running after it exits.
-                let _ = child.kill();
+                child.terminate();
                 break child.wait().unwrap_or(status);
             }
             Ok(None) if start.elapsed() >= timeout => {
                 timed_out = true;
-                let _ = child.kill();
+                child.terminate();
                 break child.wait().map_err(|source| ExecutorError::Wait {
                     step: step.id.clone(),
                     source,
@@ -751,7 +792,7 @@ fn run_step(step: &PlannedStep, output_limit_bytes: usize) -> Result<StepResult,
             }
             Ok(None) => thread::sleep(Duration::from_millis(25)),
             Err(source) => {
-                let _ = child.kill();
+                child.terminate();
                 let _ = child.wait();
                 let _ = join_capture(stdout_reader, &step.id, "stdout");
                 let _ = join_capture(stderr_reader, &step.id, "stderr");

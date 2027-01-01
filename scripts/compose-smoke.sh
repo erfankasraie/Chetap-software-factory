@@ -320,6 +320,11 @@ if ! grep -q "Heartbeat accepted: agent=$agent_binary_id sequence=1" <<< "$agent
   echo "Rust Host Agent did not report its first accepted heartbeat." >&2
   exit 1
 fi
+if ! grep -q "Host Agent received SIGTERM and stopped." <<< "$agent_logs"; then
+  printf '%s\n' "$agent_logs" >&2
+  echo "Rust Host Agent did not shut down cleanly on SIGTERM." >&2
+  exit 1
+fi
 docker rm "$agent_container" >/dev/null
 python3 - "$agent_state_dir/agent-state.json" <<'PY'
 import json, sys

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { syncGitHubRepositoriesAction } from "@/app/actions";
 import { EmptyState, StatusPill } from "@/components/ops-ui";
 import {
@@ -11,7 +12,7 @@ export const metadata = { title: "مخازن" };
 export const dynamic = "force-dynamic";
 
 type PageProps = {
-  searchParams: Promise<{ sync?: string; count?: string }>;
+  searchParams: Promise<{ sync?: string; count?: string; page?: string }>;
 };
 
 const visibilityLabel = (visibility: string) => {
@@ -24,12 +25,13 @@ const visibilityLabel = (visibility: string) => {
 };
 
 export default async function RepositoriesPage({ searchParams }: PageProps) {
-  const [repositories, integration, user, query] = await Promise.all([
-    getOpsRepositories(),
+  const [integration, user, query] = await Promise.all([
     getOpsGithubIntegration(),
     getOpsUser(),
     searchParams,
   ]);
+  const page = Math.max(1, Math.min(50, Number.parseInt(query.page ?? "1", 10) || 1));
+  const repositories = await getOpsRepositories((page - 1) * 100);
   const canSync = Boolean(user?.roles.some((role) => ["owner", "admin", "operator"].includes(role)));
   const syncMessage = query.sync === "success"
     ? "موجودی با موفقیت همگام شد؛ " + (query.count ?? "0") + " مخزن دریافت شد."
@@ -97,10 +99,10 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
         <section className="panel repository-table-panel">
           <div className="repository-table-heading">
             <div><span className="page-kicker">Installed repositories</span><h2>فهرست مخازن</h2></div>
-            <span className="subtle-tag">Metadata only · {new Intl.NumberFormat("fa-IR").format(repositories.length)} مورد</span>
+            <span className="subtle-tag">Metadata only · {new Intl.NumberFormat("fa-IR").format(repositories.total)} مورد</span>
           </div>
           <div className="repository-list">
-            {repositories.map((repository) => (
+            {repositories.repositories.map((repository) => (
               <article className="repository-row" key={repository.id}>
                 <div className="repository-main">
                   <div className="repository-name">
@@ -115,6 +117,13 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
                 <span className={"repository-visibility " + repository.visibility}>{visibilityLabel(repository.visibility)}</span>
               </article>
             ))}
+          </div>
+          <div className="repository-pagination">
+            <span>صفحه {new Intl.NumberFormat("fa-IR").format(page)} از {new Intl.NumberFormat("fa-IR").format(Math.max(1, Math.ceil(repositories.total / 100)))}</span>
+            <div>
+              {page > 1 ? <Link href={"/repositories?page=" + (page - 1)}>قبلی</Link> : <span className="disabled">قبلی</span>}
+              {page * 100 < repositories.total ? <Link href={"/repositories?page=" + (page + 1)}>بعدی</Link> : <span className="disabled">بعدی</span>}
+            </div>
           </div>
           <p className="repository-footnote">موجودی با دریافت کامل صفحه‌بندی‌شده از GitHub جایگزین می‌شود؛ مخازنی که از نصب خارج شده‌اند حذف فیزیکی نمی‌شوند و صرفاً از فهرست در دسترس کنار می‌روند.</p>
         </section>

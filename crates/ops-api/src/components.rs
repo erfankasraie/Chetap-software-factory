@@ -853,45 +853,91 @@ mod tests {
     #[test]
     fn conversion_worker_change_selects_only_conversion_runtime() {
         let manifest = builtin_manifest().expect("manifest should parse");
-        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
-            &["app/workers/conversion_queue.py".to_owned()]).expect("impact should calculate");
-        assert!(plan.matched_components.contains(&"server-conversion-worker".to_owned()));
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/workers/conversion_queue.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-conversion-worker".to_owned())
+        );
         assert!(!plan.matched_components.contains(&"server-api".to_owned()));
         assert_eq!(plan.release_units.len(), 1);
-        assert_eq!(plan.release_units[0].release_unit, "conversion-worker-runtime");
+        assert_eq!(
+            plan.release_units[0].release_unit,
+            "conversion-worker-runtime"
+        );
         assert_eq!(plan.release_units[0].services, vec!["conversion-worker"]);
     }
 
     #[test]
     fn mqtt_test_only_change_runs_worker_tests_without_releasing_runtime() {
         let manifest = builtin_manifest().expect("manifest should parse");
-        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
-            &["tests/test_mqtt_runtime.py".to_owned()]).expect("impact should calculate");
-        assert!(plan.matched_components.contains(&"server-mqtt-worker".to_owned()));
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["tests/test_mqtt_runtime.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-mqtt-worker".to_owned())
+        );
         assert!(plan.release_units.is_empty());
     }
 
     #[test]
     fn mqtt_authorization_changes_release_api_but_only_expand_worker_test_impact() {
         let manifest = builtin_manifest().expect("manifest should parse");
-        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
-            &["app/services/mqtt_authorization.py".to_owned()]).expect("impact should calculate");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/services/mqtt_authorization.py".to_owned()],
+        )
+        .expect("impact should calculate");
         assert!(plan.matched_components.contains(&"server-api".to_owned()));
-        assert!(!plan.matched_components.contains(&"server-mqtt-worker".to_owned()));
-        assert!(plan.affected_components.iter().any(|item| item.key == "server-mqtt-worker"));
-        assert_eq!(plan.release_units.iter().map(|item| item.release_unit.as_str()).collect::<Vec<_>>(),
-            vec!["server-api-runtime"]);
+        assert!(
+            !plan
+                .matched_components
+                .contains(&"server-mqtt-worker".to_owned())
+        );
+        assert!(
+            plan.affected_components
+                .iter()
+                .any(|item| item.key == "server-mqtt-worker")
+        );
+        assert_eq!(
+            plan.release_units
+                .iter()
+                .map(|item| item.release_unit.as_str())
+                .collect::<Vec<_>>(),
+            vec!["server-api-runtime"]
+        );
     }
 
     #[test]
     fn mqtt_inbound_consumer_change_selects_only_mqtt_runtime() {
         let manifest = builtin_manifest().expect("manifest should parse");
-        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
-            &["app/services/mqtt_inbound_consumer.py".to_owned()]).expect("impact should calculate");
-        assert!(plan.matched_components.contains(&"server-mqtt-worker".to_owned()));
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/services/mqtt_inbound_consumer.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-mqtt-worker".to_owned())
+        );
         assert!(!plan.matched_components.contains(&"server-api".to_owned()));
-        assert_eq!(plan.release_units.iter().map(|item| item.release_unit.as_str()).collect::<Vec<_>>(),
-            vec!["mqtt-worker-runtime"]);
+        assert_eq!(
+            plan.release_units
+                .iter()
+                .map(|item| item.release_unit.as_str())
+                .collect::<Vec<_>>(),
+            vec!["mqtt-worker-runtime"]
+        );
     }
 
     #[test]
@@ -938,9 +984,16 @@ mod tests {
     #[test]
     fn conversion_worker_test_change_runs_only_conversion_validation() {
         let manifest = builtin_manifest().expect("manifest should parse");
-        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
-            &["tests/test_conversion_queue.py".to_owned()]).expect("impact should calculate");
-        assert!(plan.matched_components.contains(&"server-conversion-worker".to_owned()));
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["tests/test_conversion_queue.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-conversion-worker".to_owned())
+        );
         assert!(!plan.matched_components.contains(&"server-api".to_owned()));
         assert!(plan.release_units.is_empty());
     }
@@ -948,9 +1001,16 @@ mod tests {
     #[test]
     fn mqtt_worker_test_change_does_not_select_api_tests_or_release() {
         let manifest = builtin_manifest().expect("manifest should parse");
-        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
-            &["tests/test_mqtt_runtime.py".to_owned()]).expect("impact should calculate");
-        assert_eq!(plan.matched_components, vec!["server-mqtt-worker".to_owned()]);
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["tests/test_mqtt_runtime.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert_eq!(
+            plan.matched_components,
+            vec!["server-mqtt-worker".to_owned()]
+        );
         assert!(plan.release_units.is_empty());
     }
 

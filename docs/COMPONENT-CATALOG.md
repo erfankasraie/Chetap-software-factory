@@ -54,7 +54,7 @@ Impact analysis is rejected with HTTP 409 until the database catalog version and
 
 Build and profile entries are data, not an execution API. The validator rejects unsafe paths, unknown component keys, duplicate dependencies, dependency cycles, unsupported executable names, shell evaluation flags, Docker socket references, privileged Docker flags, excessive argument counts, and unbounded timeouts.
 
-The current executable allow-list is deliberately narrow: \`cargo\`, \`docker build\`, \`npm\`, \`python3\`, \`ruff\`, and the reviewed Client local-test script through \`bash\`. This is a manifest validation boundary, not a sandbox. Before any runner can consume these entries, a later milestone must enforce:
+The current executable allow-list is deliberately narrow: \`cargo\`, \`docker build\`, \`npm\`, \`python3\`, \`ruff\`, and the reviewed Client local-test script through \`bash\`. Unknown subcommands and arbitrary scripts are rejected. This is a manifest validation boundary, not a sandbox. Before any runner can consume these entries, a later milestone must enforce:
 
 - Commit-pinned checkout and trusted repository identity.
 - Isolated ephemeral workspaces, credentials and network egress.

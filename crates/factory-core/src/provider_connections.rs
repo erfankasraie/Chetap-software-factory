@@ -1,0 +1,523 @@
+use std::{
+    collections::HashSet,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use rusqlite::{OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use uuid::Uuid;
+
+use crate::credential_store::{CredentialRef, CredentialStoreError};
+
+use super::{FactoryCoreError, LocalStore};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderKind {
+    GitHub,
+    Cloudflare,
+}
+
+impl ProviderKind {
+    fn as_db_value(self) -> &'static str {
+        match self {
+            Self::GitHub => "github",
+            Self::Cloudflare => "cloudflare",
+        }
+    }
+
+    fn from_db_value(value: &str) -> Result<Self, FactoryCoreError> {
+        match value {
+            "github" => Ok(Self::GitHub),
+            "cloudflare" => Ok(Self::Cloudflare),
+            _ => Err(FactoryCoreError::InvalidProviderMetadata),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderCapability {
+    GitHubReadRepositories,
+    GitHubReadPullRequests,
+    GitHubPushBranches,
+    GitHubCreatePullRequests,
+    GitHubPublishChecks,
+    CloudflareReadAccounts,
+    CloudflareReadZones,
+    CloudflareDeployWorkers,
+    CloudflareDeployPages,
+    CloudflareManageDns,
+    CloudflareManageTunnels,
+}
+
+impl ProviderCapability {
+    fn provider(self) -> ProviderKind {
+        match self {
+            Self::GitHubReadRepositories
+            | Self::GitHubReadPullRequests
+            | Self::GitHubPushBranches
+            | Self::GitHubCreatePullRequests
+            | Self::GitHubPublishChecks => ProviderKind::GitHub,
+            Self::CloudflareReadAccounts
+            | Self::CloudflareReadZones
+            | Self::CloudflareDeployWorkers
+            | Self::CloudflareDeployPages
+            | Self::CloudflareManageDns
+            | Self::CloudflareManageTunnels => ProviderKind::Cloudflare,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderResourceKind {
+    GitHubInstallation,
+    GitHubRepository,
+    CloudflareAccount,
+    CloudflareZone,
+    CloudflarePagesProject,
+    CloudflareWorker,
+}
+
+impl ProviderResourceKind {
+    fn provider(self) -> ProviderKind {
+        match self {
+            Self::GitHubInstallation | Self::GitHubRepository => ProviderKind::GitHub,
+            Self::CloudflareAccount
+            | Self::CloudflareZone
+            | Self::CloudflarePagesProject
+            | Self::CloudflareWorker => ProviderKind::Cloudflare,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderResource {
+    pub kind: ProviderResourceKind,
+    pub external_id: String,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderConnectionStatus {
+    PendingVerification,
+    Connected,
+    NeedsAttention,
+}
+
+impl ProviderConnectionStatus {
+    fn as_db_value(self) -> &'static str {
+        match self {
+            Self::PendingVerification => "pending_verification",
+            Self::Connected => "connected",
+            Self::NeedsAttention => "needs_attention",
+        }
+    }
+
+    fn from_db_value(value: &str) -> Result<Self, FactoryCoreError> {
+        match value {
+            "pending_verification" => Ok(Self::PendingVerification),
+            "connected" => Ok(Self::Connected),
+            "needs_attention" => Ok(Self::NeedsAttention),
+            _ => Err(FactoryCoreError::InvalidProviderMetadata),
+        }
+    }
+}
+
+/// Safe, non-secret metadata used to create or reconnect a provider account.
+pub struct ProviderConnectionDraft {
+    pub provider: ProviderKind,
+    pub external_account_id: String,
+    pub display_name: String,
+    pub granted_scopes: Vec<String>,
+    pub capabilities: Vec<ProviderCapability>,
+    pub resources: Vec<ProviderResource>,
+    pub credential_ref: CredentialRef,
+    pub expires_at_unix: Option<i64>,
+}
+
+/// A persisted provider connection. The credential reference is intentionally
+/// private and its Debug implementation is redacted by CredentialRef.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderConnection {
+    pub id: String,
+    pub provider: ProviderKind,
+    pub external_account_id: String,
+    pub display_name: String,
+    pub granted_scopes: Vec<String>,
+    pub capabilities: Vec<ProviderCapability>,
+    pub resources: Vec<ProviderResource>,
+    pub status: ProviderConnectionStatus,
+    pub connected_at_unix: i64,
+    pub last_verified_at_unix: Option<i64>,
+    pub expires_at_unix: Option<i64>,
+    pub(crate) credential_ref: CredentialRef,
+}
+
+impl ProviderConnection {
+    pub(crate) fn credential_ref(&self) -> &CredentialRef {
+        &self.credential_ref
+    }
+}
+
+impl LocalStore {
+    /// Persist connection metadata only. Secret bytes remain in CredentialStore.
+    /// Reconnecting the same provider identity rotates its credential reference.
+    pub fn save_provider_connection(
+        &mut self,
+        draft: ProviderConnectionDraft,
+    ) -> Result<ProviderConnection, FactoryCoreError> {
+        validate_draft(&draft)?;
+
+        let connected_at_unix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| FactoryCoreError::InvalidSystemTime)?
+            .as_secs() as i64;
+        let id = Uuid::new_v4().to_string();
+        let scopes_json = serde_json::to_string(&draft.granted_scopes)?;
+        let capabilities_json = serde_json::to_string(&draft.capabilities)?;
+        let resources_json = serde_json::to_string(&draft.resources)?;
+
+        self.connection.execute(
+            "INSERT INTO factory_provider_connections (
+                id, provider, external_account_id, display_name,
+                granted_scopes_json, capabilities_json, resources_json,
+                credential_ref, status, connected_at_unix,
+                last_verified_at_unix, expires_at_unix
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending_verification', ?9, NULL, ?10)
+             ON CONFLICT(provider, external_account_id) DO UPDATE SET
+                display_name = excluded.display_name,
+                granted_scopes_json = excluded.granted_scopes_json,
+                capabilities_json = excluded.capabilities_json,
+                resources_json = excluded.resources_json,
+                credential_ref = excluded.credential_ref,
+                status = 'pending_verification',
+                connected_at_unix = excluded.connected_at_unix,
+                last_verified_at_unix = NULL,
+                expires_at_unix = excluded.expires_at_unix",
+            params![
+                id,
+                draft.provider.as_db_value(),
+                draft.external_account_id,
+                draft.display_name,
+                scopes_json,
+                capabilities_json,
+                resources_json,
+                draft.credential_ref.as_str(),
+                connected_at_unix,
+                draft.expires_at_unix,
+            ],
+        )?;
+
+        self.get_provider_connection_by_identity(draft.provider, &draft.external_account_id)?
+            .ok_or(FactoryCoreError::InvalidProviderMetadata)
+    }
+
+    pub fn list_provider_connections(
+        &self,
+    ) -> Result<Vec<ProviderConnection>, FactoryCoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT id, provider, external_account_id, display_name,
+                    granted_scopes_json, capabilities_json, resources_json,
+                    credential_ref, status, connected_at_unix,
+                    last_verified_at_unix, expires_at_unix
+             FROM factory_provider_connections
+             ORDER BY provider, display_name COLLATE NOCASE",
+        )?;
+        let rows = statement.query_map([], connection_from_row)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn get_provider_connection(
+        &self,
+        connection_id: &str,
+    ) -> Result<Option<ProviderConnection>, FactoryCoreError> {
+        self.connection
+            .query_row(
+                "SELECT id, provider, external_account_id, display_name,
+                        granted_scopes_json, capabilities_json, resources_json,
+                        credential_ref, status, connected_at_unix,
+                        last_verified_at_unix, expires_at_unix
+                 FROM factory_provider_connections WHERE id = ?1",
+                params![connection_id],
+                connection_from_row,
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    /// Mark a connection healthy only after a real provider API verification succeeds.
+    pub fn mark_provider_connection_verified(
+        &mut self,
+        connection_id: &str,
+        verified_at_unix: i64,
+        expires_at_unix: Option<i64>,
+    ) -> Result<bool, FactoryCoreError> {
+        let changed = self.connection.execute(
+            "UPDATE factory_provider_connections
+             SET status = 'connected',
+                 last_verified_at_unix = ?2,
+                 expires_at_unix = ?3
+             WHERE id = ?1",
+            params![connection_id, verified_at_unix, expires_at_unix],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn mark_provider_connection_needs_attention(
+        &mut self,
+        connection_id: &str,
+    ) -> Result<bool, FactoryCoreError> {
+        let changed = self.connection.execute(
+            "UPDATE factory_provider_connections
+             SET status = 'needs_attention'
+             WHERE id = ?1",
+            params![connection_id],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Delete metadata and return the opaque secret reference for keychain cleanup.
+    pub fn remove_provider_connection(
+        &mut self,
+        connection_id: &str,
+    ) -> Result<Option<CredentialRef>, FactoryCoreError> {
+        let credential_ref = self
+            .get_provider_connection(connection_id)?
+            .map(|connection| connection.credential_ref);
+        if credential_ref.is_some() {
+            self.connection.execute(
+                "DELETE FROM factory_provider_connections WHERE id = ?1",
+                params![connection_id],
+            )?;
+        }
+        Ok(credential_ref)
+    }
+
+    fn get_provider_connection_by_identity(
+        &self,
+        provider: ProviderKind,
+        external_account_id: &str,
+    ) -> Result<Option<ProviderConnection>, FactoryCoreError> {
+        self.connection
+            .query_row(
+                "SELECT id, provider, external_account_id, display_name,
+                        granted_scopes_json, capabilities_json, resources_json,
+                        credential_ref, status, connected_at_unix,
+                        last_verified_at_unix, expires_at_unix
+                 FROM factory_provider_connections
+                 WHERE provider = ?1 AND external_account_id = ?2",
+                params![provider.as_db_value(), external_account_id],
+                connection_from_row,
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+}
+
+fn validate_draft(draft: &ProviderConnectionDraft) -> Result<(), FactoryCoreError> {
+    validate_text(&draft.external_account_id, 1, 256)?;
+    validate_text(&draft.display_name, 1, 160)?;
+
+    let mut scopes = HashSet::new();
+    for scope in &draft.granted_scopes {
+        validate_text(scope, 1, 128)?;
+        if !scopes.insert(scope) {
+            return Err(FactoryCoreError::InvalidProviderMetadata);
+        }
+    }
+
+    let mut capabilities = HashSet::new();
+    for capability in &draft.capabilities {
+        if capability.provider() != draft.provider || !capabilities.insert(*capability) {
+            return Err(FactoryCoreError::InvalidProviderMetadata);
+        }
+    }
+
+    let mut resource_ids = HashSet::new();
+    for resource in &draft.resources {
+        if resource.kind.provider() != draft.provider {
+            return Err(FactoryCoreError::InvalidProviderMetadata);
+        }
+        validate_text(&resource.external_id, 1, 512)?;
+        validate_text(&resource.display_name, 1, 160)?;
+        if !resource_ids.insert((resource.kind, resource.external_id.as_str())) {
+            return Err(FactoryCoreError::InvalidProviderMetadata);
+        }
+    }
+    Ok(())
+}
+
+fn validate_text(value: &str, min: usize, max: usize) -> Result<(), FactoryCoreError> {
+    if value.trim().len() < min
+        || value.chars().count() > max
+        || value.chars().any(char::is_control)
+    {
+        return Err(FactoryCoreError::InvalidProviderMetadata);
+    }
+    Ok(())
+}
+
+fn connection_from_row(row: &Row<'_>) -> rusqlite::Result<ProviderConnection> {
+    let provider_value: String = row.get(1)?;
+    let status_value: String = row.get(8)?;
+    let credential_ref_value: String = row.get(7)?;
+
+    let provider = ProviderKind::from_db_value(&provider_value)
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let status = ProviderConnectionStatus::from_db_value(&status_value)
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let credential_ref = CredentialRef::from_stored(credential_ref_value)
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+
+    let scopes_json: String = row.get(4)?;
+    let capabilities_json: String = row.get(5)?;
+    let resources_json: String = row.get(6)?;
+
+    let granted_scopes = serde_json::from_str(&scopes_json)
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let capabilities = serde_json::from_str(&capabilities_json)
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+    let resources = serde_json::from_str(&resources_json)
+        .map_err(|_| rusqlite::Error::InvalidQuery)?;
+
+    Ok(ProviderConnection {
+        id: row.get(0)?,
+        provider,
+        external_account_id: row.get(2)?,
+        display_name: row.get(3)?,
+        granted_scopes,
+        capabilities,
+        resources,
+        credential_ref,
+        status,
+        connected_at_unix: row.get(9)?,
+        last_verified_at_unix: row.get(10)?,
+        expires_at_unix: row.get(11)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        LocalStore, ProviderCapability, ProviderConnectionDraft, ProviderConnectionStatus,
+        ProviderKind, ProviderResource, ProviderResourceKind,
+    };
+    use crate::credential_store::CredentialRef;
+
+    fn draft(
+        provider: ProviderKind,
+        account_id: &str,
+        resource_kind: ProviderResourceKind,
+        capability: ProviderCapability,
+    ) -> ProviderConnectionDraft {
+        ProviderConnectionDraft {
+            provider,
+            external_account_id: account_id.to_owned(),
+            display_name: "Developer Account".to_owned(),
+            granted_scopes: vec!["read:user".to_owned()],
+            capabilities: vec![capability],
+            resources: vec![ProviderResource {
+                kind: resource_kind,
+                external_id: "resource-123".to_owned(),
+                display_name: "Selected resource".to_owned(),
+            }],
+            credential_ref: CredentialRef::generate(),
+            expires_at_unix: Some(1_900_000_000),
+        }
+    }
+
+    #[test]
+    fn provider_connection_is_pending_until_verified() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let saved = store
+            .save_provider_connection(draft(
+                ProviderKind::GitHub,
+                "github-user-42",
+                ProviderResourceKind::GitHubRepository,
+                ProviderCapability::GitHubReadRepositories,
+            ))
+            .expect("save provider connection");
+
+        assert_eq!(saved.status, ProviderConnectionStatus::PendingVerification);
+        assert!(saved.last_verified_at_unix.is_none());
+        assert!(store
+            .mark_provider_connection_verified(&saved.id, 1_800_000_000, Some(1_900_000_000))
+            .expect("mark verified"));
+        let reloaded = store
+            .get_provider_connection(&saved.id)
+            .expect("get connection")
+            .expect("connection exists");
+        assert_eq!(reloaded.status, ProviderConnectionStatus::Connected);
+        assert_eq!(reloaded.last_verified_at_unix, Some(1_800_000_000));
+    }
+
+    #[test]
+    fn reconnecting_same_identity_rotates_credential_reference() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let first = store
+            .save_provider_connection(draft(
+                ProviderKind::Cloudflare,
+                "cf-user-7",
+                ProviderResourceKind::CloudflareZone,
+                ProviderCapability::CloudflareReadZones,
+            ))
+            .expect("first save");
+        let second = store
+            .save_provider_connection(draft(
+                ProviderKind::Cloudflare,
+                "cf-user-7",
+                ProviderResourceKind::CloudflareZone,
+                ProviderCapability::CloudflareReadZones,
+            ))
+            .expect("reconnect");
+
+        assert_eq!(first.id, second.id);
+        assert_ne!(first.credential_ref.as_str(), second.credential_ref.as_str());
+        assert_eq!(store.list_provider_connections().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn rejects_cross_provider_capabilities_and_resources() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let invalid = draft(
+            ProviderKind::GitHub,
+            "github-user-42",
+            ProviderResourceKind::CloudflareZone,
+            ProviderCapability::CloudflareReadZones,
+        );
+
+        assert!(store.save_provider_connection(invalid).is_err());
+        assert!(store.list_provider_connections().expect("list").is_empty());
+    }
+
+    #[test]
+    fn removal_returns_opaque_keychain_reference() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let saved = store
+            .save_provider_connection(draft(
+                ProviderKind::GitHub,
+                "github-user-42",
+                ProviderResourceKind::GitHubRepository,
+                ProviderCapability::GitHubReadRepositories,
+            ))
+            .expect("save");
+        let reference = store
+            .remove_provider_connection(&saved.id)
+            .expect("remove")
+            .expect("credential ref");
+
+        assert_eq!(reference, saved.credential_ref);
+        assert!(store.get_provider_connection(&saved.id).expect("get").is_none());
+    }
+}

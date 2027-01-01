@@ -276,3 +276,11 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .repository-footnote { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #eef0f3; color: #929cad; font-size: 9px; line-height: 1.9; }
 @media (max-width: 900px) { .repository-summary-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .repository-table-heading { align-items: flex-start; flex-direction: column; } .repository-row { align-items: flex-start; } .repository-visibility { margin-top: 2px; } .page-intro form { flex: 0 0 auto; } .repository-sync-button { min-height: 36px; padding: 0 11px; font-size: 9px; } }
+
+.repository-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid #edf0f4; color: #8d98a8; font-size: 9px; }
+.repository-pagination>div { display: flex; align-items: center; gap: 8px; }
+.repository-pagination a,.repository-pagination .disabled { min-width: 54px; padding: 7px 10px; border-radius: 8px; text-align: center; }
+.repository-pagination a { color: #a85f32; background: #fff1e6; font-weight: 850; }
+.repository-pagination a:hover { background: #ffe8d7; }
+.repository-pagination .disabled { color: #b5bdc8; background: #f5f6f8; }
+@media (max-width: 600px) { .repository-pagination { align-items: flex-start; flex-direction: column; } }

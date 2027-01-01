@@ -221,7 +221,7 @@ async fn enroll_agent(
         "agent_status": "active",
         "heartbeat_endpoint": "/api/v1/agents/heartbeat",
         "signature_algorithm": "Ed25519",
-        "signature_input": "The exact raw HTTP request body bytes."
+        "signature_input": "Domain separator line + Agent UUID line + exact raw HTTP request body bytes."
     })))
 }
 

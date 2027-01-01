@@ -16,7 +16,8 @@ use zeroize::Zeroize;
 use crate::{
     AppState, PendingGitHubDeviceFlow,
     integrations::{
-        ApiError, ConnectionSummary, api_error, get_connection, unix_now,
+        ApiError, ConnectionSummary, api_error, get_connection, preserve_refresh_token,
+        unix_now,
     },
 };
 
@@ -380,16 +381,7 @@ pub(crate) async fn load_github_tokens(
         .into_core_token_set(now)
         .map_err(github_error)?;
 
-    // Preserve an existing refresh token when the provider omits an optional
-    // replacement field. If a newly rotated token omits its lifetime, retain
-    // the previously known expiry as a conservative upper bound.
-    if refreshed_tokens.refresh_token.is_none() {
-        refreshed_tokens.refresh_token = tokens.refresh_token.take();
-    }
-    if refreshed_tokens.refresh_token_expires_at_unix.is_none() {
-        refreshed_tokens.refresh_token_expires_at_unix =
-            tokens.refresh_token_expires_at_unix;
-    }
+    preserve_refresh_token(&mut tokens, &mut refreshed_tokens);
     let access_expiry = refreshed_tokens.expires_at_unix;
     let refresh_expiry = refreshed_tokens.refresh_token_expires_at_unix;
 

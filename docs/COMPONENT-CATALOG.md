@@ -12,7 +12,7 @@ These sets are intentionally different. A change to the API may require Portal a
 Source of truth:
 - `manifests/chetap-print.components.json`
 - Schema version: `2`
-- Manifest version: `2027.01.01.6`
+- Manifest version: `2027.01.01.7`
 
 The API persists the complete component specification JSON; this schema change does not require a database migration.
 

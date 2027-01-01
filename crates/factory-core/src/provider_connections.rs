@@ -97,6 +97,8 @@ pub struct ProviderResource {
     pub kind: ProviderResourceKind,
     pub external_id: String,
     pub display_name: String,
+    #[serde(default)]
+    pub parent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -285,8 +287,7 @@ impl LocalStore {
             .map_err(Into::into)
     }
 
-    /// Change only the selected resources. Provider-derived capabilities are immutable here;
-    /// they can change only after a new authorization result is verified.
+    /// Change selected resources without widening provider-derived capabilities.
     pub fn update_provider_resources(
         &mut self,
         connection_id: &str,
@@ -302,6 +303,29 @@ impl LocalStore {
              SET resources_json = ?2
              WHERE id = ?1",
             params![connection_id, resources_json],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Persist capabilities derived by a provider adapter after it has verified
+    /// each selected resource against the authenticated provider API.
+    pub fn update_verified_provider_selection(
+        &mut self,
+        connection_id: &str,
+        capabilities: Vec<ProviderCapability>,
+        resources: Vec<ProviderResource>,
+    ) -> Result<bool, FactoryCoreError> {
+        let Some(connection) = self.get_provider_connection(connection_id)? else {
+            return Ok(false);
+        };
+        validate_selection(connection.provider, &capabilities, &resources)?;
+        let capabilities_json = serde_json::to_string(&capabilities)?;
+        let resources_json = serde_json::to_string(&resources)?;
+        let changed = self.connection.execute(
+            "UPDATE factory_provider_connections
+             SET capabilities_json = ?2, resources_json = ?3
+             WHERE id = ?1",
+            params![connection_id, capabilities_json, resources_json],
         )?;
         Ok(changed > 0)
     }
@@ -507,6 +531,9 @@ fn validate_selection(
         }
         validate_text(&resource.external_id, 1, 512)?;
         validate_text(&resource.display_name, 1, 160)?;
+        if let Some(parent_id) = resource.parent_id.as_deref() {
+            validate_text(parent_id, 1, 512)?;
+        }
         if !resource_ids.insert((resource.kind, resource.external_id.as_str())) {
             return Err(FactoryCoreError::InvalidProviderMetadata);
         }
@@ -593,6 +620,7 @@ mod tests {
                 kind: resource_kind,
                 external_id: "resource-123".to_owned(),
                 display_name: "Selected resource".to_owned(),
+                parent_id: None,
             }],
             credential_ref: CredentialRef::generate(),
             expires_at_unix: Some(1_900_000_000),

@@ -4,7 +4,7 @@ set -Eeuo pipefail
 root_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root_dir"
 
-for command_name in docker curl python3; do
+for command_name in docker curl python3 openssl base64 tail; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Required command not found: $command_name" >&2
     exit 1
@@ -13,20 +13,13 @@ done
 
 docker compose version >/dev/null
 
-env_file="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-smoke-env.XXXXXX")"
-console_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-console.XXXXXX")"
-health_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-health.XXXXXX")"
-ready_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-ready.XXXXXX")"
-system_body="$(mktemp "${TMPDIR:-/tmp}/chetap-ops-system.XXXXXX")"
-if [[ -f .env ]]; then
-  cp .env "$env_file"
-else
-  cp .env.example "$env_file"
-fi
+temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/chetap-ops-smoke.XXXXXX")"
+env_file="$temp_dir/.env"
+cp "${PWD}/.env" "$env_file" 2>/dev/null || cp .env.example "$env_file"
 
 if ! grep -Eq '^OPS_POSTGRES_PASSWORD=.+$' "$env_file"; then
   echo "OPS_POSTGRES_PASSWORD is missing or empty in .env/.env.example." >&2
-  rm -f "$env_file" "$console_body" "$health_body" "$ready_body" "$system_body"
+  rm -rf "$temp_dir"
   exit 1
 fi
 
@@ -46,7 +39,7 @@ cleanup() {
     fi
     compose --profile cache down --volumes --remove-orphans >/dev/null 2>&1 || true
   fi
-  rm -f "$env_file" "$console_body" "$health_body" "$ready_body" "$system_body"
+  rm -rf "$temp_dir"
   exit "$status"
 }
 trap cleanup EXIT
@@ -78,6 +71,7 @@ export OPS_BIND_ADDRESS=127.0.0.1
 export OPS_CONSOLE_HOST_PORT="${host_ports[0]}"
 export OPS_API_HOST_PORT="${host_ports[1]}"
 export OPS_POSTGRES_HOST_PORT="${host_ports[2]}"
+export OPS_BOOTSTRAP_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
 
 compose --profile cache config --quiet
 compose_started=true
@@ -122,42 +116,127 @@ wait_for_container_command() {
   return 1
 }
 
-wait_for_http "$console_url/" "Ops Console" "$console_body"
-wait_for_http "$api_url/healthz" "Ops API liveness" "$health_body"
-wait_for_http "$api_url/readyz" "Ops API database readiness" "$ready_body"
+expect_status() {
+  local expected="$1"
+  local url="$2"
+  local output_file="$3"
+  shift 3
+  local actual
+  actual="$(curl --connect-timeout 2 --max-time 10 --silent --output "$output_file" --write-out '%{http_code}' "$@" "$url")"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "Expected HTTP $expected from $url; received HTTP $actual." >&2
+    cat "$output_file" >&2 || true
+    return 1
+  fi
+}
+
+wait_for_http "$console_url/" "Ops Console" "$temp_dir/console.json"
+wait_for_http "$api_url/healthz" "Ops API liveness" "$temp_dir/health.json"
+wait_for_http "$api_url/readyz" "Ops API database readiness" "$temp_dir/ready.json"
 wait_for_container_command postgres "PostgreSQL" pg_isready -U chetap_ops -d chetap_ops
 wait_for_container_command redis "Redis" redis-cli ping
 
-grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$health_body" || {
+grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' "$temp_dir/health.json" || {
   echo "Unexpected /healthz response." >&2
   exit 1
 }
-grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' "$ready_body" || {
+grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' "$temp_dir/ready.json" || {
   echo "API did not report database/schema readiness." >&2
   exit 1
 }
 
-curl --connect-timeout 2 --max-time 5 --fail --silent "$api_url/api/v1/system" -o "$system_body"
-grep -Eq '"mode"[[:space:]]*:[[:space:]]*"runtime"' "$system_body" || {
-  echo "System overview did not report runtime mode." >&2
-  exit 1
-}
-grep -Eq '"data_source"[[:space:]]*:[[:space:]]*"postgresql"' "$system_body" || {
-  echo "System overview is not backed by PostgreSQL." >&2
-  exit 1
-}
-grep -Eq '"hosts"[[:space:]]*:[[:space:]]*0' "$system_body" || {
-  echo "Expected an empty host inventory in the isolated smoke database." >&2
-  exit 1
-}
+# Private endpoints must reject requests without a session.
+expect_status 401 "$api_url/api/v1/system" "$temp_dir/unauthorized.json"
 
-for capability in repository_sync ci_execution preview_provisioning release_promotion rollback host_mutations; do
-  if ! grep -Eq "\"$capability\"[[:space:]]*:[[:space:]]*false" "$system_body"; then
-    echo "Privileged capability unexpectedly enabled or missing: $capability" >&2
-    exit 1
-  fi
-done
+bootstrap_payload="$(printf '{"bootstrap_token":"%s","email":"smoke-owner@example.invalid","display_name":"Smoke Owner","password":"Smoke-Owner-Password-2027!"}' "$OPS_BOOTSTRAP_TOKEN")"
+expect_status 200 "$api_url/api/v1/auth/bootstrap" "$temp_dir/bootstrap.json" \
+  -X POST -H 'content-type: application/json' --data-binary "$bootstrap_payload"
 
-echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Redis, and bootstrap safety invariants."
+# Bootstrap is strictly one-time, even when the same secret is presented again.
+expect_status 409 "$api_url/api/v1/auth/bootstrap" "$temp_dir/bootstrap-again.json" \
+  -X POST -H 'content-type: application/json' --data-binary "$bootstrap_payload"
+
+login_payload='{"email":"smoke-owner@example.invalid","password":"Smoke-Owner-Password-2027!"}'
+expect_status 200 "$api_url/api/v1/auth/login" "$temp_dir/login.json" \
+  -X POST -H 'content-type: application/json' --data-binary "$login_payload"
+
+access_token="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["access_token"])' "$temp_dir/login.json")"
+if [[ -z "$access_token" ]]; then
+  echo "Login response did not include an access token." >&2
+  exit 1
+fi
+auth_header="Authorization: Bearer $access_token"
+
+curl --connect-timeout 2 --max-time 10 --fail --silent \
+  -H "$auth_header" "$api_url/api/v1/auth/me" -o "$temp_dir/me.json"
+python3 - "$temp_dir/me.json" <<'PY'
+import json, sys
+user = json.load(open(sys.argv[1], encoding="utf-8"))
+assert user["email"] == "smoke-owner@example.invalid", user
+assert "owner" in user["roles"], user
+PY
+
+# Only an authenticated operator may mint a one-time Host Agent token.
+enrollment_payload='{"host_name":"ops-smoke-agent"}'
+expect_status 200 "$api_url/api/v1/hosts/enrollment-tokens" "$temp_dir/enrollment-token.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$enrollment_payload"
+enrollment_token="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["enrollment_token"])' "$temp_dir/enrollment-token.json")"
+
+# Create a disposable Ed25519 identity for the smoke Agent.
+openssl genpkey -algorithm ED25519 -out "$temp_dir/agent-private.pem"
+openssl pkey -in "$temp_dir/agent-private.pem" -pubout -outform DER -out "$temp_dir/agent-public.der"
+public_key_base64="$(tail -c 32 "$temp_dir/agent-public.der" | base64 -w0)"
+
+enroll_payload="$(printf '{"enrollment_token":"%s","host_name":"ops-smoke-agent","hostname":"smoke-host","platform":"linux","architecture":"x86_64","agent_version":"smoke/0.1.0","public_key_base64":"%s"}' "$enrollment_token" "$public_key_base64")"
+expect_status 200 "$api_url/api/v1/agents/enroll" "$temp_dir/agent.json" \
+  -X POST -H 'content-type: application/json' --data-binary "$enroll_payload"
+agent_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["agent_id"])' "$temp_dir/agent.json")"
+
+# Sign the exact raw body; the server also enforces a strictly increasing sequence.
+printf '%s' '{"sequence":1,"agent_version":"smoke/0.1.0","metrics":{"cpu_percent":1.5,"memory_used_bytes":1024}}' > "$temp_dir/heartbeat.json"
+openssl pkeyutl -sign -inkey "$temp_dir/agent-private.pem" -rawin \
+  -in "$temp_dir/heartbeat.json" -out "$temp_dir/heartbeat.sig"
+signature_base64="$(base64 -w0 "$temp_dir/heartbeat.sig")"
+
+expect_status 200 "$api_url/api/v1/agents/heartbeat" "$temp_dir/heartbeat-response.json" \
+  -X POST -H 'content-type: application/json' -H "x-ops-agent-id: $agent_id" \
+  -H "x-ops-signature: $signature_base64" --data-binary "@$temp_dir/heartbeat.json"
+
+# The same signed sequence must not be accepted twice.
+expect_status 409 "$api_url/api/v1/agents/heartbeat" "$temp_dir/heartbeat-replay.json" \
+  -X POST -H 'content-type: application/json' -H "x-ops-agent-id: $agent_id" \
+  -H "x-ops-signature: $signature_base64" --data-binary "@$temp_dir/heartbeat.json"
+
+curl --connect-timeout 2 --max-time 10 --fail --silent \
+  -H "$auth_header" "$api_url/api/v1/hosts" -o "$temp_dir/hosts.json"
+python3 - "$temp_dir/hosts.json" <<'PY'
+import json, sys
+hosts = json.load(open(sys.argv[1], encoding="utf-8"))
+assert len(hosts) == 1, hosts
+assert hosts[0]["name"] == "ops-smoke-agent", hosts
+assert hosts[0]["freshness"] == "fresh", hosts
+assert hosts[0]["agent_count"] == 1, hosts
+PY
+
+curl --connect-timeout 2 --max-time 10 --fail --silent \
+  -H "$auth_header" "$api_url/api/v1/system" -o "$temp_dir/system.json"
+python3 - "$temp_dir/system.json" <<'PY'
+import json, sys
+system = json.load(open(sys.argv[1], encoding="utf-8"))
+assert system["mode"] == "runtime", system
+assert system["data_source"] == "postgresql", system
+assert system["inventory"]["hosts"] == 1, system
+assert system["inventory"]["agents"] == 1, system
+for capability, enabled in system["capabilities"].items():
+    assert enabled is False, (capability, enabled)
+PY
+
+# Logout revokes the persisted session immediately.
+expect_status 200 "$api_url/api/v1/auth/logout" "$temp_dir/logout.json" \
+  -X POST -H "$auth_header"
+expect_status 401 "$api_url/api/v1/auth/me" "$temp_dir/revoked-session.json" \
+  -H "$auth_header"
+
+echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Owner bootstrap/login/RBAC, one-time Agent enrolment, signed replay-protected heartbeat, host inventory, Redis, and disabled privileged capabilities."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

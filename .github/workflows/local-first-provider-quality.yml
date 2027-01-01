@@ -130,15 +130,18 @@ jobs:
           node-version: 22
 
       - name: Build the static Console frontend
+        working-directory: apps/factory-console
         run: |
-          npm --prefix apps/factory-console install --no-audit --no-fund --no-package-lock
-          npm --prefix apps/factory-console run build
+          npm install --no-audit --no-fund --no-package-lock
+          npm run build
 
       - name: Install Tauri CLI
-        run: npm --prefix apps/factory-desktop install --no-audit --no-fund --no-package-lock
+        working-directory: apps/factory-desktop
+        run: npm install --no-audit --no-fund --no-package-lock
 
       - name: Generate platform app icons
-        run: npm --prefix apps/factory-desktop run tauri -- icon ./app-icon.svg
+        working-directory: apps/factory-desktop
+        run: npm run tauri -- icon ./app-icon.svg
 
       - name: Check Tauri Rust formatting
         run: cargo fmt --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all -- --check
@@ -150,7 +153,8 @@ jobs:
         run: cargo clippy --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Build platform desktop bundles
-        run: npm --prefix apps/factory-desktop run build -- --bundles ${{ matrix.bundles }}
+        working-directory: apps/factory-desktop
+        run: npm run build -- --bundles ${{ matrix.bundles }}
 
       - name: Upload unsigned desktop installers
         uses: actions/upload-artifact@v4

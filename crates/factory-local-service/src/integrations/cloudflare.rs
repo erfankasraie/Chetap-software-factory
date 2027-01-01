@@ -1,8 +1,8 @@
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::StatusCode,
-    response::Html,
+    http::{StatusCode, header},
+    response::{Html, IntoResponse, Response},
 };
 use chetap_factory_core::{
     CredentialStore, OAuthTransaction, ProviderConnectionDraft, ProviderKind,
@@ -84,9 +84,9 @@ pub(crate) struct CloudflareCallbackQuery {
 pub(crate) async fn cloudflare_callback(
     State(state): State<AppState>,
     Query(query): Query<CloudflareCallbackQuery>,
-) -> Html<&'static str> {
+) -> Response {
     let Some(received_state) = query.state.as_deref() else {
-        return Html(callback_html(false));
+        return callback_response(false);
     };
     let Some(pending) = state.pending_cloudflare.lock().await.remove(received_state) else {
         return Html(callback_html(false));
@@ -111,8 +111,8 @@ pub(crate) async fn cloudflare_callback(
     )
     .await
     {
-        Ok(()) => Html(callback_html(true)),
-        Err(_) => Html(callback_html(false)),
+        Ok(()) => callback_response(true),
+        Err(_) => callback_response(false),
     }
 }
 
@@ -205,6 +205,23 @@ async fn complete_cloudflare_authorization(
         refresh_token.zeroize();
     }
     Ok(())
+}
+
+fn callback_response(success: bool) -> Response {
+    let mut response = Html(callback_html(success)).into_response();
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        "no-store, max-age=0".parse().expect("static header"),
+    );
+    response.headers_mut().insert(
+        header::PRAGMA,
+        "no-cache".parse().expect("static header"),
+    );
+    response.headers_mut().insert(
+        header::REFERRER_POLICY,
+        "no-referrer".parse().expect("static header"),
+    );
+    response
 }
 
 fn callback_html(success: bool) -> &'static str {

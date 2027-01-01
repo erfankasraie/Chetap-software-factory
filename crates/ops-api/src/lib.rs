@@ -1,5 +1,9 @@
 mod agents;
 mod auth;
+mod github;
+mod repositories;
+
+pub use github::GitHubAppConfig;
 
 use axum::{
     extract::{DefaultBodyLimit, Query, State},
@@ -17,9 +21,18 @@ use tower_http::{set_header::SetResponseHeaderLayer, trace::TraceLayer};
 pub(crate) struct AppState {
     pub(crate) pool: PgPool,
     pub(crate) bootstrap_token: Option<String>,
+    pub(crate) github_app: Option<GitHubAppConfig>,
 }
 
 pub fn app(pool: PgPool, bootstrap_token: Option<String>) -> Router {
+    app_with_github(pool, bootstrap_token, None)
+}
+
+pub fn app_with_github(
+    pool: PgPool,
+    bootstrap_token: Option<String>,
+    github_app: Option<GitHubAppConfig>,
+) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(readiness))
@@ -27,7 +40,8 @@ pub fn app(pool: PgPool, bootstrap_token: Option<String>) -> Router {
         .route("/api/v1/audit", get(list_audit_events))
         .merge(auth::routes())
         .merge(agents::routes())
-        .with_state(AppState { pool, bootstrap_token })
+        .merge(repositories::routes())
+        .with_state(AppState { pool, bootstrap_token, github_app })
         .layer(DefaultBodyLimit::max(65_536))
         .layer(SetResponseHeaderLayer::if_not_present(
             axum::http::header::CACHE_CONTROL,
@@ -48,7 +62,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM _sqlx_migrations
-            WHERE version = 3 AND success = true
+            WHERE version = 4 AND success = true
         )",
     )
     .fetch_one(&state.pool)
@@ -69,7 +83,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
             Json(json!({
                 "status": "not_ready",
                 "reason": "database_or_schema_unavailable",
-                "required": ["postgresql", "ops_core_migrations", "auth_security_migrations"]
+                "required": ["postgresql", "ops_core_migrations", "auth_security_and_github_inventory_migrations"]
             })),
         )
     }
@@ -97,7 +111,7 @@ async fn system_overview(
         "mode": "runtime",
         "data_source": "postgresql",
         "integrations": {
-            "github": { "configured": false },
+            "github": { "configured": state.github_app.is_some() },
             "cloudflare": { "configured": false },
             "host_agents": { "registered": agents },
             "job_runners": { "registered": 0 }
@@ -109,7 +123,7 @@ async fn system_overview(
             "jobs": jobs
         },
         "capabilities": {
-            "repository_sync": false,
+            "repository_sync": state.github_app.is_some(),
             "ci_execution": false,
             "preview_provisioning": false,
             "release_promotion": false,
@@ -165,7 +179,7 @@ fn inventory_count_statement(table: &str) -> Option<&'static str> {
     match table {
         "ops_hosts" => Some("SELECT COUNT(*) FROM ops_hosts"),
         "ops_agents" => Some("SELECT COUNT(*) FROM ops_agents WHERE status = 'active'"),
-        "ops_repositories" => Some("SELECT COUNT(*) FROM ops_repositories"),
+        "ops_repositories" => Some("SELECT COUNT(*) FROM ops_repositories WHERE available = true"),
         "ops_jobs" => Some("SELECT COUNT(*) FROM ops_jobs"),
         _ => None,
     }
@@ -197,7 +211,7 @@ mod tests {
         );
         assert_eq!(
             inventory_count_statement("ops_repositories"),
-            Some("SELECT COUNT(*) FROM ops_repositories")
+            Some("SELECT COUNT(*) FROM ops_repositories WHERE available = true")
         );
         assert_eq!(
             inventory_count_statement("ops_jobs"),

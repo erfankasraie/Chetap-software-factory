@@ -316,7 +316,7 @@ pub(crate) async fn cloudflare_zones(
     }))
 }
 
-async fn load_cloudflare_tokens(
+pub(crate) async fn load_cloudflare_tokens(
     state: &AppState,
     client: &CloudflareOAuthClient,
     connection: &chetap_factory_core::ProviderConnection,

@@ -13,6 +13,7 @@ chetap-factory-provider-github = { path = "../factory-provider-github" }
 directories = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+subtle = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync"] }
 tower-http = { version = "0.6", features = ["cors"] }
 url = "2"

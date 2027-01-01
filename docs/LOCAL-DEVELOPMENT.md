@@ -14,6 +14,10 @@ docker compose ps
 
 The Owner bootstrap secret is used only once, while the first Owner account is created. It is not a login password. Keep it out of source control and rotate/remove it from the runtime environment after successful bootstrap.
 
+The Console server calls the API through the internal Compose address `http://api:8080`; local Next.js development uses `OPS_API_BASE_URL=http://127.0.0.1:18080`. `OPS_COOKIE_SECURE=false` is the local loopback-HTTP default. Set it to `true` whenever the browser reaches the Console over HTTPS (including a TLS reverse proxy).
+
+After bootstrapping the first Owner through the API, open http://127.0.0.1:13000 and sign in with that Owner email and password. The Console validates the session with `GET /api/v1/auth/me`, stores the opaque token only in an `HttpOnly`, `SameSite=Strict` cookie, and validates it again for server-side inventory reads. The browser does not receive the API Bearer token in page data or client-side storage. Signing out calls the API logout endpoint and removes the cookie.
+
 Endpoints are bound to loopback only:
 
 - Console: http://127.0.0.1:13000
@@ -71,12 +75,14 @@ bash scripts/compose-smoke.sh
 
 Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail. The script creates a unique Compose project, a temporary environment file, a random ephemeral bootstrap secret, and temporary loopback ports. It builds and starts Console, API, PostgreSQL, and Redis. It verifies:
 
-- Console, API liveness, PostgreSQL, Redis, and migration-backed readiness.
+- Console login page is available; unauthenticated dashboard requests redirect to login.
+- After API login, the Console renders the authenticated operator and live host inventory server-side using the HttpOnly session cookie.
+- API liveness, PostgreSQL, Redis, and migration-backed readiness.
 - Owner bootstrap is one-time; password login and authenticated identity work.
 - Failed login attempts are reset by a successful login; the sixth unsuccessful attempt in the same 15-minute identity window is throttled with HTTP 429, including a case/whitespace-normalized identifier. Eight concurrent attempts for a separate identity must yield exactly five HTTP 401 responses and three HTTP 429 responses.
 - Private inventory endpoints reject unauthenticated requests.
 - An authenticated Owner can issue a one-time Agent token.
-- An Ed25519 Agent enrolls and signs a heartbeat; a one-byte body change invalidates its signature, and an accepted heartbeat updates host freshness.
+- An Ed25519 Agent enrolls and signs a heartbeat; a one-byte body change invalidates its signature, and an accepted heartbeat updates host freshness and exposes the latest signed telemetry in the Console.
 - Replaying the same heartbeat sequence is rejected.
 - Session logout revokes the token.
 - CI, preview, release, rollback, and host-mutation capabilities remain disabled.
@@ -99,7 +105,7 @@ The Agent has no shell, Docker, remote job, command execution, update, file tran
 
 ## Current integration boundary
 
-The API authentication and Agent trust foundations are operational, but the Console is still clearly labelled demo data and does not yet use the API session. The Rust Host Agent binary is implemented and covered by the isolated smoke test; production host installation and operational rollout remain pending.
+The Console uses API-validated HttpOnly sessions and renders live PostgreSQL host/Agent inventory with the last heartbeat telemetry available from the Agent. Preview and release sections remain demo-only. The Rust Host Agent binary is implemented; its integrated Compose smoke validation and production host rollout remain pending.
 
 GitHub and Cloudflare remain disconnected. No CI jobs are dispatched, no arbitrary commands or Docker operations are exposed, and no production host is connected.
 

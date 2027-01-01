@@ -3,7 +3,7 @@ use std::{
     collections::HashSet,
     fs,
     io::Write,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{FileTypeExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::{Arc, Mutex},

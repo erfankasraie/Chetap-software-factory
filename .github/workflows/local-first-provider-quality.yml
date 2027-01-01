@@ -42,6 +42,7 @@ jobs:
           -p chetap-factory-provider-github
           -p chetap-factory-provider-cloudflare
           -p chetap-factory-local-service
+          -p chetap-factory-executor
 
       - name: Run Clippy
         run: >
@@ -51,6 +52,7 @@ jobs:
           -p chetap-factory-provider-github
           -p chetap-factory-provider-cloudflare
           -p chetap-factory-local-service
+          -p chetap-factory-executor
           --all-targets
           -- -D warnings
 

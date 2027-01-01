@@ -5,7 +5,7 @@
 - [x] Create the first RTL operations console shell.
 - [x] Bootstrap the Rust API and isolated Compose topology.
 - [x] Validate the real local Compose smoke test on redlab.
-- [ ] Run the latest login-throttling + authentication/Agent Compose smoke test on redlab and the manual hosted quality workflow.
+- [ ] Run the latest login-throttling + Rust Host Agent Compose smoke test on redlab and the manual hosted quality workflow.
 - [ ] Commit and review npm and Cargo lockfiles.
 
 ## Milestone 1 — persistence, identity and host inventory
@@ -14,7 +14,9 @@
 - [x] Connect API readiness and inventory counts to PostgreSQL.
 - [x] Implement one-time Owner bootstrap, Argon2 password login, normalized-identity login throttling, hashed session tokens, logout/revocation, and authenticated identity.
 - [x] Implement one-time Host Agent enrollment and Ed25519-signed sequence-protected heartbeat protocol.
-- [ ] Connect the Console to authenticated API sessions and live host inventory; implement the Rust Host Agent binary.
+- [ ] Connect the Console to authenticated API sessions and live host inventory.
+- [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
+- [ ] Validate the Host Agent smoke test and manual hosted quality workflow on redlab/GitHub Actions before marking this foundation complete.
 - [ ] Add GitHub App installation and read-only repository inventory.
 
 ## Milestone 2 — CI execution plane

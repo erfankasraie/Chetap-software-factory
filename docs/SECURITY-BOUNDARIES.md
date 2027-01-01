@@ -3,9 +3,12 @@
 Chetap Software Factory runs on a developer-controlled machine but frequently handles untrusted repository content and credentials with deployment privileges. Local-first does not mean trust-everything.
 
 ## Local service and UI
-- Bind the local service to loopback by default.
-- Require an explicit opt-in and authentication before LAN access.
-- Protect state-changing local API routes against cross-origin and browser-origin abuse.
+- Bind the local service to IPv4 loopback by default and reject unexpected Host values or ports.
+- Create a fresh per-process session secret at startup; keep it in memory only and never persist it.
+- Return the session secret only from a no-store bootstrap endpoint after exact trusted-Origin validation; require it in a dedicated header on every local API route except health and the one-time OAuth callback.
+- Compare session tokens in constant time and invalidate them whenever the service restarts.
+- Protect state-changing local API routes against cross-origin and browser-origin abuse; CORS is an additional browser control, not the authentication mechanism.
+- Never expose the local API through a LAN, reverse proxy, public tunnel, or port-forward in the current MVP.
 - Keep provider credentials out of UI state, URLs, logs, crash reports, and repository files.
 - Use OS credential facilities or an encrypted credential store; document fallback behavior.
 - Apply least privilege to GitHub Apps, Cloudflare tokens, and SSH accounts.

@@ -1,85 +1,77 @@
-# Chetap Ops
+# Chetap Software Factory
 
-Chetap Ops is the self-hosted operations and software-delivery control plane for Chetap: infrastructure inventory, repository-aware CI, isolated execution, PR preview environments, release management, rollback, backups, and operational audit.
+**Your Computer. Your Factory. Your Deployment.**
 
-GitHub remains the source of truth for source code, branches, and pull requests. Chetap Ops owns execution, preview lifecycle, artifacts, and controlled operations on Chetap infrastructure. The existing Software Factory concept becomes an execution capability within the wider Ops platform.
+Chetap Software Factory is an open-source, local-first software delivery platform. It helps developers manage repositories, validate changes, build immutable artifacts, review local previews, and deploy verified releases to their own machines or remote servers.
+
+The developer's computer is the default execution environment. A hosted CI service, GitHub Actions Runner, Chetap cloud account, VPS, or always-on control plane is not required.
+
+## Product principles
+
+- **Local-first:** builds, tests, previews, artifacts, and state live on the user's machine by default.
+- **No mandatory runners:** native local execution is the baseline; Docker and Podman are optional execution backends.
+- **No mandatory cloud:** GitHub, Cloudflare, and other providers are integrations, not prerequisites.
+- **One verified artifact:** deploy the exact artifact that passed validation; do not rebuild during promotion.
+- **Component-aware:** use the repository-owned `.chetap/factory.yaml` manifest and dependency contracts to validate only affected components, expanding validation when impact is uncertain.
+- **Safe by default:** untrusted repository code is not treated as trusted configuration; production actions require explicit authorization and audit.
+- **Open and extensible:** keep the core usable without proprietary hosted services and provide documented integration boundaries.
+
+## Product surfaces
+
+- **Desktop:** a Tauri application for project management, build/test runs, previews, releases, and deployment.
+- **CLI:** scriptable access to the same Rust core for terminals, automation, and headless machines.
+- **Local Web Console:** a loopback-only dashboard served by the local core; it is not a separately hosted control plane.
+- **Integrations:** GitHub for repository collaboration; Cloudflare for optional Workers, Pages, DNS, and Tunnel workflows; SSH for remote deployment; Docker/Podman for optional container execution.
+
+Desktop, CLI, and the local web console must share the same Rust domain logic and state model.
+
+## Architecture at a glance
+
+```text
+Desktop UI / CLI / Local Web Console
+                 |
+            Rust Core
+                 |
+  +--------------+----------------+
+  |              |                |
+Project       Local           Release &
+Registry      Execution       Artifact Store
+  |           Build/Test          |
+Git &         Preview         Verification
+Manifest      Runtime             |
+  |              |            Deploy Engine
+  +--------------+----------------+
+                 |
+       Optional Integrations
+       GitHub / Cloudflare / SSH
+       Docker / Podman
+```
 
 ## Repository layout
 
-- apps/ops-console — Persian, RTL Next.js operations console.
-- crates/ops-api — Rust API bootstrap.
-- docs/PRODUCT-SCOPE.md — product scope and workflows.
-- docs/ARCHITECTURE.md — system architecture and trust boundaries.
-- docs/ROADMAP.md — staged implementation plan.
-- docs/SECURITY-BOUNDARIES.md — security rules.
-- docs/LOCAL-DEVELOPMENT.md — Compose, local ports, and validation instructions.
+- `apps/desktop` — planned Tauri desktop shell.
+- `apps/ops-console` — existing Next.js console; transition it into the local web console.
+- `crates/factory-core` — planned shared application and domain core.
+- `crates/factory-cli` — planned CLI.
+- `crates/factory-manifest` — existing safe parser, semantic validator, dependency graph, contract registry, workspace path checks, and canonical digest for repository-owned manifests.
+- `crates/ops-api` — existing Rust API foundation; to be refactored into a loopback local service rather than a mandatory remote control plane.
+- `crates/ops-agent` — existing Host Agent foundation; retain only where a remote, constrained deployment endpoint is justified.
+- `docs/PRODUCT-SCOPE.md` — product scope and workflows.
+- `docs/ARCHITECTURE.md` — target architecture and trust boundaries.
+- `docs/ROADMAP.md` — implementation milestones.
+- `docs/SECURITY-BOUNDARIES.md` — security requirements.
+- `docs/LOCAL-FIRST-FACTORY-ARCHITECTURE.md` — accepted architectural direction and migration decisions.
 
-## Run locally with Docker Compose
+## Current implementation status
 
-```sh
-cp .env.example .env
-# Change OPS_POSTGRES_PASSWORD in .env before sharing this environment.
-docker compose up --build -d
-docker compose ps
-```
+This repository is an evolving foundation. The local-first product direction is now the target architecture; the existing Ops API, console, Host Agent, PostgreSQL, Redis, and Runner protocol are legacy foundation pieces and must not be mistaken for a completed local-first product.
 
-- Console: http://127.0.0.1:13000
-- API liveness: http://127.0.0.1:18080/healthz
-- API readiness: http://127.0.0.1:18080/readyz
-- PostgreSQL: 127.0.0.1:15432
+The first implementation milestone is to establish the shared Rust Core, local state, CLI, and native local execution path. Desktop packaging, previews, immutable artifacts, and remote deployment follow as separate milestones.
 
-Start optional Redis with:
+No production deployment is enabled by this architecture decision. No existing demo state should be interpreted as live infrastructure state.
 
-```sh
-docker compose --profile cache up --build -d
-```
+## Development
 
-PostgreSQL and Redis are local development dependencies only; the bootstrap API does not connect to them yet. The API's `/readyz` endpoint intentionally returns HTTP 503 until identity, database, and durable job-store integration is complete. The console still uses clearly labelled demo data.
+Existing foundation workflows and Compose instructions are documented in [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md). These are transitional development tools, not runtime prerequisites for end users.
 
-See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
-
-## Run the isolated full-stack smoke test
-
-```sh
-bash scripts/compose-smoke.sh
-```
-
-The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Compose, curl, and Python 3.
-
-## Manual quality workflow
-
-Run **Actions → Ops Foundation Quality → Run workflow** to execute Rust formatting, tests, Clippy, release compilation, Next.js type-check/build, and the full Compose build/smoke test.
-
-The workflow is intentionally manual-only. Pushes and pull requests do not trigger hosted CI automatically.
-
-## Run individual components without Compose
-
-Console:
-
-```sh
-cd apps/ops-console
-npm install
-npm run dev
-```
-
-Rust API:
-
-```sh
-cargo run -p chetap-ops-api
-```
-
-The API listens on port 8080 by default. Override it with OPS_API_PORT.
-
-## Current status
-
-This is the initial foundation, not a production operations system.
-
-- The console currently uses clearly labelled demonstration data.
-- No GitHub App, host agent, runner, database connection, Cloudflare account, or production server is connected.
-- PostgreSQL and optional Redis are available in local Compose, but the API does not consume them yet.
-- The API exposes liveness and bootstrap integration state only. Readiness intentionally stays unavailable until runtime dependencies are configured.
-- No deploy, merge, rollback, host-shell, or destructive action is exposed by this foundation.
-- The manual quality workflow and isolated smoke-test script are in place, but neither has yet completed its first runtime validation.
-- npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
-
-Never interpret demo values as live infrastructure state.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the next implementation steps.

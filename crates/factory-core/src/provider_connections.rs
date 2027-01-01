@@ -537,7 +537,11 @@ mod tests {
             provider,
             external_account_id: account_id.to_owned(),
             display_name: "Developer Account".to_owned(),
-            granted_scopes: vec!["read:user".to_owned()],
+            granted_scopes: if provider == ProviderKind::Cloudflare {
+                vec!["account:read".to_owned(), "zone:read".to_owned()]
+            } else {
+                Vec::new()
+            },
             capabilities: vec![capability],
             resources: vec![ProviderResource {
                 kind: resource_kind,
@@ -677,6 +681,41 @@ mod tests {
                 .expect("record")
                 .status,
             ProviderConnectionStatus::NeedsAttention
+        );
+    }
+
+    #[test]
+    fn refreshed_token_lifetime_updates_access_and_refresh_expiry() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let saved = store
+            .save_provider_connection(draft(
+                ProviderKind::GitHub,
+                "github-user-77",
+                ProviderResourceKind::GitHubRepository,
+                ProviderCapability::GitHubReadRepositories,
+            ))
+            .expect("save")
+            .connection;
+
+        assert!(store
+            .update_provider_token_lifetime(
+                &saved.id,
+                Some(1_850_000_000),
+                true,
+                Some(1_950_000_000),
+            )
+            .expect("update token lifetime"));
+        let reloaded = store
+            .get_provider_connection(&saved.id)
+            .expect("get")
+            .expect("record");
+        assert_eq!(reloaded.expires_at_unix, Some(1_850_000_000));
+        assert!(reloaded.has_refresh_token);
+        assert_eq!(
+            reloaded.refresh_token_expires_at_unix,
+            Some(1_950_000_000)
         );
     }
 

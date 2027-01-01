@@ -421,15 +421,55 @@ export function IntegrationsPanel() {
 
   const toggleResource = (connectionId: string, resource: ProviderResource) => {
     setSelections((current) => {
-      const resources = current[connectionId] ?? [];
+      const existing = current[connectionId] ?? [];
       const key = resourceKey(resource);
-      const exists = resources.some((item) => resourceKey(item) === key);
-      return {
-        ...current,
-        [connectionId]: exists
-          ? resources.filter((item) => resourceKey(item) !== key)
-          : [...resources, resource],
-      };
+      const isPresent = existing.some((item) => resourceKey(item) === key);
+      let next = isPresent
+        ? existing.filter(
+            (item) =>
+              resourceKey(item) !== key &&
+              item.parent_id !== resource.external_id,
+          )
+        : [...existing, resource];
+
+      // Child resources always bring their parent into the selection.
+      if (!isPresent && resource.parent_id) {
+        const parentKind =
+          resource.kind === "github_repository"
+            ? "github_installation"
+            : resource.kind === "cloudflare_zone" ||
+                resource.kind === "cloudflare_pages_project" ||
+                resource.kind === "cloudflare_worker"
+              ? "cloudflare_account"
+              : null;
+
+        if (parentKind) {
+          const parent = parentKind === "github_installation"
+            ? (installations[connectionId] ?? []).find(
+                (item) => item.id === resource.parent_id,
+              )
+            : (accounts[connectionId] ?? []).find(
+                (item) => item.id === resource.parent_id,
+              );
+          const parentResource: ProviderResource | null = parent
+            ? {
+                kind: parentKind,
+                external_id: resource.parent_id,
+                display_name:
+                  "account_login" in parent ? parent.account_login : parent.name,
+                parent_id: null,
+              }
+            : null;
+          if (
+            parentResource &&
+            !next.some((item) => resourceKey(item) === resourceKey(parentResource))
+          ) {
+            next = [...next, parentResource];
+          }
+        }
+      }
+
+      return { ...current, [connectionId]: next };
     });
   };
 

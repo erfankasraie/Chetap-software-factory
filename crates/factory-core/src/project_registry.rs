@@ -285,7 +285,7 @@ mod tests {
     }
 
     #[test]
-    fn migrates_schema_v1_to_v2_without_losing_project_registrations() {
+    fn migrates_schema_v1_to_v3_without_losing_project_registrations() {
         let temp = tempfile::tempdir().expect("temporary directory");
         let database = temp.path().join("factory.sqlite3");
         {

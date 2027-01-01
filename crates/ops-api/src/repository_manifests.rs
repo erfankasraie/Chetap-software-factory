@@ -90,6 +90,8 @@ async fn get_repository_manifest(
         SELECT json_build_object(
             'status', manifest_state.status,
             'approval_state', manifest_state.approval_state,
+            'approved_at', manifest_state.approved_at,
+            'approved_by', manifest_state.approved_by,
             'last_attempt_at', manifest_state.last_attempt_at,
             'last_discovered_at', manifest_state.last_discovered_at,
             'last_error_code', manifest_state.last_error_code,
@@ -208,12 +210,12 @@ async fn reserve_discovery_attempt(
             updated_at = now()
         WHERE ops_repository_manifest_state.last_attempt_at IS NULL
            OR ops_repository_manifest_state.last_attempt_at
-                <= now() - ($2::text || ' seconds')::interval
+                <= now() - make_interval(secs => $2::double precision)
         RETURNING repository_id
         "#,
     )
     .bind(repository_id)
-    .bind(DISCOVERY_COOLDOWN_SECONDS)
+    .bind(DISCOVERY_COOLDOWN_SECONDS as f64)
     .fetch_optional(pool)
     .await?;
     Ok(reserved.is_some())
@@ -259,6 +261,24 @@ async fn record_provider_failure(
     transaction.commit().await
 }
 
+fn determine_approval_state(
+    discovery_status: &str,
+    current_digest: Option<&str>,
+    approved_digest: Option<&str>,
+) -> &'static str {
+    if discovery_status == "valid" {
+        if current_digest.is_some() && current_digest == approved_digest {
+            "approved"
+        } else {
+            "pending"
+        }
+    } else if approved_digest.is_some() {
+        "blocked"
+    } else {
+        "none"
+    }
+}
+
 fn validation_errors_json(error: &ManifestError) -> Value {
     match error {
         ManifestError::Invalid(errors) => Value::Array(
@@ -274,11 +294,14 @@ fn validation_errors_json(error: &ManifestError) -> Value {
                 })
                 .collect(),
         ),
-        _ => json!([{
-            "code": "manifest.parse_error",
-            "path": "$",
-            "message": error.to_string()
-        }]),
+        _ => {
+            let message: String = error.to_string().chars().take(2_000).collect();
+            json!([{
+                "code": "manifest.parse_error",
+                "path": "$",
+                "message": message
+            }])
+        },
     }
 }
 
@@ -465,8 +488,8 @@ async fn discover_repository_manifest(
             )
         })?;
 
-    let approved_digest = sqlx::query_scalar::<_, String>(
-        "SELECT approved.canonical_digest
+    let approved_baseline = sqlx::query_as::<_, (Uuid, String)>(
+        "SELECT approved.id, approved.canonical_digest
          FROM ops_repository_manifest_state manifest_state
          JOIN ops_repository_manifest_snapshots approved
            ON approved.id = manifest_state.approved_snapshot_id
@@ -483,19 +506,16 @@ async fn discover_repository_manifest(
         )
     })?;
 
-    let approval_state = if has_valid_manifest {
-        if canonical_digest.as_ref() == approved_digest.as_ref() {
-            "approved"
-        } else {
-            "pending"
-        }
-    } else if approved_digest.is_some() {
-        "blocked"
-    } else {
-        "none"
-    };
+    let approved_digest = approved_baseline
+        .as_ref()
+        .map(|(_, digest)| digest.as_str());
+    let approval_state = determine_approval_state(
+        discovery_status,
+        canonical_digest.as_deref(),
+        approved_digest,
+    );
 
-    let snapshot_id = sqlx::query_scalar::<_, Uuid>(
+    let inserted_snapshot_id = sqlx::query_scalar::<_, Uuid>(
         r#"
         INSERT INTO ops_repository_manifest_snapshots (
             repository_id, commit_sha, git_blob_sha, canonical_digest, schema_version,
@@ -503,19 +523,7 @@ async fn discover_repository_manifest(
             validation_errors, validator_version, discovered_by
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-        ON CONFLICT (repository_id, commit_sha) DO UPDATE SET
-            git_blob_sha = EXCLUDED.git_blob_sha,
-            canonical_digest = EXCLUDED.canonical_digest,
-            schema_version = EXCLUDED.schema_version,
-            project_key = EXCLUDED.project_key,
-            project_name = EXCLUDED.project_name,
-            project_version = EXCLUDED.project_version,
-            discovery_status = EXCLUDED.discovery_status,
-            manifest = EXCLUDED.manifest,
-            validation_errors = EXCLUDED.validation_errors,
-            validator_version = EXCLUDED.validator_version,
-            discovered_by = EXCLUDED.discovered_by,
-            discovered_at = now()
+        ON CONFLICT (repository_id, commit_sha, validator_version) DO NOTHING
         RETURNING id
         "#,
     )
@@ -530,9 +538,9 @@ async fn discover_repository_manifest(
     .bind(discovery_status)
     .bind(manifest_json.map(SqlJson))
     .bind(SqlJson(validation_errors.clone()))
-    .bind(env!("CARGO_PKG_VERSION"))
+    .bind(chetap_factory_manifest::VALIDATOR_VERSION)
     .bind(actor.user_id)
-    .fetch_one(&mut *transaction)
+    .fetch_optional(&mut *transaction)
     .await
     .map_err(|_| {
         auth::error(
@@ -542,9 +550,81 @@ async fn discover_repository_manifest(
         )
     })?;
 
+    let snapshot_id = match inserted_snapshot_id {
+        Some(snapshot_id) => snapshot_id,
+        None => {
+            let existing = sqlx::query_as::<_, (Uuid, Option<String>, Option<String>, String)>(
+                "SELECT id, git_blob_sha, canonical_digest, discovery_status
+                 FROM ops_repository_manifest_snapshots
+                 WHERE repository_id = $1
+                   AND commit_sha = $2
+                   AND validator_version = $3",
+            )
+            .bind(repository_id)
+            .bind(&read.commit_sha)
+            .bind(chetap_factory_manifest::VALIDATOR_VERSION)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| {
+                auth::error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "manifest_snapshot_lookup_failed",
+                    "Could not reuse the existing immutable Manifest snapshot.",
+                )
+            })?;
+
+            if existing.1 != blob_sha
+                || existing.2 != canonical_digest
+                || existing.3 != discovery_status
+            {
+                return Err(auth::error(
+                    StatusCode::CONFLICT,
+                    "manifest_snapshot_immutable_conflict",
+                    "The same commit produced a different Manifest snapshot; the existing immutable record was preserved.",
+                ));
+            }
+            existing.0
+        }
+    };
+
+    // A new commit with the same canonical digest inherits the existing human
+    // approval. Copy the approved component rows to the new immutable snapshot
+    // before advancing the approved pointer; no second approval is necessary.
+    if approval_state == "approved"
+        && let Some((previous_approved_snapshot_id, _)) = approved_baseline.as_ref()
+        && *previous_approved_snapshot_id != snapshot_id
+    {
+        sqlx::query(
+            r#"
+            INSERT INTO ops_repository_manifest_components (
+                snapshot_id, component_key, component_name, component_type, root_path, component
+            )
+            SELECT $1, component_key, component_name, component_type, root_path, component
+            FROM ops_repository_manifest_components
+            WHERE snapshot_id = $2
+            ON CONFLICT (snapshot_id, component_key) DO NOTHING
+            "#,
+        )
+        .bind(snapshot_id)
+        .bind(previous_approved_snapshot_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "manifest_component_clone_failed",
+                "Could not carry forward an unchanged approved component catalog.",
+            )
+        })?;
+    }
+
     sqlx::query(
         "UPDATE ops_repository_manifest_state
          SET latest_snapshot_id = $2,
+             approved_snapshot_id = CASE
+                 WHEN $4 = 'approved' THEN $2
+                 ELSE approved_snapshot_id
+             END,
              status = $3,
              approval_state = $4,
              last_discovered_at = now(),
@@ -740,7 +820,10 @@ async fn approve_repository_manifest(
         FROM ops_repository_manifest_state manifest_state
         JOIN ops_repository_manifest_snapshots snapshot
           ON snapshot.id = manifest_state.approved_snapshot_id
+        JOIN ops_repositories repository
+          ON repository.id = manifest_state.repository_id
         WHERE manifest_state.repository_id <> $1
+          AND repository.available = true
           AND snapshot.discovery_status = 'valid'
         ORDER BY manifest_state.repository_id
         "#,
@@ -867,12 +950,15 @@ async fn approve_repository_manifest(
         "UPDATE ops_repository_manifest_state
          SET approved_snapshot_id = $2,
              approval_state = 'approved',
+             approved_at = now(),
+             approved_by = $3,
              last_error_code = NULL,
              updated_at = now()
          WHERE repository_id = $1",
     )
     .bind(repository_id)
     .bind(snapshot_id)
+    .bind(actor.user_id)
     .execute(&mut *transaction)
     .await
     .map_err(|_| {
@@ -993,10 +1079,11 @@ async fn repository_manifest_catalog(
                             'commit_sha', snapshot.commit_sha,
                             'git_blob_sha', snapshot.git_blob_sha,
                             'canonical_digest', snapshot.canonical_digest,
-                            'approved_at', manifest_state.updated_at,
+                            'approved_at', manifest_state.approved_at,
+                            'approved_by', manifest_state.approved_by,
                             'latest_status', manifest_state.status,
                             'approval_state', manifest_state.approval_state,
-                            'is_current', manifest_state.latest_snapshot_id = snapshot.id
+                            'is_current', latest_snapshot.canonical_digest = snapshot.canonical_digest
                         )
                         ORDER BY repository.full_name, component.component_key
                     ),
@@ -1008,6 +1095,8 @@ async fn repository_manifest_catalog(
                 JOIN ops_repository_manifest_state manifest_state
                   ON manifest_state.repository_id = snapshot.repository_id
                  AND manifest_state.approved_snapshot_id = snapshot.id
+                LEFT JOIN ops_repository_manifest_snapshots latest_snapshot
+                  ON latest_snapshot.id = manifest_state.latest_snapshot_id
                 JOIN ops_repositories repository
                   ON repository.id = snapshot.repository_id
             )
@@ -1025,4 +1114,42 @@ async fn repository_manifest_catalog(
     })?;
 
     Ok(Json(catalog.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::determine_approval_state;
+
+    #[test]
+    fn first_valid_manifest_requires_approval() {
+        assert_eq!(determine_approval_state("valid", Some("sha256:a"), None), "pending");
+    }
+
+    #[test]
+    fn semantically_unchanged_manifest_inherits_approval() {
+        assert_eq!(
+            determine_approval_state("valid", Some("sha256:a"), Some("sha256:a")),
+            "approved"
+        );
+    }
+
+    #[test]
+    fn changed_valid_manifest_stays_pending() {
+        assert_eq!(
+            determine_approval_state("valid", Some("sha256:b"), Some("sha256:a")),
+            "pending"
+        );
+    }
+
+    #[test]
+    fn invalid_or_missing_manifest_blocks_an_existing_approved_baseline() {
+        assert_eq!(determine_approval_state("invalid", None, Some("sha256:a")), "blocked");
+        assert_eq!(determine_approval_state("missing", None, Some("sha256:a")), "blocked");
+    }
+
+    #[test]
+    fn invalid_or_missing_manifest_without_a_baseline_is_not_approvable() {
+        assert_eq!(determine_approval_state("invalid", None, None), "none");
+        assert_eq!(determine_approval_state("missing", None, None), "none");
+    }
 }

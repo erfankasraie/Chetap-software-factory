@@ -20,10 +20,10 @@ CREATE TABLE ops_repository_manifest_snapshots (
     manifest JSONB,
     validation_errors JSONB NOT NULL DEFAULT '[]'::jsonb
         CHECK (jsonb_typeof(validation_errors) = 'array'),
-    validator_version TEXT NOT NULL DEFAULT '0.1.0',
+    validator_version TEXT NOT NULL DEFAULT '1.0.0',
     discovered_by UUID REFERENCES ops_users(id) ON DELETE SET NULL,
     discovered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(repository_id, commit_sha),
+    UNIQUE(repository_id, commit_sha, validator_version),
     UNIQUE(id, repository_id),
     CHECK (
         (discovery_status = 'valid'
@@ -67,6 +67,8 @@ CREATE TABLE ops_repository_manifest_state (
     ),
     last_attempt_at TIMESTAMPTZ,
     last_discovered_at TIMESTAMPTZ,
+    approved_at TIMESTAMPTZ,
+    approved_by UUID REFERENCES ops_users(id) ON DELETE SET NULL,
     last_error_code TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     FOREIGN KEY (latest_snapshot_id, repository_id)

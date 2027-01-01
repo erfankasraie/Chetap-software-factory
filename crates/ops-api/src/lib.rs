@@ -78,7 +78,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM _sqlx_migrations
-            WHERE version = 8 AND success = true
+            WHERE version = 9 AND success = true
         )",
     )
     .fetch_one(&state.pool)
@@ -99,7 +99,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
             Json(json!({
                 "status": "not_ready",
                 "reason": "database_or_schema_unavailable",
-                "required": ["postgresql", "ops_core_migrations", "auth_security_github_component_catalog_and_release_control_migrations"]
+                "required": ["postgresql", "ops_core_migrations", "auth_security_github_component_catalog_release_control_and_repository_manifest_migrations"]
             })),
         )
     }

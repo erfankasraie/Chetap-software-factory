@@ -39,7 +39,7 @@ Read the one-time token without echoing it, then pass it only through the proces
 
 ```sh
 read -rsp "Enrollment token: " OPS_AGENT_ENROLLMENT_TOKEN
-printf '\\n'
+printf '\n'
 export OPS_AGENT_ENROLLMENT_TOKEN
 sudo --preserve-env=OPS_AGENT_ENROLLMENT_TOKEN -u chetap-ops-agent \
   /usr/local/bin/chetap-ops-agent enroll \

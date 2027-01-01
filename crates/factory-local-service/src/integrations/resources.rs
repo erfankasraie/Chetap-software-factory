@@ -303,18 +303,43 @@ pub(crate) async fn integration_disconnect(
         }
     }
 
-    let reference = state
+    // Delete the OS credential before removing its SQLite reference. If the
+    // credential manager fails, keep the row and mark it for reauthorization
+    // rather than leaving an unreachable orphan secret behind.
+    if let Err(_) = state
+        .credential_store
+        .delete_secret(connection.credential_reference())
+    {
+        let _ = state
+            .store
+            .lock()
+            .await
+            .mark_provider_connection_needs_attention(&connection_id);
+        return Err(api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "credential_cleanup_failed",
+        ));
+    }
+
+    let removal = state
         .store
         .lock()
         .await
-        .remove_provider_connection(&connection_id)
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"))?;
-
-    if let Some(reference) = reference {
-        state
-            .credential_store
-            .delete_secret(&reference)
-            .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "credential_cleanup_failed"))?;
+        .remove_provider_connection(&connection_id);
+    match removal {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            // Another local request already removed the record. The credential
+            // is gone, so this disconnect request is effectively complete.
+        }
+        Err(_) => {
+            let _ = state
+                .store
+                .lock()
+                .await
+                .mark_provider_connection_needs_attention(&connection_id);
+            return Err(api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"));
+        }
     }
 
     Ok(Json(serde_json::json!({ "disconnected": true })))

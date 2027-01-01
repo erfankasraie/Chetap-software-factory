@@ -2,14 +2,17 @@
 
 ## Docker Compose
 
-Create a local environment file and start the foundation:
+Create a local environment file and configure both secrets before starting:
 
 ```sh
 cp .env.example .env
-# Change OPS_POSTGRES_PASSWORD in .env before sharing this environment.
+openssl rand -hex 32
+# Set OPS_POSTGRES_PASSWORD and OPS_BOOTSTRAP_TOKEN in .env to separate strong random values.
 docker compose up --build -d
 docker compose ps
 ```
+
+The Owner bootstrap secret is used only once, while the first Owner account is created. It is not a login password. Keep it out of source control and rotate/remove it from the runtime environment after successful bootstrap.
 
 Endpoints are bound to loopback only:
 
@@ -18,7 +21,7 @@ Endpoints are bound to loopback only:
 - API readiness: http://127.0.0.1:18080/readyz
 - PostgreSQL: 127.0.0.1:15432
 
-The API receives its PostgreSQL connection string from Compose, applies versioned SQLx migrations at startup, and remains live but unready if the database or migration is unavailable. Redis is optional and stays on the Compose network:
+The API receives its PostgreSQL connection string from Compose and applies versioned SQLx migrations at startup. Redis is optional and stays on the Compose network:
 
 ```sh
 docker compose --profile cache up --build -d
@@ -32,6 +35,32 @@ docker compose down
 
 **Data warning:** `docker compose down -v` removes the local PostgreSQL and Redis volumes.
 
+## First Owner setup
+
+The API exposes `POST /api/v1/auth/bootstrap`. It accepts `bootstrap_token`, `email`, `display_name`, and `password`; the password must be at least 12 characters. The configured `OPS_BOOTSTRAP_TOKEN` is compared in constant time. A PostgreSQL advisory lock and an empty-user check make bootstrap one-time and concurrency-safe. The response includes a 12-hour Bearer session; store it securely and never put it in logs.
+
+Subsequent sessions use:
+
+- `POST /api/v1/auth/login` with email and password.
+- `GET /api/v1/auth/me` with `Authorization: Bearer <token>`.
+- `POST /api/v1/auth/logout` to revoke the current session.
+
+Session tokens are random opaque values. Only SHA-256 digests are persisted. Passwords are hashed with Argon2id.
+
+## Host Agent enrollment and heartbeat
+
+An authenticated Owner, Admin, or Operator may create a one-time token with `POST /api/v1/hosts/enrollment-tokens`, supplying a host name. Tokens expire after 15 minutes and are stored only as SHA-256 digests.
+
+The Agent submits the one-time token, host metadata, and a 32-byte Ed25519 public key to `POST /api/v1/agents/enroll`. The private key must remain on the host and must never be uploaded.
+
+For `POST /api/v1/agents/heartbeat`, send:
+
+- `x-ops-agent-id`: Agent UUID returned by enrollment.
+- `x-ops-signature`: Base64 Ed25519 signature.
+- Request body: JSON containing a positive, strictly increasing `sequence`, optional `agent_version`, and `metrics`.
+
+The signature covers the exact raw HTTP request body bytes. A repeated or lower sequence number is rejected. The request body is limited to 64 KiB. Authenticated operators can inspect `GET /api/v1/hosts`; each host reports heartbeat freshness separately from its last status.
+
 ## Isolated full-stack smoke test
 
 Run:
@@ -40,24 +69,24 @@ Run:
 bash scripts/compose-smoke.sh
 ```
 
-The script requires Docker Compose, curl, and Python 3. It creates a unique Compose project and temporary environment file, selects temporary loopback ports, builds all services, and starts Console, API, PostgreSQL, and Redis. It verifies:
+Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail. The script creates a unique Compose project, a temporary environment file, a random ephemeral bootstrap secret, and temporary loopback ports. It builds and starts Console, API, PostgreSQL, and Redis. It verifies:
 
-- Console responds successfully.
-- API `/healthz` responds successfully.
-- PostgreSQL accepts readiness checks and Redis answers `PING`.
-- API `/readyz` returns HTTP 200 only after the PostgreSQL schema migration is present.
-- API system overview reports PostgreSQL as its data source and reads an empty host inventory.
-- Privileged capabilities remain disabled.
+- Console, API liveness, PostgreSQL, Redis, and migration-backed readiness.
+- Owner bootstrap is one-time; password login and authenticated identity work.
+- Private inventory endpoints reject unauthenticated requests.
+- An authenticated Owner can issue a one-time Agent token.
+- An Ed25519 Agent enrolls, signs a heartbeat, and updates host freshness.
+- Replaying the same heartbeat sequence is rejected.
+- Session logout revokes the token.
+- CI, preview, release, rollback, and host-mutation capabilities remain disabled.
 
-The script removes only its unique Compose project, including its disposable named volumes, even after a failed run. It does not stop or remove the normal `chetap-ops` Compose project. The selected ephemeral host ports avoid conflicts with the standard local development ports.
+The script removes only its unique Compose project, including its disposable named volumes, even after a failed run. It does not stop or remove the normal `chetap-ops` Compose project.
 
 ## Current integration boundary
 
-PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts. Redis is provisioned but not yet consumed. The console still uses clearly labelled demo data.
+The API authentication and Agent trust foundations are operational, but the Console is still clearly labelled demo data and does not yet use the API session. The Host Agent binary itself is not implemented yet; the enrollment and heartbeat wire protocol is ready for it.
 
-The initial schema includes users, roles, sessions, hosts, agents, one-time agent enrolment tokens, repositories, components, jobs, job attempts, and audit events. The API does not yet expose operator authentication, agent enrolment, GitHub integration, or job execution endpoints.
-
-No GitHub credentials, Cloudflare credentials, host sockets, production secrets, or host paths are mounted into these containers.
+GitHub and Cloudflare remain disconnected. No CI jobs are dispatched, no arbitrary commands or Docker operations are exposed, and no production host is connected.
 
 ## Manual quality workflow
 
@@ -65,4 +94,4 @@ The `Ops Foundation Quality` GitHub Actions workflow is available through **Acti
 
 The workflow is intentionally `workflow_dispatch`-only. A push or pull-request update does not start a hosted CI run automatically.
 
-The current console package does not yet include a committed npm lockfile, and the Rust workspace does not yet include a Cargo lockfile. The workflow therefore resolves dependencies during the run; add and review both lockfiles before making this workflow a required release gate.
+The npm and Cargo lockfiles are still pending. Dependency resolution is not yet fully reproducible; add and review both lockfiles before making this workflow a required release gate.

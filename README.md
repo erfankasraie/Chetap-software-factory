@@ -13,6 +13,7 @@ GitHub remains the source of truth for source code, branches, and pull requests.
 - docs/ARCHITECTURE.md — system architecture and trust boundaries.
 - docs/ROADMAP.md — staged implementation plan.
 - docs/SECURITY-BOUNDARIES.md — security rules.
+- docs/HOST-AGENT.md — Host Agent build, enrollment, and restricted systemd service.
 - docs/LOCAL-DEVELOPMENT.md — Compose, local ports, and validation instructions.
 
 ## Run locally with Docker Compose
@@ -46,7 +47,7 @@ See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-
 bash scripts/compose-smoke.sh
 ```
 
-The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail.
+The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Engine with Compose, curl, Python 3, OpenSSL, base64, tail, `id`, and `uname`.
 
 ## Manual quality workflow
 

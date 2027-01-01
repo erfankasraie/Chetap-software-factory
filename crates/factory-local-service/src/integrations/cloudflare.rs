@@ -42,8 +42,11 @@ pub(crate) async fn cloudflare_authorize(
             "cloudflare_oauth_not_configured",
         )
     })?;
-    if request.scopes.is_empty() || request.scopes.len() > 32 {
-        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_scope_selection"));
+    if request.scopes.is_empty()
+        || request.scopes.len() > 32
+        || !request.scopes.iter().any(|scope| scope == "openid")
+    {
+        return Err(api_error(StatusCode::BAD_REQUEST, "openid_scope_required"));
     }
     let now = unix_now()?;
     let transaction = OAuthTransaction::new_pkce(now, 300)

@@ -4,6 +4,7 @@ FROM rust:1-bookworm AS builder
 WORKDIR /workspace
 
 COPY Cargo.toml ./Cargo.toml
+COPY manifests/ ./manifests/
 COPY crates/ops-api/Cargo.toml ./crates/ops-api/Cargo.toml
 COPY crates/ops-api/src ./crates/ops-api/src
 COPY crates/ops-api/migrations ./crates/ops-api/migrations

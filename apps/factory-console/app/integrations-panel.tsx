@@ -166,8 +166,8 @@ export function IntegrationsPanel() {
   const [cloudflareWaitingSince, setCloudflareWaitingSince] = useState<number | null>(null);
   const [cloudflareAuthorizationUrl, setCloudflareAuthorizationUrl] = useState<string | null>(null);
   const [cloudflareScopes, setCloudflareScopes] = useState<string[]>([
-    "openid",
-    "account.read",
+    "user-details.read",
+    "account-settings.read",
     "zone.read",
   ]);
   const [selections, setSelections] = useState<Record<string, ProviderResource[]>>({});
@@ -526,7 +526,12 @@ export function IntegrationsPanel() {
     setCloudflareScopes((current) =>
       checked
         ? current.includes(scope) ? current : [...current, scope]
-        : current.filter((value) => value !== scope && value !== "openid"),
+        : current.filter(
+            (value) =>
+              value !== scope &&
+              value !== "user-details.read" &&
+              value !== "account-settings.read",
+          ),
     );
   };
 
@@ -615,11 +620,11 @@ export function IntegrationsPanel() {
             <span className="scope-title">دسترسی‌های درخواستی</span>
             <label className="scope-option">
               <input type="checkbox" checked disabled />
-              <span><strong>openid</strong><small>شناسایی حساب متصل</small></span>
+              <span><strong>user-details.read</strong><small>شناخت حساب Cloudflare متصل</small></span>
             </label>
             <label className="scope-option">
               <input type="checkbox" checked disabled />
-              <span><strong>account.read</strong><small>برای فهرست حساب‌ها و انتخاب Zone لازم است</small></span>
+              <span><strong>account-settings.read</strong><small>برای فهرست حساب‌ها و انتخاب Zone لازم است</small></span>
             </label>
             <label className="scope-option">
               <input type="checkbox" checked={cloudflareScopes.includes("zone.read")} onChange={(event) => addScope("zone.read", event.target.checked)} />

@@ -634,7 +634,17 @@ export function IntegrationsPanel() {
           {cloudflareAuthorizationUrl && cloudflareWaitingSince === null && (
             <div className="install-hint">
               <span>برای ادامه، لینک مجوز Cloudflare را در یک پنجره جدید باز کن.</span>
-              <a href={cloudflareAuthorizationUrl} target="_blank" rel="noreferrer">بازکردن صفحه مجوز Cloudflare ↗</a>
+              <a
+                href={cloudflareAuthorizationUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => {
+                  setCloudflareWaitingSince(Date.now());
+                  setNotice("پس از تأیید Cloudflare، اتصال به‌صورت خودکار بررسی می‌شود.");
+                }}
+              >
+                بازکردن صفحه مجوز Cloudflare ↗
+              </a>
             </div>
           )}
           <div className="provider-footer">

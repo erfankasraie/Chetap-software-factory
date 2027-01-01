@@ -5,7 +5,7 @@ use std::{
 };
 
 use reqwest::{Client, Url, header};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use zeroize::Zeroize;
 use chetap_factory_core::{ProviderCapability, ProviderTokenSet};
@@ -456,7 +456,7 @@ impl DeviceTokenPayload {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GitHubUser {
     pub id: u64,
     pub login: String,
@@ -464,13 +464,13 @@ pub struct GitHubUser {
     pub avatar_url: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GitHubInstallationPage {
     pub total_count: u64,
     pub installations: Vec<GitHubInstallation>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GitHubInstallation {
     pub id: u64,
     pub account: GitHubAccount,
@@ -479,7 +479,7 @@ pub struct GitHubInstallation {
     pub permissions: HashMap<String, String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GitHubAccount {
     pub id: u64,
     pub login: String,
@@ -514,13 +514,13 @@ impl GitHubInstallation {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GitHubRepositoryPage {
     pub total_count: u64,
     pub repositories: Vec<GitHubRepository>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GitHubRepository {
     pub id: u64,
     pub name: String,

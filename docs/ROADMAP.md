@@ -15,7 +15,7 @@
 - [x] Connect API readiness and inventory counts to PostgreSQL.
 - [x] Implement one-time Owner bootstrap, Argon2 password login, normalized-identity login throttling, hashed session tokens, logout/revocation, and authenticated identity.
 - [x] Implement one-time Host Agent enrollment and Ed25519-signed sequence-protected heartbeat protocol.
-- [x] Connect the Console to authenticated API sessions and live host inventory; keep GitHub/Preview/Release data explicitly disconnected.
+- [x] Connect the Console to authenticated API sessions, live host inventory, and optional read-only GitHub repository metadata; keep Preview/Release data disconnected.
 - [x] Expose a role-gated, read-only Audit API and render allow-listed recent events in the authenticated Console.
 - [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
 - [ ] Run the expanded GitHub-inventory + Host Agent Compose smoke test on redlab and run the manual hosted quality workflow for the exact branch head.

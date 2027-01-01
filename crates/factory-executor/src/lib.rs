@@ -86,10 +86,7 @@ pub enum ExecutorError {
     #[error("component '{0}' does not exist in the Manifest")]
     ComponentNotFound(String),
     #[error("profile '{profile}' is not declared for component '{component}'")]
-    ProfileNotFound {
-        component: String,
-        profile: String,
-    },
+    ProfileNotFound { component: String, profile: String },
     #[error("tool '{0}' is not supported by the native executor yet")]
     UnsupportedTool(&'static str),
     #[error("tool '{tool}' is unavailable on {platform} in the native executor")]
@@ -340,7 +337,9 @@ impl LocalExecutor {
         }
 
         let successful = results.len() == plan.steps.len()
-            && results.iter().all(|result| result.outcome == StepOutcome::Passed);
+            && results
+                .iter()
+                .all(|result| result.outcome == StepOutcome::Passed);
         Ok(ExecutionReport {
             manifest_digest: plan.manifest_digest.clone(),
             component_key: plan.component_key.clone(),
@@ -358,10 +357,7 @@ impl LocalExecutor {
         exclude_paths: &[String],
         workspace_root: &Path,
     ) -> Result<PlannedStep, ExecutorError> {
-        let working_directory = step
-            .working_directory
-            .as_deref()
-            .unwrap_or(component_root);
+        let working_directory = step.working_directory.as_deref().unwrap_or(component_root);
         let working_directory = resolve_workspace_match(workspace_root, working_directory)
             .map_err(ExecutorError::InvalidWorkspace)?;
         if !working_directory.is_dir() {
@@ -568,13 +564,14 @@ fn expand_paths(
             });
         }
 
-        let relative = entry
-            .path()
-            .strip_prefix(workspace_root)
-            .map_err(|_| ExecutorError::PathSearch {
-                step: step_id.to_owned(),
-                message: "matched path is not under the workspace root".to_owned(),
-            })?;
+        let relative =
+            entry
+                .path()
+                .strip_prefix(workspace_root)
+                .map_err(|_| ExecutorError::PathSearch {
+                    step: step_id.to_owned(),
+                    message: "matched path is not under the workspace root".to_owned(),
+                })?;
         let relative = relative.to_string_lossy().replace('\\', "/");
         if !include_set.is_match(&relative) || exclude_set.is_match(&relative) {
             continue;
@@ -612,16 +609,11 @@ fn expand_paths(
     let mut selected = Vec::<(PathBuf, bool)>::new();
     for (candidate, is_directory) in matches {
         if selected.iter().any(|(parent, parent_is_directory)| {
-            *parent_is_directory
-                && candidate != *parent
-                && candidate.starts_with(parent)
+            *parent_is_directory && candidate != *parent && candidate.starts_with(parent)
         }) {
             continue;
         }
-        if !selected
-            .iter()
-            .any(|(existing, _)| existing == &candidate)
-        {
+        if !selected.iter().any(|(existing, _)| existing == &candidate) {
             selected.push((candidate, is_directory));
         }
     }
@@ -632,10 +624,7 @@ fn expand_paths(
         });
     }
 
-    Ok(selected
-        .into_iter()
-        .map(|(path, _)| path)
-        .collect())
+    Ok(selected.into_iter().map(|(path, _)| path).collect())
 }
 
 fn build_glob_set<'a>(
@@ -670,10 +659,7 @@ struct CapturedStream {
     truncated: bool,
 }
 
-fn capture_stream(
-    mut reader: impl Read,
-    limit: usize,
-) -> io::Result<CapturedStream> {
+fn capture_stream(mut reader: impl Read, limit: usize) -> io::Result<CapturedStream> {
     let mut bytes = Vec::with_capacity(limit.min(16 * 1024));
     let mut buffer = [0u8; 8192];
     let mut truncated = false;
@@ -712,10 +698,7 @@ fn join_capture(
         })
 }
 
-fn run_step(
-    step: &PlannedStep,
-    output_limit_bytes: usize,
-) -> Result<StepResult, ExecutorError> {
+fn run_step(step: &PlannedStep, output_limit_bytes: usize) -> Result<StepResult, ExecutorError> {
     let start = Instant::now();
     let mut command = Command::new(&step.program);
     command
@@ -761,12 +744,10 @@ fn run_step(
             Ok(None) if start.elapsed() >= timeout => {
                 timed_out = true;
                 let _ = child.kill();
-                break child
-                    .wait()
-                    .map_err(|source| ExecutorError::Wait {
-                        step: step.id.clone(),
-                        source,
-                    })?;
+                break child.wait().map_err(|source| ExecutorError::Wait {
+                    step: step.id.clone(),
+                    source,
+                })?;
             }
             Ok(None) => thread::sleep(Duration::from_millis(25)),
             Err(source) => {
@@ -848,16 +829,11 @@ fn apply_safe_environment(command: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ExecutionPlan, ExecutionProfile, ExecutorError, LocalExecutor, PlannedStep,
-        StepOutcome, expand_paths, run_step,
+        ExecutionPlan, ExecutionProfile, ExecutorError, LocalExecutor, PlannedStep, StepOutcome,
+        expand_paths, run_step,
     };
     use chetap_factory_manifest::Manifest;
-    use std::{
-        ffi::OsString,
-        fs,
-        path::PathBuf,
-        time::Duration,
-    };
+    use std::{ffi::OsString, fs, path::PathBuf, time::Duration};
 
     const SIMPLE_MANIFEST: &str = r#"
 schema_version: 1
@@ -958,13 +934,12 @@ components:
         .expect("valid Manifest");
         fs::write(temp.path().join("Dockerfile"), "FROM scratch\n").expect("Dockerfile");
 
-        let result = LocalExecutor::default().plan(
-            &manifest,
-            temp.path(),
-            "api",
-            ExecutionProfile::Build,
-        );
-        assert!(matches!(result, Err(ExecutorError::UnsupportedTool("container.build"))));
+        let result =
+            LocalExecutor::default().plan(&manifest, temp.path(), "api", ExecutionProfile::Build);
+        assert!(matches!(
+            result,
+            Err(ExecutorError::UnsupportedTool("container.build"))
+        ));
     }
 
     #[test]
@@ -976,21 +951,18 @@ components:
             let workspace = tempfile::tempdir().expect("workspace");
             let outside = tempfile::tempdir().expect("outside workspace");
             fs::create_dir_all(workspace.path().join("tests")).expect("tests directory");
-            fs::write(outside.path().join("secret.py"), "print('not in workspace')").expect("file");
+            fs::write(
+                outside.path().join("secret.py"),
+                "print('not in workspace')",
+            )
+            .expect("file");
             symlink(
                 outside.path().join("secret.py"),
                 workspace.path().join("tests/linked.py"),
             )
             .expect("symlink");
 
-            let result = expand_paths(
-                workspace.path(),
-                &["tests/**"],
-                &[],
-                100,
-                100,
-                "unit-test",
-            );
+            let result = expand_paths(workspace.path(), &["tests/**"], &[], 100, 100, "unit-test");
             assert!(matches!(result, Err(ExecutorError::PathSearch { .. })));
         }
     }
@@ -1055,10 +1027,7 @@ components:
             id: "timeout".to_owned(),
             tool: chetap_factory_manifest::ToolKind::RustCargo,
             program: "sh".to_owned(),
-            arguments: vec![
-                OsString::from("-c"),
-                OsString::from("sleep 15"),
-            ],
+            arguments: vec![OsString::from("-c"), OsString::from("sleep 15")],
             working_directory: PathBuf::from(temp.path()),
             timeout_seconds: 1,
         };

@@ -1,0 +1,391 @@
+schema_version: 1
+
+project:
+  key: chetap-software-factory
+  name: Chetap Software Factory
+  version: 0.1.0
+
+repository:
+  provider: github
+  default_branch: main
+
+components:
+  - key: factory-core
+    name: Factory Core
+    type: library
+    root: crates/factory-core
+    triggers:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/factory-core/**
+    depends_on: []
+    build:
+      - id: core-check
+        tool: rust.cargo
+        inputs:
+          subcommand: check
+          package: chetap-factory-core
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: core-quick
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-core
+          timeout_seconds: 1800
+      full:
+        - id: core-full
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-core
+            all_targets: true
+          timeout_seconds: 2400
+      lint:
+        - id: core-lint
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: chetap-factory-core
+            all_targets: true
+          timeout_seconds: 1800
+    contracts:
+      provides:
+        - id: com.chetap.factory.core-api
+          version: v1
+      consumes: []
+
+  - key: factory-manifest
+    name: Factory Manifest Engine
+    type: library
+    root: crates/factory-manifest
+    triggers:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/factory-manifest/**
+      - schemas/**
+      - examples/**
+      - .chetap/**
+      - docs/FACTORY-MANIFEST-V1.md
+    depends_on: []
+    build:
+      - id: manifest-check
+        tool: rust.cargo
+        inputs:
+          subcommand: check
+          package: chetap-factory-manifest
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: manifest-quick
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-manifest
+          timeout_seconds: 1800
+      full:
+        - id: manifest-full
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-manifest
+            all_targets: true
+          timeout_seconds: 2400
+      lint:
+        - id: manifest-lint
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: chetap-factory-manifest
+            all_targets: true
+          timeout_seconds: 1800
+    contracts:
+      provides:
+        - id: com.chetap.factory.manifest-api
+          version: v1
+      consumes: []
+
+  - key: factory-executor
+    name: Native Execution Engine
+    type: library
+    root: crates/factory-executor
+    triggers:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/factory-executor/**
+    depends_on:
+      - factory-manifest
+    build:
+      - id: executor-check
+        tool: rust.cargo
+        inputs:
+          subcommand: check
+          package: chetap-factory-executor
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: executor-quick
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-executor
+          timeout_seconds: 1800
+      full:
+        - id: executor-full
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-executor
+            all_targets: true
+          timeout_seconds: 2400
+      lint:
+        - id: executor-lint
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: chetap-factory-executor
+            all_targets: true
+          timeout_seconds: 1800
+    contracts:
+      provides:
+        - id: com.chetap.factory.execution-api
+          version: v1
+      consumes:
+        - id: com.chetap.factory.manifest-api
+          version: v1
+
+  - key: github-provider
+    name: GitHub Provider Adapter
+    type: library
+    root: crates/factory-provider-github
+    triggers:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/factory-provider-github/**
+    depends_on:
+      - factory-core
+    build:
+      - id: github-provider-check
+        tool: rust.cargo
+        inputs:
+          subcommand: check
+          package: chetap-factory-provider-github
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: github-provider-quick
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-provider-github
+          timeout_seconds: 1800
+      full:
+        - id: github-provider-full
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-provider-github
+            all_targets: true
+          timeout_seconds: 2400
+      lint:
+        - id: github-provider-lint
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: chetap-factory-provider-github
+            all_targets: true
+          timeout_seconds: 1800
+    contracts:
+      provides:
+        - id: com.chetap.factory.github-provider-api
+          version: v1
+      consumes:
+        - id: com.chetap.factory.core-api
+          version: v1
+
+  - key: cloudflare-provider
+    name: Cloudflare Provider Adapter
+    type: library
+    root: crates/factory-provider-cloudflare
+    triggers:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/factory-provider-cloudflare/**
+    depends_on:
+      - factory-core
+    build:
+      - id: cloudflare-provider-check
+        tool: rust.cargo
+        inputs:
+          subcommand: check
+          package: chetap-factory-provider-cloudflare
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: cloudflare-provider-quick
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-provider-cloudflare
+          timeout_seconds: 1800
+      full:
+        - id: cloudflare-provider-full
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-provider-cloudflare
+            all_targets: true
+          timeout_seconds: 2400
+      lint:
+        - id: cloudflare-provider-lint
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: chetap-factory-provider-cloudflare
+            all_targets: true
+          timeout_seconds: 1800
+    contracts:
+      provides:
+        - id: com.chetap.factory.cloudflare-provider-api
+          version: v1
+      consumes:
+        - id: com.chetap.factory.core-api
+          version: v1
+
+  - key: factory-local-service
+    name: Factory Local API
+    type: service
+    root: crates/factory-local-service
+    triggers:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/factory-local-service/**
+    depends_on:
+      - factory-core
+      - github-provider
+      - cloudflare-provider
+    build:
+      - id: local-service-check
+        tool: rust.cargo
+        inputs:
+          subcommand: check
+          package: chetap-factory-local-service
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: local-service-quick
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-local-service
+          timeout_seconds: 1800
+      full:
+        - id: local-service-full
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-local-service
+            all_targets: true
+          timeout_seconds: 2400
+      lint:
+        - id: local-service-lint
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: chetap-factory-local-service
+            all_targets: true
+          timeout_seconds: 1800
+    contracts:
+      provides:
+        - id: com.chetap.factory.local-api
+          version: v1
+      consumes:
+        - id: com.chetap.factory.core-api
+          version: v1
+        - id: com.chetap.factory.github-provider-api
+          version: v1
+        - id: com.chetap.factory.cloudflare-provider-api
+          version: v1
+
+  - key: factory-cli
+    name: Factory CLI
+    type: cli
+    root: crates/factory-cli
+    triggers:
+      - Cargo.toml
+      - Cargo.lock
+      - crates/factory-cli/**
+    depends_on:
+      - factory-core
+      - factory-manifest
+      - factory-executor
+    build:
+      - id: cli-check
+        tool: rust.cargo
+        inputs:
+          subcommand: check
+          package: chetap-factory-cli
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: cli-quick
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-cli
+          timeout_seconds: 1800
+      full:
+        - id: cli-full
+          tool: rust.cargo
+          inputs:
+            subcommand: test
+            package: chetap-factory-cli
+            all_targets: true
+          timeout_seconds: 2400
+      lint:
+        - id: cli-lint
+          tool: rust.cargo
+          inputs:
+            subcommand: clippy
+            package: chetap-factory-cli
+            all_targets: true
+          timeout_seconds: 1800
+    contracts:
+      provides: []
+      consumes:
+        - id: com.chetap.factory.core-api
+          version: v1
+        - id: com.chetap.factory.manifest-api
+          version: v1
+        - id: com.chetap.factory.execution-api
+          version: v1
+
+  - key: factory-console
+    name: Factory Integrations Console
+    type: web_application
+    root: apps/factory-console
+    triggers:
+      - apps/factory-console/**
+    depends_on:
+      - factory-local-service
+    build:
+      - id: console-build
+        tool: node.npm_script
+        inputs:
+          script: build
+          package_manager: npm
+        timeout_seconds: 1800
+    tests:
+      quick:
+        - id: console-quick
+          tool: node.npm_script
+          inputs:
+            script: build
+            package_manager: npm
+          timeout_seconds: 1800
+    contracts:
+      provides: []
+      consumes:
+        - id: com.chetap.factory.local-api
+          version: v1

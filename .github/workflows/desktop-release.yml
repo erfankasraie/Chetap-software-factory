@@ -39,37 +39,44 @@ jobs:
         with:
           ref: ${{ github.ref }}
 
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Validate release signing configuration and version
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${TAURI_UPDATER_PUBLIC_KEY}" ]; then
-            echo "::error::Configure the TAURI_UPDATER_PUBLIC_KEY Actions variable before creating a version tag."
-            exit 1
-          fi
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY}" ]; then
-            echo "::error::Configure the TAURI_SIGNING_PRIVATE_KEY Actions secret before creating a version tag."
-            exit 1
-          fi
-          tag_version="${GITHUB_REF_NAME#v}"
-          app_version="$(jq -r '.version' apps/factory-desktop/src-tauri/tauri.conf.json)"
-          if [ "${tag_version}" != "${app_version}" ]; then
-            echo "::error::Tag version ${tag_version} does not match Tauri app version ${app_version}."
-            exit 1
-          fi
-          jq -n \
-            --arg pubkey "${TAURI_UPDATER_PUBLIC_KEY}" \
-            --arg endpoint "https://github.com/erfankasraie/Chetap-software-factory/releases/latest/download/latest.json" \
-            '{
-              bundle: { createUpdaterArtifacts: true },
-              plugins: {
-                updater: {
-                  pubkey: $pubkey,
-                  endpoints: [$endpoint],
-                  windows: { installMode: "passive" }
-                }
+          node <<'NODE'
+          const fs = require("node:fs");
+          const configPath = "apps/factory-desktop/src-tauri/tauri.conf.json";
+          const releaseConfigPath = "apps/factory-desktop/src-tauri/tauri.release.conf.json";
+          const publicKey = process.env.TAURI_UPDATER_PUBLIC_KEY;
+          const privateKey = process.env.TAURI_SIGNING_PRIVATE_KEY;
+          if (!publicKey || !publicKey.trim()) {
+            throw new Error("Configure the TAURI_UPDATER_PUBLIC_KEY Actions variable before creating a version tag.");
+          }
+          if (!privateKey || !privateKey.trim()) {
+            throw new Error("Configure the TAURI_SIGNING_PRIVATE_KEY Actions secret before creating a version tag.");
+          }
+          const appConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
+          const tagVersion = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+          if (tagVersion !== appConfig.version) {
+            throw new Error(`Tag version ${tagVersion} does not match Tauri app version ${appConfig.version}.`);
+          }
+          const releaseConfig = {
+            bundle: { createUpdaterArtifacts: true },
+            plugins: {
+              updater: {
+                pubkey: publicKey,
+                endpoints: ["https://github.com/erfankasraie/Chetap-software-factory/releases/latest/download/latest.json"],
+                windows: { installMode: "passive" }
               }
-            }' > apps/factory-desktop/src-tauri/tauri.release.conf.json
+            }
+          };
+          fs.writeFileSync(releaseConfigPath, JSON.stringify(releaseConfig, null, 2) + "\\n", { mode: 0o600 });
+          NODE
 
       - name: Install Linux desktop build dependencies
         if: runner.os == 'Linux'
@@ -83,11 +90,6 @@ jobs:
       - name: Install Windows NSIS bundler
         if: runner.os == 'Windows'
         run: choco install nsis -y --no-progress
-
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable

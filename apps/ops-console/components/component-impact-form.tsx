@@ -93,7 +93,7 @@ export function ComponentImpactForm({
           <div className="component-impact-result-heading">
             <div>
               <strong>{plan.requires_full_validation ? "اعتبارسنجی کامل لازم است" : "دامنه تغییرات مشخص شد"}</strong>
-              <small>{plan.repository} · {plan.affected_components.length} component</small>
+              <small>{plan.repository} · {plan.matched_components.length} تغییر مستقیم · {plan.affected_components.length} جزء در دامنه تست</small>
             </div>
             <span className={plan.requires_full_validation ? "component-profile full" : "component-profile quick"}>
               {plan.recommended_profile === "full" ? "Full validation" : "Quick validation"}
@@ -115,6 +115,7 @@ export function ComponentImpactForm({
                   <small dir="ltr">{component.key} · {component.repository}</small>
                 </div>
                 <div className="component-impact-tags">
+                  <span>{plan.matched_components.includes(component.key) ? "Source changed" : "Test impact"}</span>
                   <span>{component.recommended_profile}</span>
                   {component.manual ? <span className="manual-tag">Manual Gate</span> : null}
                   {component.manual_gates.map((gate) => <small className="component-manual-gate-detail" key={gate}>{gate}</small>)}
@@ -142,6 +143,31 @@ export function ComponentImpactForm({
               </div>
             </div>
           ) : null}
+
+          <section className="component-impact-prerequisites">
+            <strong>واحدهای انتشار انتخاب‌شده از تغییر مستقیم</strong>
+            <p>اجزای وابسته ممکن است تست شوند، اما فقط تغییراتی که مسیر انتشارشان با فایل‌های تغییر‌یافته منطبق است وارد این فهرست می‌شوند.</p>
+            {plan.release_units.length > 0 ? (
+              <div className="component-impact-list">
+                {plan.release_units.map((unit) => (
+                  <article className="component-impact-row" key={unit.release_unit}>
+                    <div>
+                      <strong>{unit.release_unit}</strong>
+                      <small dir="ltr">{unit.services.join(", ")} · artifact: {unit.artifact_key}</small>
+                      <small dir="ltr">{unit.compose_files.join(" + ")}</small>
+                      <small>اجزای تغییر‌یافته: {unit.changed_components.join(", ")}</small>
+                    </div>
+                    <div className="component-impact-tags">
+                      {unit.compose_profiles.map((profile) => <span key={profile}>profile: {profile}</span>)}
+                      <span>Rollback: {unit.rollback_mode}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p>این تغییر به تست نیاز دارد، اما Release Unit اجرایی مستقیمی انتخاب نشده است.</p>
+            )}
+          </section>
 
           {plan.manual_gates.length > 0 ? (
             <p className="component-impact-manual">نیازمند پذیرش دستی سخت‌افزار: <bdi dir="ltr">{plan.manual_gates.join(", ")}</bdi>. این گیت در CI خودکار اجرا نمی‌شود.</p>

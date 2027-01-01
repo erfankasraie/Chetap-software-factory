@@ -146,23 +146,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             println!("Local execution plan");
             println!("Project: {}", project.name);
-            println!("Component: {} ({})", plan.component_name, plan.component_key);
-            println!("Profile: {}", plan.profile.as_str());
-            println!("Manifest: {}", plan.manifest_digest);
-            for step in &plan.steps {
+            println!("Component: {} ({})", plan.component_name(), plan.component_key());
+            println!("Profile: {}", plan.profile().as_str());
+            println!("Manifest: {}", plan.manifest_digest());
+            for step in plan.steps() {
                 let arguments = step
-                    .arguments
+                    .arguments()
                     .iter()
                     .map(|argument| argument.to_string_lossy().into_owned())
                     .collect::<Vec<_>>();
                 println!(
                     "  {} [{:?}] {} {:?} ({}s, cwd: {})",
-                    step.id,
-                    step.tool,
-                    step.program,
+                    step.id(),
+                    step.tool(),
+                    step.program(),
                     arguments,
-                    step.timeout_seconds,
-                    step.working_directory.display()
+                    step.timeout_seconds(),
+                    step.working_directory().display()
                 );
             }
 

@@ -377,6 +377,8 @@ impl LocalStore {
         self.connection.execute(
             "UPDATE factory_provider_connections
              SET credential_ref = ?2,
+                 status = 'pending_verification',
+                 last_verified_at_unix = NULL,
                  expires_at_unix = ?3,
                  has_refresh_token = ?4,
                  refresh_token_expires_at_unix = ?5
@@ -726,6 +728,45 @@ mod tests {
                 .status,
             ProviderConnectionStatus::NeedsAttention
         );
+    }
+
+    #[test]
+    fn credential_rotation_returns_old_reference_and_requires_reverification() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let original = store
+            .save_provider_connection(draft(
+                ProviderKind::GitHub,
+                "github-user-88",
+                ProviderResourceKind::GitHubRepository,
+                ProviderCapability::GitHubReadRepositories,
+            ))
+            .expect("save")
+            .connection;
+        store
+            .mark_provider_connection_verified(&original.id, 1_800_000_000, Some(1_900_000_000))
+            .expect("verify original");
+        let new_reference = CredentialRef::generate();
+
+        let old = store
+            .rotate_provider_credential(
+                &original.id,
+                new_reference.clone(),
+                Some(1_850_000_000),
+                true,
+                Some(1_950_000_000),
+            )
+            .expect("rotate")
+            .expect("connection existed");
+        assert_eq!(old, *original.credential_reference());
+        let reloaded = store
+            .get_provider_connection(&original.id)
+            .expect("get")
+            .expect("record");
+        assert_eq!(reloaded.credential_reference(), &new_reference);
+        assert_eq!(reloaded.status, ProviderConnectionStatus::PendingVerification);
+        assert!(reloaded.last_verified_at_unix.is_none());
     }
 
     #[test]

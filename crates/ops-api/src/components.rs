@@ -764,4 +764,37 @@ mod tests {
         assert!(!affected.contains("server-admin-ui"));
     }
 
+
+    #[test]
+    fn manual_hardware_gate_forces_full_even_without_legacy_wildcard() {
+        let mut manifest = builtin_manifest().expect("manifest should parse");
+        let client = manifest.repositories.iter_mut()
+            .find(|repository| repository.full_name == "erfankasraie/Chetap-print-client")
+            .expect("client repo should exist");
+        let legacy = client.components.iter_mut()
+            .find(|component| component.key == "client-legacy-runtime")
+            .expect("legacy component should exist");
+        legacy.trigger_paths = vec!["service/".to_owned()];
+
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-client",
+            &["epson_scanner.py".to_owned()],
+        ).expect("manual acceptance impact should calculate");
+        assert!(plan.requires_full_validation);
+        assert!(plan.conservative_fallback_paths.contains(&"epson_scanner.py".to_owned()));
+        assert!(plan.manual_gates.contains(&"client-hardware-acceptance".to_owned()));
+    }
+
+    #[test]
+    fn server_predeploy_script_is_a_component_trigger_and_profile() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let api = manifest.repositories.iter()
+            .find(|repository| repository.full_name == "erfankasraie/Chetap-print-server")
+            .and_then(|repository| repository.components.iter().find(|component| component.key == "server-api"))
+            .expect("server API component should exist");
+        assert!(api.trigger_paths.iter().any(|path| path == "deploy/"));
+        assert!(api.profiles.contains_key("integration"));
+    }
+
 }

@@ -266,9 +266,9 @@ catalog = json.load(open(sys.argv[2], encoding="utf-8"))
 assert sync["status"] == "synchronized", sync
 assert sync["repository_count"] == 2, sync
 assert sync["component_count"] == 11, sync
-assert catalog["catalog"]["manifest_version"] == "2027.01.01.4", catalog
+assert catalog["catalog"]["manifest_version"] == "2027.01.01.5", catalog
 assert catalog["catalog"]["component_count"] == 11, catalog
-assert catalog["source_manifest"]["version"] == "2027.01.01.4", catalog
+assert catalog["source_manifest"]["version"] == "2027.01.01.5", catalog
 assert catalog["source_manifest"]["sha256"] == sync["manifest_sha256"], (catalog, sync)
 components = {item["key"]: item for item in catalog["components"]}
 assert len(components) == 11, components.keys()

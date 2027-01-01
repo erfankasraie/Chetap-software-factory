@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2027.01.01.4",
+  "manifest_version": "2027.01.01.5",
   "product_key": "chetap-print",
   "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
   "repositories": [
@@ -23,7 +23,8 @@
             "pyproject.toml",
             "alembic.ini",
             "Dockerfile",
-            "wheelhouse/"
+            "wheelhouse/",
+            "deploy/"
           ],
           "depends_on": [
             "server-admin-ui"

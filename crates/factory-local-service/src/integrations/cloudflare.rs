@@ -336,10 +336,18 @@ pub(crate) async fn load_cloudflare_tokens(
         return Err(api_error(StatusCode::UNAUTHORIZED, "reconnect_required"));
     }
 
-    let refreshed = client
-        .refresh_token(refresh_token)
-        .await
-        .map_err(cloudflare_error)?;
+    let refreshed = match client.refresh_token(refresh_token).await {
+        Ok(tokens) => tokens,
+        Err(CloudflareProviderError::AuthorizationRejected | CloudflareProviderError::HttpStatus(401)) => {
+            let _ = state
+                .store
+                .lock()
+                .await
+                .mark_provider_connection_needs_attention(&connection.id);
+            return Err(api_error(StatusCode::UNAUTHORIZED, "reconnect_required"));
+        }
+        Err(error) => return Err(cloudflare_error(error)),
+    };
     let refreshed_tokens = refreshed
         .into_core_token_set(now)
         .map_err(cloudflare_error)?;

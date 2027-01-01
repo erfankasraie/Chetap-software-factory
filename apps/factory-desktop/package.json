@@ -9,10 +9,6 @@
     "predev": "tauri icon ./app-icon.svg",
     "prebuild": "tauri icon ./app-icon.svg"
   },
-  "dependencies": {
-    "@tauri-apps/plugin-process": "^2.0.0",
-    "@tauri-apps/plugin-updater": "^2.0.0"
-  },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0"
   }

@@ -64,6 +64,9 @@ async fn create_enrollment_token(
     }
 
     let token = new_secret();
+    let mut tx = state.pool.begin().await
+        .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable."))?;
+
     let result = sqlx::query_as::<_, (Uuid, String)>(
         "INSERT INTO ops_agent_enrollment_tokens (token_hash, host_name, expires_at, created_by)
          VALUES ($1, $2, now() + interval '15 minutes', $3)
@@ -72,7 +75,7 @@ async fn create_enrollment_token(
     .bind(digest(&token))
     .bind(host_name)
     .bind(actor.user_id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "enrollment_token_failed", "Could not create the enrolment token."))?;
 
@@ -82,9 +85,12 @@ async fn create_enrollment_token(
     )
     .bind(actor.user_id.to_string())
     .bind(host_name)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await
     .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "audit_write_failed", "Could not record the token creation event."))?;
+
+    tx.commit().await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "transaction_failed", "Could not commit the enrolment token."))?;
 
     Ok(Json(json!({
         "id": result.0,
@@ -126,6 +132,12 @@ async fn enroll_agent(
     if public_key.len() != 32 {
         return Err(error(StatusCode::BAD_REQUEST, "invalid_public_key", "An Ed25519 public key must contain 32 bytes."));
     }
+    let public_key_bytes: [u8; 32] = public_key
+        .as_slice()
+        .try_into()
+        .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_public_key", "The Ed25519 public key is malformed."))?;
+    VerifyingKey::from_bytes(&public_key_bytes)
+        .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_public_key", "The Ed25519 public key is invalid."))?;
 
     let mut tx = state.pool.begin().await
         .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable."))?;

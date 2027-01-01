@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::{
     collections::HashMap,
     env,
@@ -96,7 +98,7 @@ fn ensure_only_options(options: &HashMap<String, String>, allowed: &[&str]) -> A
 }
 
 fn parse_options(args: &[String]) -> AgentResult<HashMap<String, String>> {
-    if args.len() % 2 != 0 {
+    if !args.chunks_exact(2).remainder().is_empty() {
         return Err(io_error(ErrorKind::InvalidInput, "Every option must have a value.").into());
     }
 
@@ -354,11 +356,11 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
         ],
     )?;
     let server_base_url = validate_server_base_url(&required_option(options, "--server")?)?;
-    let host_name = required_option(options, "--host-name")?;
-    let hostname = required_option(options, "--hostname")?;
-    let platform = required_option(options, "--platform")?;
-    let architecture = required_option(options, "--architecture")?;
-    let agent_version = required_option(options, "--version")?;
+    let host_name = required_option(options, "--host-name")?.trim().to_owned();
+    let hostname = required_option(options, "--hostname")?.trim().to_owned();
+    let platform = required_option(options, "--platform")?.trim().to_owned();
+    let architecture = required_option(options, "--architecture")?.trim().to_owned();
+    let agent_version = required_option(options, "--version")?.trim().to_owned();
     let state_dir = configured_state_dir(options)?;
 
     for (field, value, maximum) in [
@@ -368,8 +370,12 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
         ("architecture", &architecture, 80),
         ("version", &agent_version, 80),
     ] {
-        if value.trim().is_empty() || value.len() > maximum {
-            return Err(io_error(ErrorKind::InvalidInput, format!("Invalid {field}: must contain 1 to {maximum} bytes.")).into());
+        if value.is_empty() || value.len() > maximum || value.chars().any(char::is_control) {
+            return Err(io_error(
+                ErrorKind::InvalidInput,
+                format!("Invalid {field}: must contain 1 to {maximum} bytes and no control characters."),
+            )
+            .into());
         }
     }
 

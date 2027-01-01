@@ -419,6 +419,8 @@ expect_status 200 "$api_url/api/v1/auth/logout" "$temp_dir/logout.json" \
   -X POST -H "$auth_header"
 expect_status 401 "$api_url/api/v1/auth/me" "$temp_dir/revoked-session.json" \
   -H "$auth_header"
+expect_status 307 "$console_url/" "$temp_dir/console-revoked-session.html" \
+  -H "Cookie: chetap_ops_session=$access_token"
 
 # Five failed attempts are allowed in a fixed 15-minute window beginning
 # with the first attempt; the next login is throttled, even with a valid password.

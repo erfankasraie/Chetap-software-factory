@@ -1,85 +1,140 @@
-# Chetap Ops — Product Scope
+# Chetap Software Factory — Product Scope
 
 ## Product goal
 
-Provide one auditable control plane for operating Chetap repositories, build infrastructure, preview environments, releases, and production services. Reduce repetitive manual server work while making every consequential action attributable, scoped, and reversible where possible.
+Provide an open-source, local-first software factory that a developer can install on a personal laptop or desktop and use to manage the complete software delivery lifecycle: repository setup, change detection, build, test, preview, immutable release creation, local deployment, and controlled deployment to remote servers.
 
-## Product modules
+The user's computer is the default control and execution environment. No hosted CI, GitHub Actions Runner, Chetap-operated service, VPS, PostgreSQL server, or cloud account is required for the core workflows.
 
-### Overview
-- One view of hosts, agents, runners, services, queues, storage, deployments, backups, and active incidents.
-- Distinguish live telemetry, delayed telemetry, stale data, demo data, and unavailable integrations.
-- Show freshness timestamps and the source of every operational signal.
-- Missing telemetry is unknown, never healthy.
+## Product principles
 
-### Infrastructure
-- Register hosts and identify roles, capacity, labels, region, and maintenance state.
-- Observe CPU, memory, swap, disk, Docker/container state, network, database, Redis, object storage, and agent heartbeat.
-- Track service dependencies and host placement.
-- Support maintenance mode, drain, safe restart, and controlled maintenance.
-- Keep diagnostics allow-listed and audited.
+1. Local-first execution and local ownership of project state.
+2. Desktop, CLI, and local web console share one Rust Core.
+3. Native build and test execution works without Docker; Docker and Podman are optional backends.
+4. Git providers and cloud platforms are optional integrations.
+5. A deployment promotes an already verified immutable artifact; it does not rebuild source.
+6. Repository manifests are untrusted input and never grant command-execution authority.
+7. Component impact analysis may reduce work only when confidence is sufficient; uncertainty expands validation.
+8. Privileged deployment actions are explicit, scoped, auditable, and reversible where technically possible.
 
-### Repository and CI
-- Connect GitHub through a dedicated least-privilege GitHub App.
-- Discover repositories, branches, PRs, commits, changed files, and required checks.
-- Maintain component manifests and dependency graph so only affected components are built and tested.
-- If impact analysis is uncertain, expand validation rather than silently skipping checks.
-- Run builds and tests on isolated self-hosted workers.
-- Publish results as GitHub Check Runs/statuses.
-- Support Quick, Full, Integration, Release, Regression, and hardware-acceptance profiles.
-- Cache dependencies and build layers locally; expose cache hits, downloads, and bandwidth usage.
+## Product surfaces
 
-### Preview & Review Center
-- List PRs and pin every run to an immutable commit SHA.
-- Let an authorized reviewer request a preview for a selected PR.
-- Detect affected components and decide whether frontend-only, backend-only, or combined preview is required.
-- Build and test before exposing the preview.
-- Create an isolated environment with test-only data, credentials, network, and resource quotas.
-- Provision a predictable hostname and route through Cloudflare Tunnel.
-- Protect the hostname with a Cloudflare Access application and explicit allow policy.
-- Show URL, exact SHA, components, evidence, logs, resource use, creation time, expiry, and owner.
-- Rebuild on a new PR commit; invalidate approval for the previous SHA.
-- Provide desktop/mobile review, base-vs-PR comparison, optional visual regression, and review notes.
-- Sleep or remove environments automatically; clean up when a PR is closed or merged.
-- An obscure URL is not authentication. Access must be enforced at the edge.
+### Desktop application
+- Cross-platform Tauri application for Windows, Linux, and macOS.
+- Project and repository onboarding.
+- Run history, logs, component status, previews, releases, and deployment management.
+- Secure local credential integration using OS-provided facilities where available.
+- Start/stop and health management for the local Factory service.
 
-### Artifacts and releases
-- Build immutable artifacts identified by source commit and content digest.
-- Store a release manifest containing component versions, image digests, config version, migrations, checks, approvals, and provenance.
-- Separate Preview, Staging, and Production.
-- Run preflight checks before release and smoke checks afterward.
-- Support controlled promotion and release history.
-- Roll back stateless services to a previous known-good artifact and configuration.
-- Treat database rollback separately: use expand/contract migrations, backups, and explicit compatibility checks.
+### CLI
+- Scriptable interface backed by the same Rust Core.
+- Project discovery, manifest validation, status, build, test, preview, release, deploy, promote, and rollback commands as those capabilities become available.
+- Stable machine-readable output for automation.
+- Headless operation without the desktop UI.
 
-### Backups and recovery
-- Inventory backup policies and last successful backup.
-- Report backup age, retention, size, and destination.
-- Provide restore drills and recovery evidence.
-- Never claim a backup is recoverable until a restore test proves it.
+### Local web console
+- Served locally and bound to loopback by default.
+- Used by the Desktop app and available directly in a browser.
+- No public network listener by default.
+- Remote LAN access requires an explicit opt-in and authentication.
 
-### Operations and audit
-- Append-only audit trail for users, agents, hosts, approvals, deployments, and privileged actions.
-- RBAC, step-up authentication for sensitive actions, and approval gates.
-- Notifications for failures, stale telemetry, expiring previews, backups, and deployments.
-- Scheduled maintenance with drain/preflight/execute/verify steps.
-- Diagnostic console limited to typed, allow-listed actions; no general-purpose public shell.
+## Core modules
+
+### Project and repository registry
+- Register local Git working trees and their remote identities.
+- Detect Git provider, default branch, current branch, worktree status, and commit SHA.
+- Support multiple projects and worktrees.
+- Never modify user changes without an explicit operation.
+- Keep local project metadata in the Factory state store, not in the source repository unless the user opts in.
+
+### Factory Manifest and component graph
+- Read `.chetap/factory.yaml` from an exact working-tree or commit snapshot.
+- Validate YAML syntax, schema version, paths, profiles, dependencies, and cross-component contracts.
+- Treat all manifest content as untrusted declarative data.
+- Resolve changed paths to directly affected components and downstream test impact.
+- Expand to a safe broader profile when dependency or contract impact is uncertain.
+- Preserve the existing canonical manifest digest and approval/history concepts where they remain useful, without requiring a remote approval service for local workflows.
+
+### Local execution engine
+- Run build, test, lint, type-check, and user-approved validation profiles on the user's machine.
+- Native process execution is the baseline.
+- Docker and Podman are optional isolated execution backends.
+- Provide process cancellation, timeouts, concurrency limits, resource limits where supported, structured logs, exit status, and run history.
+- Reuse local dependency and build caches.
+- Report cache hits, downloads, disk usage, and bandwidth where measurable.
+- Do not require a daemon or remote Runner for ordinary local work.
+
+### Git and collaboration integration
+- Work with local Git first; GitHub is an optional collaboration provider.
+- Inspect branches, commits, diffs, and pull requests when credentials are configured.
+- Create branches, push, and create PRs only after explicit user action and appropriate provider authorization.
+- Associate local validation evidence with the exact commit SHA.
+- Never imply that local test evidence is a GitHub-required check unless it has actually been published through a configured provider integration.
+- Support other Git providers through adapters rather than coupling the core to GitHub.
+
+### Preview and review center
+- Start local previews for a branch, worktree, or selected component.
+- Show the exact commit, changed components, build evidence, logs, and preview URL.
+- Support combined previews when component contracts require them.
+- Stop and clean up previews safely.
+- Optional public sharing can use Cloudflare Tunnel or another provider, but must be opt-in and protected by authentication. An obscure URL is not access control.
+- Cloudflare Pages/Workers preview deployment is an optional integration, not the definition of local preview.
+
+### Artifact and release manager
+- Produce immutable local artifacts identified by content digest.
+- Store source commit, component versions, build profile, dependency/provenance metadata, test evidence, and configuration references in a release manifest.
+- Sign release metadata where a signing key is configured.
+- Protect active and rollback-target artifacts from garbage collection.
+- Distinguish source validation from artifact verification.
+- Promote the same artifact across environments without rebuilding.
+
+### Local deployment
+- Run applications on the same computer using supported process, systemd, Docker Compose, or Podman Compose deployment adapters.
+- Show target, version, health, logs, and deployment history.
+- Support explicit stop, restart, promote, and rollback operations.
+- Never silently replace an existing local service or overwrite user data.
+
+### Remote SSH deployment
+- Register user-owned remote servers through SSH.
+- Prefer a constrained deployment endpoint or a restricted SSH account over unrestricted shell access.
+- Transfer verified artifacts and signed release metadata.
+- Verify digest and policy on the destination before activation.
+- Support staged activation, health checks, promotion, and rollback to a retained artifact.
+- Keep credentials local and use OS key storage or SSH agent forwarding; never copy private keys into the repository or artifact.
+- Database migrations and stateful data recovery are separate from application rollback.
+
+### Integrations
+- GitHub: repository metadata, branches, pull requests, comments, and optional checks.
+- Cloudflare: Workers, Pages, DNS, Tunnel, and Access where explicitly configured.
+- Docker/Podman: optional container build and runtime.
+- SSH: remote deployment.
+- Additional Git providers, registries, and deployment targets through adapters.
 
 ## Core workflows
 
-### PR preview
-Select repository and PR → pin head SHA → calculate impact → run checks → build artifacts → provision isolated environment → create DNS and Tunnel route → apply Access policy → smoke checks → UI review → approve exact SHA → clean up when PR closes or merges.
+### Local change validation
+Open project → inspect working tree and exact commit → parse and validate Manifest → calculate impact → run required local profiles → save evidence and logs.
 
-### Production release
-Select a reviewed artifact → validate release manifest → preflight → required approval → promote to staging/production → verify health and smoke tests → retain rollback target → close release with audit record.
+### Pull request workflow
+Create or select branch → validate locally → review local preview → push branch → create PR through configured provider → attach truthful validation evidence → update evidence when commit changes.
 
-### Host maintenance
-Schedule maintenance → verify spare capacity and backups → stop new scheduling → drain workloads → run bounded action → verify host and service health → re-enable scheduling.
+### Verified release
+Select exact source revision → build artifact → calculate digest → verify artifact and required tests → create immutable release manifest → optionally sign release → retain rollback candidate.
 
-## Non-goals for the first milestone
-- No general-purpose SSH or shell terminal in the browser.
-- No direct Docker socket access from the web application.
-- No automatic production deploy from an arbitrary PR.
-- No production database or production secrets in PR previews.
-- No destructive action without authorization, preconditions, and audit.
-- No assumption that every service can be rolled back independently of its database schema.
+### Deployment and promotion
+Select verified release → validate target compatibility → transfer artifact → verify digest at destination → preflight → require approval for production → activate → health/smoke check → record outcome and rollback target.
+
+### Rollback
+Select retained known-good release → verify target compatibility and configuration → reactivate artifact → run health checks → record audit event. Database rollback is never implied.
+
+## Explicit non-goals
+
+- Requiring or operating a hosted CI Runner fleet.
+- Requiring a central Chetap cloud service or VPS.
+- Requiring Docker for all build/test workflows.
+- Requiring PostgreSQL or Redis for a single-user local installation.
+- Replacing GitHub or other Git providers as the source of truth for Git history.
+- Providing an unrestricted remote shell or browser terminal.
+- Automatically deploying arbitrary PR code to production.
+- Exposing local previews publicly by default.
+- Claiming that application rollback reverses database migrations.

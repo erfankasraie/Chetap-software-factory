@@ -7,6 +7,6 @@ pub use credential_store::{
 };
 pub use project_registry::{FactoryCoreError, LocalStore, ProjectRecord};
 pub use provider_connections::{
-    ProviderCapability, ProviderConnection, ProviderConnectionDraft, ProviderConnectionStatus,
+    ProviderCapability, ProviderConnection, ProviderConnectionDraft, ProviderConnectionSaveResult, ProviderConnectionStatus,
     ProviderKind, ProviderResource, ProviderResourceKind,
 };

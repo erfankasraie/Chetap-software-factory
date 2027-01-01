@@ -132,17 +132,19 @@ export function AppUpdatePanel() {
           )}
         </div>
       </div>
-      <div className="update-actions">
-        {update ? (
-          <button className="button button-primary" onClick={() => void installUpdate()} disabled={checking || installing}>
-            {installing ? "در حال نصب…" : "دریافت و نصب نسخه " + update.version}
-          </button>
-        ) : (
-          <button className="button button-quiet" onClick={() => void checkForUpdates()} disabled={checking || installing}>
-            {checking ? "در حال بررسی…" : "بررسی دوباره"}
-          </button>
-        )}
-      </div>
+      {runtimeSupported && (
+        <div className="update-actions">
+          {update ? (
+            <button className="button button-primary" onClick={() => void installUpdate()} disabled={checking || installing}>
+              {installing ? "در حال نصب…" : "دریافت و نصب نسخه " + update.version}
+            </button>
+          ) : (
+            <button className="button button-quiet" onClick={() => void checkForUpdates()} disabled={checking || installing}>
+              {checking ? "در حال بررسی…" : "بررسی دوباره"}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

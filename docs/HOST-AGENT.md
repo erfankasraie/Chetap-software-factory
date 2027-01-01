@@ -53,7 +53,7 @@ sudo --preserve-env=OPS_AGENT_ENROLLMENT_TOKEN -u chetap-ops-agent \
 unset OPS_AGENT_ENROLLMENT_TOKEN
 ```
 
-Replace the example API URL and inventory name with the values for the host. Do not put the enrollment token in command-line arguments. Enrollment stores a 32-byte Ed25519 private key as `agent-key.bin` with mode `0600`; a newly created state directory is made with mode `0700`, while an existing directory must already be owner-only or enrollment stops without changing its permissions. The state file is written atomically with mode `0600`. Only the public key is sent to Ops.
+Replace the example API URL and inventory name with the values for the host. Do not put the enrollment token in command-line arguments. Enrollment stores a 32-byte Ed25519 private key as `agent-key.bin` with exact mode `0600`; new state directories are created with exact mode `0700`, while an existing directory must already have that exact mode or enrollment stops without changing its permissions. Symlinks (including dangling links) are rejected for the state, key, and lock paths. The state file is written atomically with mode `0600`. Only the public key is sent to Ops.
 
 ## Run continuously with systemd
 
@@ -79,7 +79,7 @@ The service runs as `chetap-ops-agent`, has no Linux capabilities, uses a read-o
 
 - `agent-key.bin`: raw Ed25519 seed, owner-only permissions; never copy it into Git or support bundles.
 - `agent-state.json`: Agent ID, API base URL, host identity, version, and last reserved heartbeat sequence; contains no private key or enrollment token.
-- `agent.lock`: owner-only advisory lock file that prevents two Agent processes from sharing one state directory and racing heartbeat sequence numbers.
+- `agent.lock`: regular file with exact mode `0600`, protected by an exclusive advisory lock so two Agent processes cannot share one state directory or race heartbeat sequence numbers.
 - The sequence is persisted before each request. A crash may create a harmless sequence gap, but the Agent will not intentionally reuse a sent sequence.
 - Network and server errors are retried on the next interval. Authentication, enrollment, or sequence conflicts stop the process and require operator review.
 - Ctrl+C and SIGTERM trigger a clean shutdown; the process releases its exclusive state-directory lock.

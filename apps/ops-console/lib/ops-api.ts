@@ -157,6 +157,7 @@ export type OpsRepositoryManifestComponent = {
   approved_by: string | null;
   latest_status: string;
   approval_state: string;
+  repository_available: boolean;
   is_current: boolean | null;
 };
 

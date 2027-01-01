@@ -74,7 +74,7 @@ export function OpsShell({ children, user }: { children: ReactNode; user: ShellU
       </main>
       <nav className="mobile-nav" aria-label="منوی موبایل">
         {navigation.map((item) => {
-          const selected = item.href === pathname;
+          const selected = item.href === pathname || (item.href !== "/" && pathname.startsWith(item.href + "/"));
           return (
             <Link className={selected ? "mobile-nav-item active" : "mobile-nav-item"} href={item.href} key={item.href}>
               <span aria-hidden="true">{item.icon}</span><small>{item.label}</small>

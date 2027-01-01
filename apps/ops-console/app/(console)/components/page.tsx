@@ -255,6 +255,20 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
               <section className="component-grid">
                 {repositoryManifestCatalog.components.map((component) => {
                   const current = component.is_current;
+                  const catalogLabel = !component.repository_available
+                    ? "مخزن خارج از Installation"
+                    : current === true
+                      ? "همگام با آخرین Manifest"
+                      : current === false
+                        ? "نسخهٔ تأییدشدهٔ قبلی"
+                        : "تازگی نامشخص";
+                  const catalogTone = !component.repository_available
+                    ? "danger" as const
+                    : current === true
+                      ? "positive" as const
+                      : current === false
+                        ? "warning" as const
+                        : "muted" as const;
                   return (
                     <article className="panel component-card" key={component.snapshot_id + ":" + component.component_key}>
                       <div className="component-card-heading">
@@ -262,10 +276,7 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
                           <span className="page-kicker">{component.repository}</span>
                           <h2>{component.name}</h2>
                         </div>
-                        <StatusPill
-                          label={current === true ? "همگام با آخرین Manifest" : current === false ? "نسخهٔ تأییدشدهٔ قبلی" : "تازگی نامشخص"}
-                          tone={current === true ? "positive" : current === false ? "warning" : "muted"}
-                        />
+                        <StatusPill label={catalogLabel} tone={catalogTone} />
                       </div>
                       <div className="component-key-row">
                         <code>{component.component_key}</code>

@@ -1083,7 +1083,11 @@ async fn repository_manifest_catalog(
                             'approved_by', manifest_state.approved_by,
                             'latest_status', manifest_state.status,
                             'approval_state', manifest_state.approval_state,
-                            'is_current', latest_snapshot.canonical_digest = snapshot.canonical_digest
+                            'repository_available', repository.available,
+                            'is_current', CASE
+                                WHEN manifest_state.status = 'provider_error' THEN NULL
+                                ELSE latest_snapshot.canonical_digest = snapshot.canonical_digest
+                            END
                         )
                         ORDER BY repository.full_name, component.component_key
                     ),

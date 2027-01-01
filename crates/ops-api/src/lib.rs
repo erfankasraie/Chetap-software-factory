@@ -140,7 +140,7 @@ async fn list_audit_events(
                 'actor_type', event.actor_type,
                 'action', event.action,
                 'target_type', event.target_type,
-                'target_id', event.target_id,
+                'target_id', CASE WHEN event.target_type = 'host' THEN event.target_id ELSE NULL END,
                 'outcome', event.outcome,
                 'occurred_at', event.occurred_at
             ) ORDER BY event.id DESC),

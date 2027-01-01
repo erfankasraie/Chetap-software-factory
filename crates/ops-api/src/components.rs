@@ -1,0 +1,501 @@
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+const MANIFEST_JSON: &str = include_str!("../../../manifests/chetap-print.components.json");
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComponentManifest {
+    pub schema_version: u32,
+    pub manifest_version: String,
+    pub product_key: String,
+    pub description: String,
+    pub repositories: Vec<RepositorySpec>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepositorySpec {
+    pub repository_id: String,
+    pub full_name: String,
+    pub default_branch: String,
+    pub components: Vec<ComponentSpec>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComponentSpec {
+    pub key: String,
+    pub name: String,
+    pub description: String,
+    pub root_path: String,
+    pub kind: String,
+    pub operational_status: String,
+    pub trigger_paths: Vec<String>,
+    pub depends_on: Vec<String>,
+    pub build: Vec<CommandSpec>,
+    pub profiles: HashMap<String, Vec<CommandSpec>>,
+    pub manual_gates: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandSpec {
+    pub cwd: String,
+    pub argv: Vec<String>,
+    pub timeout_seconds: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ImpactComponent {
+    pub key: String,
+    pub name: String,
+    pub repository: String,
+    pub kind: String,
+    pub operational_status: String,
+    pub recommended_profile: String,
+    pub manual: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ImpactPlan {
+    pub repository: String,
+    pub changed_paths: Vec<String>,
+    pub matched_components: Vec<String>,
+    pub unmatched_paths: Vec<String>,
+    pub conservative_fallback_paths: Vec<String>,
+    pub requires_full_validation: bool,
+    pub recommended_profile: String,
+    pub affected_components: Vec<ImpactComponent>,
+    pub manual_gates: Vec<String>,
+}
+
+pub fn builtin_manifest() -> Result<ComponentManifest, String> {
+    let manifest = serde_json::from_str::<ComponentManifest>(MANIFEST_JSON)
+        .map_err(|_| "The built-in component manifest is invalid JSON or has an unsupported field.".to_owned())?;
+    validate_manifest(&manifest)?;
+    Ok(manifest)
+}
+
+pub fn builtin_manifest_digest() -> String {
+    format!("{:x}", Sha256::digest(MANIFEST_JSON.as_bytes()))
+}
+
+pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
+    if manifest.schema_version != 1 {
+        return Err("Unsupported component manifest schema version.".to_owned());
+    }
+    if !valid_key(&manifest.product_key)
+        || manifest.manifest_version.trim().is_empty()
+        || manifest.manifest_version.len() > 64
+        || manifest.description.len() > 2_000
+    {
+        return Err("Component manifest metadata is invalid.".to_owned());
+    }
+    if manifest.repositories.is_empty() || manifest.repositories.len() > 20 {
+        return Err("Component manifest must contain between 1 and 20 repositories.".to_owned());
+    }
+
+    let mut repository_ids = HashSet::new();
+    let mut repository_names = HashSet::new();
+    let mut components: HashMap<String, &ComponentSpec> = HashMap::new();
+
+    for repository in &manifest.repositories {
+        let id = repository.repository_id.parse::<u64>()
+            .map_err(|_| "GitHub repository ID must be a positive numeric string.".to_owned())?;
+        if id == 0
+            || repository.full_name.len() > 255
+            || repository.full_name.split('/').count() != 2
+            || repository.full_name.chars().any(|character| {
+                !(character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '/' | '.'))
+            })
+            || repository.default_branch.is_empty()
+            || repository.default_branch.len() > 128
+            || repository.default_branch.chars().any(char::is_control)
+            || !repository_ids.insert(repository.repository_id.clone())
+            || !repository_names.insert(repository.full_name.to_ascii_lowercase())
+            || repository.components.is_empty()
+        {
+            return Err("Repository identity or component list is invalid or duplicated.".to_owned());
+        }
+
+        for component in &repository.components {
+            if !valid_key(&component.key)
+                || component.name.trim().is_empty()
+                || component.name.len() > 120
+                || component.description.len() > 2_000
+                || !safe_relative_path(&component.root_path)
+                || component.kind.trim().is_empty()
+                || component.operational_status.trim().is_empty()
+                || component.trigger_paths.is_empty()
+                || component.trigger_paths.iter().any(|pattern| !valid_trigger_pattern(pattern))
+                || component.depends_on.len() > 30
+                || component.build.len() > 20
+                || component.profiles.len() > 8
+                || component.manual_gates.len() > 20
+                || component.manual_gates.iter().any(|gate| gate.trim().is_empty() || gate.len() > 500)
+                || components.insert(component.key.clone(), component).is_some()
+            {
+                return Err(format!("Component '{}' has invalid metadata or a duplicate key.", component.key));
+            }
+
+            let manual = component.kind == "manual_acceptance";
+            if manual {
+                if !component.build.is_empty() || !component.profiles.is_empty() || component.manual_gates.is_empty() {
+                    return Err(format!("Manual component '{}' must have manual gates and no executable commands.", component.key));
+                }
+            } else if component.profiles.is_empty() {
+                return Err(format!("Automated component '{}' must define at least one test profile.", component.key));
+            }
+
+            for (profile, commands) in &component.profiles {
+                if !matches!(profile.as_str(), "quick" | "full" | "lint" | "integration" | "release")
+                    || commands.is_empty()
+                {
+                    return Err(format!("Component '{}' has an unsupported or empty profile.", component.key));
+                }
+                for command in commands {
+                    validate_command(&component.key, command)?;
+                }
+            }
+            for command in &component.build {
+                validate_command(&component.key, command)?;
+            }
+        }
+    }
+
+    let mut graph: HashMap<String, Vec<String>> = HashMap::new();
+    for component in components.values() {
+        let mut unique_dependencies = HashSet::new();
+        for dependency in &component.depends_on {
+            if !components.contains_key(dependency)
+                || dependency == &component.key
+                || !unique_dependencies.insert(dependency)
+            {
+                return Err(format!("Component '{}' references an unknown, duplicate or self dependency.", component.key));
+            }
+        }
+        graph.insert(component.key.clone(), component.depends_on.clone());
+    }
+
+    topological_order(&graph)?;
+    Ok(())
+}
+
+fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), String> {
+    if !safe_relative_path(&command.cwd)
+        || command.argv.is_empty()
+        || command.argv.len() > 32
+        || !(10..=7_200).contains(&command.timeout_seconds)
+        || command.argv.iter().any(|argument| {
+            argument.is_empty()
+                || argument.len() > 1_024
+                || argument.chars().any(char::is_control)
+                || matches!(argument.as_str(), "-c" | "-e" | "--command")
+                || argument.contains("/var/run/docker.sock")
+                || argument.contains("--privileged")
+        })
+    {
+        return Err(format!("Component '{}' contains an unsafe command definition.", component_key));
+    }
+
+    let executable = command.argv.first().map(String::as_str).unwrap_or_default();
+    let allowed = matches!(executable, "cargo" | "docker" | "npm" | "python3" | "ruff" | "bash");
+    if !allowed {
+        return Err(format!("Component '{}' uses a command outside the approved executable allow-list.", component_key));
+    }
+
+    match executable {
+        "docker" if command.argv.get(1).map(String::as_str) != Some("build") => {
+            Err(format!("Component '{}' may only declare Docker image builds.", component_key))
+        }
+        "bash" if command.argv.len() != 2 || command.argv[1] != "scripts/run-local-tests.sh" => {
+            Err(format!("Component '{}' may only invoke the reviewed local test script through Bash.", component_key))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn valid_key(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 80
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && !value.starts_with('-')
+        && !value.ends_with('-')
+}
+
+fn safe_relative_path(value: &str) -> bool {
+    if value == "." {
+        return true;
+    }
+    if value.is_empty()
+        || value.starts_with('/')
+        || value.contains('\\')
+        || value.chars().any(char::is_control)
+    {
+        return false;
+    }
+    value
+        .trim_end_matches('/')
+        .split('/')
+        .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+fn valid_trigger_pattern(pattern: &str) -> bool {
+    if pattern == "*" {
+        return true;
+    }
+    if let Some(prefix) = pattern.strip_suffix("/**") {
+        return safe_relative_path(prefix);
+    }
+    safe_relative_path(pattern)
+}
+
+fn path_matches(pattern: &str, path: &str) -> bool {
+    if pattern == "*" {
+        return true;
+    }
+    if let Some(prefix) = pattern.strip_suffix("**") {
+        return path.starts_with(prefix);
+    }
+    if pattern.ends_with('/') {
+        return path.starts_with(pattern);
+    }
+    path == pattern
+}
+
+fn topological_order(graph: &HashMap<String, Vec<String>>) -> Result<Vec<String>, String> {
+    fn visit(
+        key: &str,
+        graph: &HashMap<String, Vec<String>>,
+        states: &mut HashMap<String, u8>,
+        output: &mut Vec<String>,
+    ) -> Result<(), String> {
+        match states.get(key).copied().unwrap_or(0) {
+            1 => return Err(format!("Component dependency cycle detected at '{key}'.")),
+            2 => return Ok(()),
+            _ => {}
+        }
+
+        states.insert(key.to_owned(), 1);
+        for dependency in graph.get(key).into_iter().flatten() {
+            visit(dependency, graph, states, output)?;
+        }
+        states.insert(key.to_owned(), 2);
+        output.push(key.to_owned());
+        Ok(())
+    }
+
+    let mut keys = graph.keys().cloned().collect::<Vec<_>>();
+    keys.sort();
+    let mut states = HashMap::new();
+    let mut output = Vec::with_capacity(keys.len());
+    for key in keys {
+        visit(&key, graph, &mut states, &mut output)?;
+    }
+    Ok(output)
+}
+
+pub fn calculate_impact(
+    manifest: &ComponentManifest,
+    repository_full_name: &str,
+    changed_paths: &[String],
+) -> Result<ImpactPlan, String> {
+    if changed_paths.is_empty() || changed_paths.len() > 500 {
+        return Err("Impact analysis requires between 1 and 500 changed paths.".to_owned());
+    }
+    for path in changed_paths {
+        if !safe_relative_path(path) || path == "." {
+            return Err("A changed path is absolute, empty or contains an unsafe path segment.".to_owned());
+        }
+    }
+
+    let repository = manifest
+        .repositories
+        .iter()
+        .find(|repository| repository.full_name.eq_ignore_ascii_case(repository_full_name))
+        .ok_or_else(|| "Repository is not registered in the component catalog.".to_owned())?;
+
+    let mut direct = HashSet::new();
+    let mut unmatched_paths = Vec::new();
+    let mut conservative_fallback_paths = Vec::new();
+
+    for path in changed_paths {
+        let mut matched = false;
+        for component in &repository.components {
+            for pattern in &component.trigger_paths {
+                if path_matches(pattern, path) {
+                    direct.insert(component.key.clone());
+                    matched = true;
+                    if pattern == "*" {
+                        conservative_fallback_paths.push(path.clone());
+                    }
+                }
+            }
+        }
+        if !matched {
+            unmatched_paths.push(path.clone());
+        }
+    }
+
+    let requires_full_validation =
+        !unmatched_paths.is_empty() || !conservative_fallback_paths.is_empty();
+    let mut affected = direct;
+    if requires_full_validation {
+        affected.extend(repository.components.iter().map(|component| component.key.clone()));
+    }
+
+    let all_components = manifest
+        .repositories
+        .iter()
+        .flat_map(|repository| repository.components.iter())
+        .map(|component| (component.key.clone(), component))
+        .collect::<HashMap<_, _>>();
+    let graph = all_components
+        .iter()
+        .map(|(key, component)| (key.clone(), component.depends_on.clone()))
+        .collect::<HashMap<_, _>>();
+
+    loop {
+        let mut changed = false;
+        for component in all_components.values() {
+            if !affected.contains(&component.key)
+                && component.depends_on.iter().any(|dependency| affected.contains(dependency))
+            {
+                affected.insert(component.key.clone());
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let ordered = topological_order(&graph)?;
+    let recommended_profile = if requires_full_validation { "full" } else { "quick" }.to_owned();
+    let affected_components = ordered
+        .into_iter()
+        .filter(|key| affected.contains(key))
+        .filter_map(|key| {
+            all_components.get(&key).map(|component| {
+                let owner = manifest.repositories.iter()
+                    .find(|repository| repository.components.iter().any(|item| item.key == key))
+                    .map(|repository| repository.full_name.clone())
+                    .unwrap_or_default();
+                ImpactComponent {
+                    key: component.key.clone(),
+                    name: component.name.clone(),
+                    repository: owner,
+                    kind: component.kind.clone(),
+                    operational_status: component.operational_status.clone(),
+                    recommended_profile: recommended_profile.clone(),
+                    manual: component.kind == "manual_acceptance",
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+
+    let manual_gates = affected_components
+        .iter()
+        .filter(|component| component.manual)
+        .map(|component| component.key.clone())
+        .collect();
+
+    let mut matched_components = affected.iter().cloned().collect::<Vec<_>>();
+    matched_components.sort();
+    unmatched_paths.sort();
+    conservative_fallback_paths.sort();
+
+    Ok(ImpactPlan {
+        repository: repository.full_name.clone(),
+        changed_paths: changed_paths.to_vec(),
+        matched_components,
+        unmatched_paths,
+        conservative_fallback_paths,
+        requires_full_validation,
+        recommended_profile,
+        affected_components,
+        manual_gates,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{builtin_manifest, calculate_impact, path_matches, safe_relative_path, topological_order};
+    use std::collections::HashMap;
+
+    #[test]
+    fn built_in_manifest_has_unique_components_and_acyclic_dependencies() {
+        let manifest = builtin_manifest().expect("built-in component manifest should validate");
+        assert_eq!(manifest.schema_version, 1);
+        assert!(manifest.repositories.len() >= 2);
+        assert!(manifest.repositories.iter().map(|repo| repo.components.len()).sum::<usize>() >= 10);
+    }
+
+    #[test]
+    fn path_matching_supports_exact_prefix_and_conservative_fallback() {
+        assert!(path_matches("customer-portal/", "customer-portal/app/page.tsx"));
+        assert!(path_matches("rust/**", "rust/client-store/src/lib.rs"));
+        assert!(path_matches("package.json", "package.json"));
+        assert!(path_matches("*", "unknown/root-file.bin"));
+        assert!(!path_matches("app/", "admin/frontend/src/main.tsx"));
+    }
+
+    #[test]
+    fn unsafe_paths_are_rejected() {
+        assert!(safe_relative_path("."));
+        assert!(!safe_relative_path("../secret"));
+        assert!(!safe_relative_path("/etc/passwd"));
+        assert!(!safe_relative_path("rust\\\\..\\\\secrets"));
+    }
+
+    #[test]
+    fn unknown_server_path_expands_to_full_repository_validation() {
+        let manifest = builtin_manifest().expect("built-in manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["unmapped-config.txt".to_owned()],
+        ).expect("impact should be conservative for unknown paths");
+        assert!(plan.requires_full_validation);
+        assert_eq!(plan.recommended_profile, "full");
+        assert!(plan.affected_components.iter().any(|component| component.key == "server-api"));
+    }
+
+    #[test]
+    fn api_changes_propagate_to_downstream_contract_consumers() {
+        let manifest = builtin_manifest().expect("built-in manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/api/v1/customer_orders.py".to_owned()],
+        ).expect("impact should be calculated");
+        assert!(!plan.requires_full_validation);
+        assert!(plan.affected_components.iter().any(|component| component.key == "server-api"));
+        assert!(plan.affected_components.iter().any(|component| component.key == "server-customer-portal"));
+    }
+
+    #[test]
+    fn client_compatibility_wildcard_requires_full_validation_and_preserves_manual_gate() {
+        let manifest = builtin_manifest().expect("built-in manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-client",
+            &["epson_scanner.py".to_owned()],
+        ).expect("impact should be conservative");
+        assert!(plan.requires_full_validation);
+        assert!(plan.manual_gates.contains(&"client-hardware-acceptance".to_owned()));
+    }
+
+    #[test]
+    fn topological_order_rejects_dependency_cycles() {
+        let mut graph = HashMap::new();
+        graph.insert("one".to_owned(), vec!["two".to_owned()]);
+        graph.insert("two".to_owned(), vec!["one".to_owned()]);
+        assert!(topological_order(&graph).is_err());
+    }
+}

@@ -601,11 +601,33 @@ mod tests {
     }
 
     #[test]
+    fn maps_current_profile_account_zone_and_write_scopes_to_capabilities() {
+        use chetap_factory_core::ProviderCapability;
+
+        let scopes = vec![
+            "user-details.read".to_owned(),
+            "account-settings.read".to_owned(),
+            "zone.read".to_owned(),
+            "workers-scripts.write".to_owned(),
+            "dns.write".to_owned(),
+        ];
+        assert_eq!(
+            CloudflareOAuthClient::capabilities_for_scopes(&scopes),
+            vec![
+                ProviderCapability::CloudflareReadAccounts,
+                ProviderCapability::CloudflareReadZones,
+                ProviderCapability::CloudflareDeployWorkers,
+                ProviderCapability::CloudflareManageDns,
+            ]
+        );
+    }
+
+    #[test]
     fn authorization_url_uses_pkce_and_rejects_unknown_scopes() {
         let client = CloudflareOAuthClient::new(
             "public-client-id",
             "http://127.0.0.1:43821/oauth/cloudflare/callback",
-            vec!["account.read".to_owned(), "zone.read".to_owned()],
+            vec!["user-details.read".to_owned(), "account-settings.read".to_owned(), "zone.read".to_owned()],
         )
         .expect("client configuration");
         let transaction =
@@ -614,7 +636,7 @@ mod tests {
         let url = client
             .authorization_url(
                 &transaction,
-                &["account.read".to_owned(), "zone.read".to_owned()],
+                &["user-details.read".to_owned(), "account-settings.read".to_owned(), "zone.read".to_owned()],
             )
             .expect("authorization URL");
         let query = url.query_pairs().into_owned().collect::<HashMap<_, _>>();

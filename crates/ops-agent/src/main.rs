@@ -83,6 +83,17 @@ fn io_error(kind: ErrorKind, message: impl Into<String>) -> IoError {
     IoError::new(kind, message.into())
 }
 
+fn other_io_error(message: impl Into<String>) -> IoError {
+    IoError::other(message.into())
+}
+
+fn ensure_only_options(options: &HashMap<String, String>, allowed: &[&str]) -> AgentResult<()> {
+    if let Some(option) = options.keys().find(|option| !allowed.contains(&option.as_str())) {
+        return Err(io_error(ErrorKind::InvalidInput, format!("Unsupported option: {option}")).into());
+    }
+    Ok(())
+}
+
 fn parse_options(args: &[String]) -> AgentResult<HashMap<String, String>> {
     if args.len() % 2 != 0 {
         return Err(io_error(ErrorKind::InvalidInput, "Every option must have a value.").into());
@@ -281,6 +292,18 @@ fn http_client() -> AgentResult<Client> {
 }
 
 async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
+    ensure_only_options(
+        options,
+        &[
+            "--server",
+            "--host-name",
+            "--hostname",
+            "--platform",
+            "--architecture",
+            "--version",
+            "--state-dir",
+        ],
+    )?;
     let server_base_url = validate_server_base_url(&required_option(options, "--server")?)?;
     let host_name = required_option(options, "--host-name")?;
     let hostname = required_option(options, "--hostname")?;
@@ -338,7 +361,7 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
     let status = response.status();
     let response_body = response.text().await.unwrap_or_default();
     if !status.is_success() {
-        return Err(io_error(ErrorKind::Other, format!("Enrollment failed with HTTP {status}: {response_body}")).into());
+        return Err(other_io_error(format!("Enrollment failed with HTTP {status}: {response_body}")).into());
     }
 
     let enrolled: EnrollResponse = serde_json::from_str(&response_body)?;
@@ -567,6 +590,7 @@ async fn main() -> AgentResult<()> {
     match command.as_str() {
         "enroll" => enroll(&options).await,
         "run" => {
+            ensure_only_options(options, &["--state-dir", "--interval-seconds"])?;
             let state_dir = options
                 .get("--state-dir")
                 .map(PathBuf::from)
@@ -630,6 +654,7 @@ mod tests {
         assert!(validate_server_base_url("http://ops.example.com").is_err());
         assert!(validate_server_base_url("http://127.0.0.1:18080").is_ok());
         assert!(validate_server_base_url("http://localhost:18080").is_ok());
+        assert!(validate_server_base_url("http://[::1]:18080").is_ok());
         assert!(validate_server_base_url("https://ops.example.com").is_ok());
     }
 

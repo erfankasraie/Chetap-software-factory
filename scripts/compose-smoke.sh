@@ -255,6 +255,10 @@ curl --connect-timeout 2 --max-time 15 --fail --silent \
   "$console_url/components" -o "$temp_dir/console-components-synced.html"
 grep -q "کاتالوگ اجزا و وابستگی‌ها" "$temp_dir/console-components-synced.html"
 grep -q "server-api" "$temp_dir/console-components-synced.html"
+if grep -Eq -- '--locked|--privileged|/var/run/docker.sock' "$temp_dir/console-components-synced.html"; then
+  echo "Component Console rendered executable command arguments or privileged runtime details." >&2
+  exit 1
+fi
 python3 - "$temp_dir/components-sync.json" "$temp_dir/components.json" <<'PY'
 import json, sys
 sync = json.load(open(sys.argv[1], encoding="utf-8"))

@@ -1,0 +1,253 @@
+mod integrations;
+
+use std::{
+    collections::HashSet,
+    env,
+    error::Error,
+    fs,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    path::PathBuf,
+    sync::Arc,
+};
+
+use axum::{
+    body::Body,
+    http::{header, HeaderValue, Method, Request, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post, put},
+    Router,
+};
+use chetap_factory_core::LocalStore;
+use chetap_factory_provider_cloudflare::CloudflareOAuthClient;
+use chetap_factory_provider_github::GitHubAppClient;
+use directories::ProjectDirs;
+use tokio::{net::TcpListener, sync::Mutex};
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use uuid::Uuid;
+
+use integrations::{
+    cloudflare_accounts, cloudflare_authorize, cloudflare_callback, cloudflare_zones,
+    github_device_poll, github_device_start, github_installations, github_repositories,
+    integrations_list, resources_update, integration_disconnect,
+};
+
+#[derive(Clone)]
+pub(crate) struct AppState {
+    pub(crate) store: Arc<Mutex<LocalStore>>,
+    pub(crate) credential_store: Arc<chetap_factory_core::SystemCredentialStore>,
+    pub(crate) github: Option<GitHubAppClient>,
+    pub(crate) cloudflare: Option<CloudflareOAuthClient>,
+    pub(crate) pending_github:
+        Arc<Mutex<std::collections::HashMap<String, chetap_factory_provider_github::DeviceAuthorization>>>,
+    pub(crate) pending_cloudflare:
+        Arc<Mutex<std::collections::HashMap<String, PendingCloudflareAuthorization>>>,
+}
+
+pub(crate) struct PendingCloudflareAuthorization {
+    pub(crate) transaction: chetap_factory_core::OAuthTransaction,
+    pub(crate) requested_scopes: Vec<String>,
+}
+
+#[derive(Clone)]
+struct GuardConfig {
+    allowed_origins: Arc<HashSet<String>>,
+}
+
+pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
+    let port = env::var("CHETAP_FACTORY_LOCAL_PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(43_821);
+    let bind_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+
+    let data_dir = match env::var_os("CHETAP_FACTORY_DATA_DIR") {
+        Some(path) => PathBuf::from(path),
+        None => ProjectDirs::from("ir", "Chetap", "SoftwareFactory")
+            .ok_or("could not resolve the operating-system data directory")?
+            .data_local_dir()
+            .to_path_buf(),
+    };
+    fs::create_dir_all(&data_dir)?;
+    let store = LocalStore::open(data_dir.join("factory.sqlite3"))?;
+
+    let github = env::var("CHETAP_GITHUB_APP_CLIENT_ID")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(GitHubAppClient::new)
+        .transpose()?;
+
+    let cloudflare = build_cloudflare_client(port)?;
+    let allowed_origins = parse_allowed_origins(port);
+    let cors_origins = allowed_origins
+        .iter()
+        .map(|origin| HeaderValue::from_str(origin))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let state = AppState {
+        store: Arc::new(Mutex::new(store)),
+        credential_store: Arc::new(chetap_factory_core::SystemCredentialStore),
+        github,
+        cloudflare,
+        pending_github: Arc::new(Mutex::new(std::collections::HashMap::new())),
+        pending_cloudflare: Arc::new(Mutex::new(std::collections::HashMap::new())),
+    };
+
+    let guard_config = GuardConfig {
+        allowed_origins: Arc::new(allowed_origins),
+    };
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list(cors_origins))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::ACCEPT, header::CONTENT_TYPE])
+        .max_age(std::time::Duration::from_secs(600));
+
+    let app = Router::new()
+        .route("/healthz", get(integrations::health))
+        .route("/api/v1/integrations", get(integrations_list))
+        .route(
+            "/api/v1/integrations/github/device/start",
+            post(github_device_start),
+        )
+        .route(
+            "/api/v1/integrations/github/device/{flow_id}/poll",
+            post(github_device_poll),
+        )
+        .route(
+            "/api/v1/integrations/github/{connection_id}/installations",
+            get(github_installations),
+        )
+        .route(
+            "/api/v1/integrations/github/{connection_id}/installations/{installation_id}/repositories",
+            get(github_repositories),
+        )
+        .route(
+            "/api/v1/integrations/cloudflare/authorize",
+            post(cloudflare_authorize),
+        )
+        .route(
+            "/oauth/cloudflare/callback",
+            get(cloudflare_callback),
+        )
+        .route(
+            "/api/v1/integrations/cloudflare/{connection_id}/accounts",
+            get(cloudflare_accounts),
+        )
+        .route(
+            "/api/v1/integrations/cloudflare/{connection_id}/accounts/{account_id}/zones",
+            get(cloudflare_zones),
+        )
+        .route(
+            "/api/v1/integrations/{connection_id}/resources",
+            put(resources_update),
+        )
+        .route(
+            "/api/v1/integrations/{connection_id}",
+            delete(integration_disconnect),
+        )
+        .with_state(state)
+        .layer(middleware::from_fn_with_state(
+            guard_config,
+            local_origin_guard,
+        ))
+        .layer(cors);
+
+    let listener = TcpListener::bind(bind_addr).await?;
+    eprintln!(
+        "Chetap Software Factory local service listening on http://{}",
+        bind_addr
+    );
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+fn parse_allowed_origins(port: u16) -> HashSet<String> {
+    let configured = env::var("CHETAP_FACTORY_ALLOWED_ORIGINS").unwrap_or_default();
+    let mut origins = configured
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect::<HashSet<_>>();
+    origins.insert(format!("http://127.0.0.1:{port}"));
+    origins.insert(format!("http://localhost:{port}"));
+    origins.insert("tauri://localhost".to_owned());
+    origins
+}
+
+fn build_cloudflare_client(port: u16) -> Result<Option<CloudflareOAuthClient>, Box<dyn Error>> {
+    let Some(client_id) = env::var("CHETAP_CLOUDFLARE_OAUTH_CLIENT_ID")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    else {
+        return Ok(None);
+    };
+    let redirect_uri = env::var("CHETAP_CLOUDFLARE_REDIRECT_URI").unwrap_or_else(|_| {
+        format!("http://127.0.0.1:{port}/oauth/cloudflare/callback")
+    });
+    let parsed = url::Url::parse(&redirect_uri)?;
+    if parsed.scheme() != "http"
+        || parsed.host_str() != Some("127.0.0.1")
+        || parsed.port() != Some(port)
+        || parsed.path() != "/oauth/cloudflare/callback"
+    {
+        return Err("Cloudflare redirect URI must exactly match the local callback listener".into());
+    }
+
+    let scopes = env::var("CHETAP_CLOUDFLARE_OAUTH_SCOPES")
+        .unwrap_or_default()
+        .split(|character: char| character.is_whitespace() || character == ',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if scopes.is_empty() {
+        return Err("CHETAP_CLOUDFLARE_OAUTH_SCOPES must list the registered OAuth scopes".into());
+    }
+    Ok(Some(CloudflareOAuthClient::new(
+        client_id,
+        redirect_uri,
+        scopes,
+    )?))
+}
+
+async fn local_origin_guard(
+    axum::extract::State(config): axum::extract::State<GuardConfig>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    let hostname = host.split(':').next().unwrap_or("");
+    if hostname != "127.0.0.1" && !hostname.eq_ignore_ascii_case("localhost") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    let origin = request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok());
+
+    if let Some(origin) = origin {
+        if !config.allowed_origins.contains(origin) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    } else if !matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    ) && request.uri().path() != "/oauth/cloudflare/callback"
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    next.run(request).await
+}

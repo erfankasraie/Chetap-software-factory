@@ -96,10 +96,10 @@ pub(crate) async fn cloudflare_callback(
         return callback_response(false);
     }
     let Some(code) = query.code.as_deref() else {
-        return Html(callback_html(false));
+        return callback_response(false);
     };
     let Some(client) = state.cloudflare.as_ref() else {
-        return Html(callback_html(false));
+        return callback_response(false);
     };
 
     match complete_cloudflare_authorization(

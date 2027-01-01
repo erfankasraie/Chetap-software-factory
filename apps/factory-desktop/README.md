@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The Tauri shell starts the shared `chetap-factory-local-service` library inside a dedicated Tokio runtime thread. The service remains bound to IPv4 loopback on port `43821`; it is shut down gracefully when the desktop process exits. The existing Console dev server runs on `127.0.0.1:43820`.
+The Tauri shell starts the shared `chetap-factory-local-service` library inside a dedicated Tokio runtime thread. The service remains bound to IPv4 loopback on port `43821`; it is shut down gracefully when the desktop process exits. The `predev` and `prebuild` hooks generate Windows, macOS, and Linux icon assets from the checked-in `app-icon.svg`. The existing Console dev server runs on `127.0.0.1:43820`.
 
 ## Production build
 

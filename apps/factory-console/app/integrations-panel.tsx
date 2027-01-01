@@ -495,6 +495,8 @@ export function IntegrationsPanel() {
           : "اجرا پایان یافت اما حداقل یک مرحله ناموفق بود.",
       );
     } catch (cause) {
+      setExecutionPlan(null);
+      setExecutionConfirmed(false);
       setError(cause instanceof Error ? cause.message : "اجرای محلی ناموفق بود.");
     } finally {
       setExecutionBusy(null);

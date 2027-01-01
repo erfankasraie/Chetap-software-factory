@@ -1,9 +1,10 @@
 use axum::{
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::types::Json as SqlJson;
 
@@ -16,11 +17,20 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/v1/integrations/github/sync", post(sync_github_repositories))
 }
 
+#[derive(Deserialize)]
+struct RepositoryQuery {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
 async fn list_repositories(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<RepositoryQuery>,
 ) -> auth::ApiResult<Json<Value>> {
     let _viewer = auth::authenticate(&headers, &state.pool).await?;
+    let limit = query.limit.unwrap_or(100).clamp(1, 100);
+    let offset = query.offset.unwrap_or(0).clamp(0, 4_900);
     let repositories = sqlx::query_scalar::<_, SqlJson<Value>>(
         "SELECT COALESCE(json_agg(json_build_object(
             'id', repository.id,
@@ -42,14 +52,28 @@ async fn list_repositories(
             FROM ops_repositories
             WHERE provider = 'github' AND available = true
             ORDER BY full_name
-            LIMIT 500
+            LIMIT $1 OFFSET $2
         ) repository",
     )
+    .bind(limit)
+    .bind(offset)
     .fetch_one(&state.pool)
     .await
     .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_inventory_unavailable", "Could not read the repository inventory."))?;
 
-    Ok(Json(json!({ "repositories": repositories.0 })))
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM ops_repositories WHERE provider = 'github' AND available = true",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_inventory_unavailable", "Could not count the repository inventory."))?;
+
+    Ok(Json(json!({
+        "repositories": repositories.0,
+        "total": total,
+        "limit": limit,
+        "offset": offset
+    })))
 }
 
 async fn github_status(

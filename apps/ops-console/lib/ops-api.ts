@@ -64,15 +64,21 @@ async function authenticatedGet<T>(path: string, redirectOnUnauthorized = false)
   const token = await getSessionToken();
   if (!token) return null;
 
+  let response: Response;
   try {
-    const response = await fetch(`${apiBaseUrl()}${path}`, {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
+  } catch {
+    return null;
+  }
 
-    if (response.status === 401 && redirectOnUnauthorized) redirect("/login?error=session");
-    if (!response.ok) return null;
+  if (response.status === 401 && redirectOnUnauthorized) redirect("/login?error=session");
+  if (!response.ok) return null;
+
+  try {
     return (await response.json()) as T;
   } catch {
     return null;

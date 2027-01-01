@@ -93,7 +93,7 @@ pub(crate) async fn cloudflare_callback(
     };
 
     if query.error.is_some() || query.error_description.is_some() {
-        return Html(callback_html(false));
+        return callback_response(false);
     }
     let Some(code) = query.code.as_deref() else {
         return Html(callback_html(false));
@@ -328,7 +328,7 @@ pub(crate) async fn load_cloudflare_tokens(
     let latest_connection = {
         let store = state.store.lock().await;
         store
-            .get_provider_connection(&latest_connection.id)
+            .get_provider_connection(&connection.id)
             .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"))?
             .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "connection_not_found"))?
     };

@@ -181,6 +181,8 @@ fn parse_allowed_origins(port: u16) -> HashSet<String> {
         .collect::<HashSet<_>>();
     origins.insert(format!("http://127.0.0.1:{port}"));
     origins.insert(format!("http://localhost:{port}"));
+    origins.insert("http://127.0.0.1:43820".to_owned());
+    origins.insert("http://localhost:43820".to_owned());
     origins.insert("tauri://localhost".to_owned());
     origins
 }

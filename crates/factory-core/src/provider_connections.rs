@@ -138,6 +138,13 @@ pub struct ProviderConnectionDraft {
     pub expires_at_unix: Option<i64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderConnectionSaveResult {
+    pub connection: ProviderConnection,
+    /// The caller must remove this old secret from CredentialStore after a successful save.
+    pub replaced_credential_ref: Option<CredentialRef>,
+}
+
 /// A persisted provider connection. The credential reference is intentionally
 /// private and its Debug implementation is redacted by CredentialRef.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,8 +170,11 @@ impl LocalStore {
     pub fn save_provider_connection(
         &mut self,
         draft: ProviderConnectionDraft,
-    ) -> Result<ProviderConnection, FactoryCoreError> {
+    ) -> Result<ProviderConnectionSaveResult, FactoryCoreError> {
         validate_draft(&draft)?;
+        let previous_credential_ref = self
+            .get_provider_connection_by_identity(draft.provider, &draft.external_account_id)?
+            .map(|connection| connection.credential_ref);
 
         let connected_at_unix = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -206,8 +216,16 @@ impl LocalStore {
             ],
         )?;
 
-        self.get_provider_connection_by_identity(draft.provider, &draft.external_account_id)?
-            .ok_or(FactoryCoreError::InvalidProviderMetadata)
+        let connection = self
+            .get_provider_connection_by_identity(draft.provider, &draft.external_account_id)?
+            .ok_or(FactoryCoreError::InvalidProviderMetadata)?;
+        let replaced_credential_ref =
+            previous_credential_ref.filter(|old| old != &connection.credential_ref);
+
+        Ok(ProviderConnectionSaveResult {
+            connection,
+            replaced_credential_ref,
+        })
     }
 
     pub fn list_provider_connections(
@@ -436,7 +454,8 @@ mod tests {
                 ProviderResourceKind::GitHubRepository,
                 ProviderCapability::GitHubReadRepositories,
             ))
-            .expect("save provider connection");
+            .expect("save provider connection")
+            .connection;
 
         assert_eq!(saved.status, ProviderConnectionStatus::PendingVerification);
         assert!(saved.last_verified_at_unix.is_none());
@@ -473,8 +492,15 @@ mod tests {
             ))
             .expect("reconnect");
 
-        assert_eq!(first.id, second.id);
-        assert_ne!(first.credential_ref.as_str(), second.credential_ref.as_str());
+        assert_eq!(first.connection.id, second.connection.id);
+        assert_ne!(
+            first.connection.credential_ref.as_str(),
+            second.connection.credential_ref.as_str()
+        );
+        assert_eq!(
+            second.replaced_credential_ref,
+            Some(first.connection.credential_ref.clone())
+        );
         assert_eq!(store.list_provider_connections().expect("list").len(), 1);
     }
 
@@ -506,7 +532,8 @@ mod tests {
                 ProviderResourceKind::GitHubRepository,
                 ProviderCapability::GitHubReadRepositories,
             ))
-            .expect("save");
+            .expect("save")
+            .connection;
         let reference = store
             .remove_provider_connection(&saved.id)
             .expect("remove")

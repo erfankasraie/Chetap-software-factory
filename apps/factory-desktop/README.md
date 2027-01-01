@@ -4,7 +4,7 @@ This folder contains the Tauri 2 desktop shell for the existing local Factory Co
 
 ## Development
 
-Install the Tauri Linux prerequisites documented by the Tauri project, then run:
+Install the Tauri Linux prerequisites documented in [the Integrations developer setup](../../docs/INTEGRATIONS-DEVELOPER-SETUP.md), then run:
 
 ```sh
 npm install

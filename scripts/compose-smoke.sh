@@ -389,6 +389,8 @@ assert {"auth.bootstrap", "auth.login", "agent.enrollment_token.create", "agent.
 for event in events:
     assert "actor_id" not in event, event
     assert "metadata" not in event, event
+    if event["target_type"] != "host":
+        assert event["target_id"] is None, event
 PY
 
 curl --connect-timeout 2 --max-time 15 --fail --silent \

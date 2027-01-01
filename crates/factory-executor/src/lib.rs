@@ -749,15 +749,16 @@ fn run_step(step: &PlannedStep, output_limit_bytes: usize) -> Result<StepResult,
         .stderr(Stdio::piped());
     apply_safe_environment(&mut command);
 
-    let mut child = ProcessGroupGuard::new(
-        command
-            .group()
-            .spawn()
-            .map_err(|source| ExecutorError::Spawn {
-                program: step.program.clone(),
-                source,
-            })?,
-    );
+    let mut child =
+        ProcessGroupGuard::new(
+            command
+                .group()
+                .spawn()
+                .map_err(|source| ExecutorError::Spawn {
+                    program: step.program.clone(),
+                    source,
+                })?,
+        );
 
     let stdout = child
         .inner()
@@ -1085,9 +1086,7 @@ components:
             .stdout(Stdio::null())
             .stderr(Stdio::null());
 
-        let guard = ProcessGroupGuard::new(
-            command.group().spawn().expect("start grouped process"),
-        );
+        let guard = ProcessGroupGuard::new(command.group().spawn().expect("start grouped process"));
         std::thread::sleep(Duration::from_millis(100));
         drop(guard);
 

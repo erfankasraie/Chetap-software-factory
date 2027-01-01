@@ -15,6 +15,7 @@ GitHub remains the source of truth for source code, branches, and pull requests.
 - docs/SECURITY-BOUNDARIES.md — security rules.
 - docs/HOST-AGENT.md — Host Agent build, enrollment, and restricted systemd service.
 - docs/GITHUB-APP.md — least-privilege GitHub App setup and repository inventory sync.
+- docs/COMPONENT-CATALOG.md — Chetap Print component map, dependencies, impact analysis and execution boundaries.
 - docs/LOCAL-DEVELOPMENT.md — Compose, local ports, and validation instructions.
 
 ## Run locally with Docker Compose
@@ -83,9 +84,9 @@ This is the initial foundation, not a production operations system.
 - The Console login and host inventory are connected to the authenticated API. Preview and release sections remain clearly labelled demonstration data; the Audit feed is sourced from the authenticated, allow-listed Audit API.
 - The Rust Host Agent binary and restricted systemd unit template are implemented, including local key protection, single-process locking, graceful SIGTERM handling, and signed heartbeats; no production Host Agent, runner, Cloudflare account, or production server is connected. GitHub App support is implemented but remains disconnected until its metadata-only credentials are configured.
 - PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
-- The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, host inventory, GitHub App authentication, and a paginated read-only repository inventory API.
+- The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, host inventory, GitHub App authentication, a paginated read-only repository inventory API, and a validated versioned Component Catalog with dependency-aware impact analysis.
 - No deploy, merge, rollback, host-shell, arbitrary command execution, or destructive action is exposed by this foundation.
-- The expanded isolated Compose smoke test verifies unauthenticated Console redirects, login page availability, authenticated server-side rendering of the operator, live infrastructure/telemetry and Audit-feed rendering, Rust Host Agent enrollment and signed heartbeat, private-key/state permissions, process locking, sequence persistence, graceful SIGTERM shutdown, modified-body signature rejection, replay rejection, login throttling, RBAC, disabled privileged capabilities, and GitHub-disconnected authentication/authorization behavior. The newly added GitHub-connected path still needs integration validation.
+- The expanded isolated Compose smoke test verifies unauthenticated Console redirects, login page availability, authenticated server-side rendering of the operator, live infrastructure/telemetry and Audit-feed rendering, Rust Host Agent enrollment and signed heartbeat, private-key/state permissions, process locking, sequence persistence, graceful SIGTERM shutdown, modified-body signature rejection, replay rejection, login throttling, RBAC, disabled privileged capabilities, GitHub-disconnected authentication/authorization behavior, component catalog synchronization, dependency persistence, impact propagation, conservative Full fallback and manual hardware gates. The Component Catalog expansion still needs validation on redlab.
 - npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

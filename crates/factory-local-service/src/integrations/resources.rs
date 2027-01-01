@@ -306,9 +306,10 @@ pub(crate) async fn integration_disconnect(
     // Delete the OS credential before removing its SQLite reference. If the
     // credential manager fails, keep the row and mark it for reauthorization
     // rather than leaving an unreachable orphan secret behind.
-    if let Err(_) = state
+    if state
         .credential_store
         .delete_secret(connection.credential_reference())
+        .is_err()
     {
         let _ = state
             .store

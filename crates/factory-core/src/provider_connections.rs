@@ -666,7 +666,7 @@ mod tests {
             external_account_id: account_id.to_owned(),
             display_name: "Developer Account".to_owned(),
             granted_scopes: if provider == ProviderKind::Cloudflare {
-                vec!["account.read".to_owned(), "zone.read".to_owned()]
+                vec!["account-settings.read".to_owned(), "zone.read".to_owned()]
             } else {
                 Vec::new()
             },

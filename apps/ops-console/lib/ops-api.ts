@@ -83,9 +83,9 @@ export type OpsManifestValidationIssue = {
 export type OpsRepositoryManifestSnapshot = {
   snapshot_id: string;
   commit_sha: string;
-  git_blob_sha: string;
-  canonical_digest: string;
-  schema_version: number;
+  git_blob_sha: string | null;
+  canonical_digest: string | null;
+  schema_version: number | null;
   project: { key: string; name: string; version: string | null } | null;
   discovery_status: "valid" | "invalid" | "missing" | string;
   manifest: Record<string, unknown> | null;
@@ -146,7 +146,7 @@ export type OpsRepositoryManifestComponent = {
   triggers: string[];
   exclude_paths: string[];
   depends_on: string[];
-  build: unknown[];
+  build: unknown[] | null;
   tests: Record<string, unknown>;
   contracts: Record<string, unknown> | null;
   snapshot_id: string;

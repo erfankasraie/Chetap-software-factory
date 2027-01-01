@@ -5,6 +5,7 @@ import {
   formatTimestamp,
   getOpsComponentCatalog,
   getOpsGithubIntegration,
+  getOpsRepositoryManifestCatalog,
   getOpsUser,
 } from "@/lib/ops-api";
 
@@ -45,11 +46,12 @@ const operationalLabel = (status: string, githubConfigured: boolean) => {
 };
 
 export default async function ComponentsPage({ searchParams }: PageProps) {
-  const [catalog, integration, user, query] = await Promise.all([
+  const [catalog, integration, user, query, repositoryManifestCatalog] = await Promise.all([
     getOpsComponentCatalog(),
     getOpsGithubIntegration(),
     getOpsUser(),
     searchParams,
+    getOpsRepositoryManifestCatalog(),
   ]);
   const canSync = Boolean(user?.roles.some((role) => ["owner", "admin", "operator"].includes(role)));
   const declaredRepositories = catalog?.declared_repositories ?? [];
@@ -209,6 +211,121 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
           <strong>مرز اجرای فعلی</strong>
           <p>این کاتالوگ تعریف، وابستگی، دامنه تست و Release Unit را ثبت/محاسبه می‌کند. اجرای محلی، Preview و انتشار واقعی هنوز غیرفعال‌اند. Component سخت‌افزاری فقط Manual Gate است.</p>
         </div>
+      </section>
+
+
+      <section className="repository-manifest-catalog" id="repository-manifests">
+        <div className="repository-table-heading">
+          <div>
+            <span className="page-kicker">Repository-owned Component Catalog</span>
+            <h2>اجزای تعریف‌شده در Manifest مخازن</h2>
+            <p>این کاتالوگ مستقل از کاتالوگ Release اجزای Chetap Print است و فقط Snapshotهای تأییدشده را نمایش می‌دهد.</p>
+          </div>
+          <span className="subtle-tag">Approved Manifests only</span>
+        </div>
+        {repositoryManifestCatalog === null ? (
+          <section className="panel">
+            <EmptyState
+              title="کاتالوگ Manifest مخازن در دسترس نیست"
+              description="وضعیت GitHub App، API یا مهاجرت پایگاه داده را بررسی کن."
+            />
+          </section>
+        ) : (
+          <>
+            <section className="component-catalog-summary">
+              <article className="panel component-summary-card">
+                <span className="page-kicker">مخازن تأییدشده</span>
+                <strong>{new Intl.NumberFormat("fa-IR").format(repositoryManifestCatalog.repository_count)}</strong>
+                <small>دارای Snapshot تأییدشده</small>
+              </article>
+              <article className="panel component-summary-card">
+                <span className="page-kicker">اجزای ثبت‌شده</span>
+                <strong>{new Intl.NumberFormat("fa-IR").format(repositoryManifestCatalog.component_count)}</strong>
+                <small>Versioned by snapshot</small>
+              </article>
+            </section>
+            {repositoryManifestCatalog.components.length === 0 ? (
+              <section className="panel">
+                <EmptyState
+                  title="هنوز Manifest تأییدشده‌ای در کاتالوگ نیست"
+                  description="از صفحهٔ مخزن، Manifest را Discover کن و پس از بررسی، توسط Owner/Admin تأییدش کن."
+                />
+              </section>
+            ) : (
+              <section className="component-grid">
+                {repositoryManifestCatalog.components.map((component) => {
+                  const current = component.is_current;
+                  return (
+                    <article className="panel component-card" key={component.snapshot_id + ":" + component.component_key}>
+                      <div className="component-card-heading">
+                        <div>
+                          <span className="page-kicker">{component.repository}</span>
+                          <h2>{component.name}</h2>
+                        </div>
+                        <StatusPill
+                          label={current === true ? "همگام با آخرین Manifest" : current === false ? "نسخهٔ تأییدشدهٔ قبلی" : "تازگی نامشخص"}
+                          tone={current === true ? "positive" : current === false ? "warning" : "muted"}
+                        />
+                      </div>
+                      <div className="component-key-row">
+                        <code>{component.component_key}</code>
+                        <span>{kindLabel(component.type)}</span>
+                      </div>
+                      <div className="component-meta-grid">
+                        <div><small>Root</small><strong dir="ltr">{component.root}</strong></div>
+                        <div><small>Default branch</small><strong dir="ltr">{component.default_branch}</strong></div>
+                      </div>
+                      {component.depends_on.length > 0 ? (
+                        <div className="component-detail-block">
+                          <small>وابستگی‌ها</small>
+                          <div className="component-chip-list">
+                            {component.depends_on.map((dependency) => <code key={dependency}>{dependency}</code>)}
+                          </div>
+                        </div>
+                      ) : null}
+                      {component.triggers.length > 0 ? (
+                        <div className="component-detail-block">
+                          <small>مسیرهای محرک · {component.triggers.length}</small>
+                          <div className="component-chip-list">
+                            {component.triggers.slice(0, 4).map((trigger) => <code key={trigger}>{trigger}</code>)}
+                            {component.triggers.length > 4 ? <span>+{component.triggers.length - 4}</span> : null}
+                          </div>
+                        </div>
+                      ) : null}
+                      {component.contracts ? (
+                        <div className="component-detail-block">
+                          <small>Software Contracts</small>
+                          <span>
+                            ارائه‌شده: {Array.isArray(component.contracts.provides) ? component.contracts.provides.length : 0}
+                            {" · "}
+                            مصرف‌شده: {Array.isArray(component.contracts.consumes) ? component.contracts.consumes.length : 0}
+                          </span>
+                        </div>
+                      ) : null}
+                      <div className="component-detail-block">
+                        <small>Snapshot Commit</small>
+                        <code dir="ltr">{component.commit_sha.slice(0, 16)}…</code>
+                        <small>Canonical Digest</small>
+                        <code dir="ltr">{component.canonical_digest.slice(0, 24)}…</code>
+                      </div>
+                      <div className="component-card-footer">
+                        <span>تأیید: {formatTimestamp(component.approved_at)}</span>
+                        <span>{component.approval_state}</span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+          </>
+        )}
+        <section className="component-safety-note">
+          <span className="component-safety-mark">i</span>
+          <div>
+            <strong>مرز Catalog</strong>
+            <p>این فهرست فقط Metadata تأییدشدهٔ Repositoryهاست. وجود Component در این Catalog به‌معنای فعال بودن Tool، اجرای Build/Test یا مجوز Release نیست.</p>
+          </div>
+        </section>
       </section>
     </>
   );

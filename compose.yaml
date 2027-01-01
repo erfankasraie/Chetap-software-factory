@@ -33,6 +33,9 @@ services:
       OPS_API_PORT: "8080"
       DATABASE_URL: postgres://chetap_ops:${OPS_POSTGRES_PASSWORD}@postgres:5432/chetap_ops
       OPS_BOOTSTRAP_TOKEN: ${OPS_BOOTSTRAP_TOKEN:-}
+      OPS_GITHUB_APP_ID: ${OPS_GITHUB_APP_ID:-}
+      OPS_GITHUB_INSTALLATION_ID: ${OPS_GITHUB_INSTALLATION_ID:-}
+      OPS_GITHUB_PRIVATE_KEY_PATH: ${OPS_GITHUB_PRIVATE_KEY_PATH:-}
       RUST_LOG: info
     depends_on:
       postgres:

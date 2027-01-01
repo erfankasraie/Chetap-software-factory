@@ -20,6 +20,19 @@
 - Enforce role checks in the API for Agent enrollment-token issuance.
 - Keep bootstrap secrets and session tokens out of logs, source control, and browser local storage.
 
+## GitHub App integration
+
+- Use a dedicated GitHub App installed only on repositories explicitly selected for Chetap Ops.
+- Request Repository Metadata: Read-only only for the initial inventory milestone; no contents, pull-request, checks, Actions, administration, webhook, deployment, or write permissions.
+- Keep the RSA private key in a host-side file, outside source control and outside environment-variable contents. Mount it read-only into the API container and restrict it to the API service account.
+- Reject partial configuration, symlink key paths, and group/other-readable private-key files. Clear the in-memory PEM buffer when its owning configuration is dropped.
+- Create short-lived App JWTs and installation tokens only in API memory. Never persist or log either credential, and never forward them to the Console.
+- Call the fixed GitHub API origin over TLS with redirects disabled, bounded timeouts, bounded pagination, and a maximum inventory size.
+- Do not reconcile the PostgreSQL inventory until the complete provider response has been validated. A provider failure or incomplete response must preserve the previous inventory.
+- Mark repositories removed from the installation as unavailable; do not delete historical repository records or related operational evidence.
+- Limit sync to Owner, Admin, and Operator. Keep inventory reads authenticated and audit every sync attempt.
+- This integration reads metadata only. It cannot clone repositories, fetch source, open PRs, write Checks, invoke Actions, trigger builds, or modify GitHub settings.
+
 ## Host Agent identity
 - Enrollment tokens are high-entropy, short-lived (15 minutes), single-use credentials stored only as SHA-256 digests.
 - Bind each enrollment token to one expected host inventory name.

@@ -5,7 +5,7 @@ mod resources;
 use axum::{
     Json,
     extract::State,
-    http::StatusCode,
+    http::{header, HeaderValue, StatusCode},
     response::IntoResponse,
 };
 use chetap_factory_core::{
@@ -84,6 +84,29 @@ pub(crate) struct ProviderAvailability {
     pub(crate) github_configured: bool,
     pub(crate) github_app_install_url: Option<String>,
     pub(crate) cloudflare_configured: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct SessionBootstrapResponse {
+    session_token: String,
+}
+
+pub(crate) async fn session_bootstrap(
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    let mut response = Json(SessionBootstrapResponse {
+        session_token: (*state.local_session_token).clone(),
+    })
+    .into_response();
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, max-age=0"),
+    );
+    response.headers_mut().insert(
+        header::PRAGMA,
+        HeaderValue::from_static("no-cache"),
+    );
+    response
 }
 
 pub(crate) async fn health() -> impl IntoResponse {

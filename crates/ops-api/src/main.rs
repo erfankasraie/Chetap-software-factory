@@ -1,5 +1,6 @@
 use std::{env, error::Error};
 
+use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
@@ -11,6 +12,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
+    let database_url = env::var("DATABASE_URL")?;
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .connect_lazy(&database_url)?;
+
+    match sqlx::migrate!("./migrations").run(&pool).await {
+        Ok(()) => tracing::info!("Ops database migrations are up to date"),
+        Err(error) => tracing::error!(%error, "Ops database migration failed; API will remain unready"),
+    }
+
     let port = env::var("OPS_API_PORT")
         .ok()
         .and_then(|value| value.parse::<u16>().ok())
@@ -20,6 +31,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!(%address, "Chetap Ops API listening");
 
-    axum::serve(listener, chetap_ops_api::app()).await?;
+    axum::serve(listener, chetap_ops_api::app(pool)).await?;
     Ok(())
 }

@@ -74,6 +74,33 @@ The first implementation milestone is to establish the shared Rust Core, local s
 
 No production deployment is enabled by this architecture decision. No existing demo state should be interpreted as live infrastructure state.
 
+## First local CLI slice
+
+The initial Rust Core includes a SQLite-backed local project registry. It registers existing Git working trees without changing their files.
+
+Build and test the core:
+
+```sh
+cargo fmt --all --check
+cargo test -p chetap-factory-core
+cargo clippy -p chetap-factory-core --all-targets -- -D warnings
+```
+
+Register this repository as a local project and list registrations:
+
+```sh
+cargo run -p chetap-factory-cli -- project add .
+cargo run -p chetap-factory-cli -- project list
+```
+
+To isolate the local database during development:
+
+```sh
+cargo run -p chetap-factory-cli -- --data-dir /tmp/chetap-factory-dev project add .
+```
+
+The registry stores metadata only. Removing a registration never deletes or modifies the project directory.
+
 ## Development
 
 Existing foundation workflows and Compose instructions are documented in [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md). These are transitional development tools, not runtime prerequisites for end users.

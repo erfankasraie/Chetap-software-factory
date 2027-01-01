@@ -258,14 +258,9 @@ async fn heartbeat(
     let signature = Signature::from_slice(&signature_bytes)
         .map_err(|_| error(StatusCode::UNAUTHORIZED, "invalid_agent_signature", "The Agent signature is malformed."))?;
 
-    let mut signing_message = Vec::with_capacity(body.len() + 64);
-    signing_message.extend_from_slice(b"chetap-ops-agent-heartbeat-v1\n");
-    signing_message.extend_from_slice(agent_id.to_string().as_bytes());
-    signing_message.push(b'\n');
-    signing_message.extend_from_slice(&body);
-
+    let signing_message = heartbeat_signing_message(agent_id, &body);
     verifying_key
-        .verify(&signing_message, &signature)
+        .verify_strict(&signing_message, &signature)
         .map_err(|_| error(StatusCode::UNAUTHORIZED, "invalid_agent_signature", "Heartbeat signature verification failed."))?;
 
     let mut tx = state.pool.begin().await

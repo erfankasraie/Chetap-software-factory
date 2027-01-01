@@ -870,11 +870,18 @@ fn apply_safe_environment(command: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ExecutionPlan, ExecutionProfile, ExecutorError, LocalExecutor, PlannedStep, StepOutcome,
-        expand_paths, run_step,
+        ExecutionPlan, ExecutionProfile, ExecutorError, LocalExecutor, PlannedStep,
+        ProcessGroupGuard, StepOutcome, expand_paths, run_step,
     };
     use chetap_factory_manifest::Manifest;
-    use std::{ffi::OsString, fs, path::PathBuf, time::Duration};
+    use command_group::CommandGroup;
+    use std::{
+        ffi::OsString,
+        fs,
+        path::PathBuf,
+        process::{Command, Stdio},
+        time::Duration,
+    };
 
     const SIMPLE_MANIFEST: &str = r#"
 schema_version: 1
@@ -1057,6 +1064,37 @@ components:
         assert!(
             !marker.exists(),
             "a background descendant outlived its process group"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn process_group_guard_kills_descendants_when_dropped() {
+        let temp = tempfile::tempdir().expect("working directory");
+        let marker = temp.path().join("must-not-exist.txt");
+        let mut command = Command::new("sh");
+        command
+            .args([
+                OsString::from("-c"),
+                OsString::from("(sleep 1; touch \"$1\") & sleep 30"),
+                OsString::from("executor-test"),
+                marker.as_os_str().to_owned(),
+            ])
+            .current_dir(temp.path())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        let guard = ProcessGroupGuard::new(
+            command.group().spawn().expect("start grouped process"),
+        );
+        std::thread::sleep(Duration::from_millis(100));
+        drop(guard);
+
+        std::thread::sleep(Duration::from_millis(1_100));
+        assert!(
+            !marker.exists(),
+            "dropping the process guard left a descendant running"
         );
     }
 

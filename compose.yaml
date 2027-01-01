@@ -29,7 +29,11 @@ services:
       dockerfile: crates/ops-api/Dockerfile
     environment:
       OPS_API_PORT: "8080"
+      DATABASE_URL: postgres://chetap_ops:${OPS_POSTGRES_PASSWORD}@postgres:5432/chetap_ops
       RUST_LOG: info
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_API_HOST_PORT:-18080}:8080"
     restart: unless-stopped

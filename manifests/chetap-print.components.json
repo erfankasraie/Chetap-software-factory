@@ -1,0 +1,698 @@
+{
+  "schema_version": 1,
+  "manifest_version": "2027.01.01.1",
+  "product_key": "chetap-print",
+  "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
+  "repositories": [
+    {
+      "repository_id": "1327264648",
+      "full_name": "erfankasraie/Chetap-print-server",
+      "default_branch": "main",
+      "components": [
+        {
+          "key": "server-api",
+          "name": "Server API and control plane",
+          "description": "FastAPI application, migrations, runtime dependencies and API test suite. New implementation in this product repository follows its Rust-first migration rules.",
+          "root_path": ".",
+          "kind": "service",
+          "operational_status": "production_service",
+          "trigger_paths": [
+            "app/",
+            "migrations/",
+            "tests/",
+            "pyproject.toml",
+            "alembic.ini",
+            "Dockerfile",
+            "wheelhouse/"
+          ],
+          "depends_on": [
+            "server-admin-ui"
+          ],
+          "build": [
+            {
+              "cwd": ".",
+              "argv": [
+                "docker",
+                "build",
+                "--file",
+                "Dockerfile",
+                "--tag",
+                "chetap-print-server-api:ci",
+                "."
+              ],
+              "timeout_seconds": 1800
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "tests/test_health.py",
+                  "tests/test_auth.py",
+                  "tests/test_authorization.py",
+                  "tests/test_api_contracts.py"
+                ],
+                "timeout_seconds": 600
+              }
+            ],
+            "full": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "-ra",
+                  "tests"
+                ],
+                "timeout_seconds": 3600
+              }
+            ],
+            "lint": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "ruff",
+                  "check",
+                  "app",
+                  "tests"
+                ],
+                "timeout_seconds": 600
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "server-admin-ui",
+          "name": "Admin UI bundle",
+          "description": "React/Vite admin application built into the API image by the root Dockerfile.",
+          "root_path": "admin/frontend",
+          "kind": "embedded_frontend",
+          "operational_status": "embedded_in_api_image",
+          "trigger_paths": [
+            "admin/frontend/",
+            "package.json",
+            "package-lock.json",
+            "Dockerfile"
+          ],
+          "depends_on": [],
+          "build": [
+            {
+              "cwd": ".",
+              "argv": [
+                "npm",
+                "ci",
+                "--no-audit",
+                "--no-fund"
+              ],
+              "timeout_seconds": 1200
+            },
+            {
+              "cwd": ".",
+              "argv": [
+                "npm",
+                "run",
+                "admin:build"
+              ],
+              "timeout_seconds": 900
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "npm",
+                  "run",
+                  "admin:build"
+                ],
+                "timeout_seconds": 900
+              }
+            ],
+            "full": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "npm",
+                  "run",
+                  "admin:build"
+                ],
+                "timeout_seconds": 900
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "server-customer-portal",
+          "name": "Customer Portal",
+          "description": "Next.js customer-facing web application deployed as a separate production service.",
+          "root_path": "customer-portal",
+          "kind": "web_application",
+          "operational_status": "production_service",
+          "trigger_paths": [
+            "customer-portal/"
+          ],
+          "depends_on": [
+            "server-api"
+          ],
+          "build": [
+            {
+              "cwd": "customer-portal",
+              "argv": [
+                "npm",
+                "ci",
+                "--no-audit",
+                "--no-fund"
+              ],
+              "timeout_seconds": 1200
+            },
+            {
+              "cwd": "customer-portal",
+              "argv": [
+                "npm",
+                "run",
+                "typecheck"
+              ],
+              "timeout_seconds": 600
+            },
+            {
+              "cwd": "customer-portal",
+              "argv": [
+                "npm",
+                "run",
+                "build"
+              ],
+              "timeout_seconds": 1200
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": "customer-portal",
+                "argv": [
+                  "npm",
+                  "run",
+                  "typecheck"
+                ],
+                "timeout_seconds": 600
+              }
+            ],
+            "full": [
+              {
+                "cwd": "customer-portal",
+                "argv": [
+                  "npm",
+                  "run",
+                  "typecheck"
+                ],
+                "timeout_seconds": 600
+              },
+              {
+                "cwd": "customer-portal",
+                "argv": [
+                  "npm",
+                  "run",
+                  "build"
+                ],
+                "timeout_seconds": 1200
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "server-conversion-worker",
+          "name": "Document conversion worker image",
+          "description": "Separate Python 3.12 image using the server application package and conversion extras. The current compose.production.yml does not declare this image as a service.",
+          "root_path": ".",
+          "kind": "support_image",
+          "operational_status": "image_target_not_declared_in_production_compose",
+          "trigger_paths": [
+            "Dockerfile.conversion-worker",
+            "app/workers/conversion_queue.py",
+            "app/workers/convert_upload.py",
+            "app/services/",
+            "wheelhouse/",
+            "pyproject.toml"
+          ],
+          "depends_on": [
+            "server-api"
+          ],
+          "build": [
+            {
+              "cwd": ".",
+              "argv": [
+                "docker",
+                "build",
+                "--file",
+                "Dockerfile.conversion-worker",
+                "--tag",
+                "chetap-print-conversion-worker:ci",
+                "."
+              ],
+              "timeout_seconds": 2400
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "tests/test_conversion_queue.py",
+                  "tests/test_document_conversion.py"
+                ],
+                "timeout_seconds": 900
+              }
+            ],
+            "full": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "-ra",
+                  "tests/test_conversion_queue.py",
+                  "tests/test_document_conversion.py",
+                  "tests/test_document_quality.py"
+                ],
+                "timeout_seconds": 1200
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "server-release-builder",
+          "name": "Release builder",
+          "description": "Supporting release-builder image and test suite. API configuration references this service by RELEASE_BUILDER_URL; deployment topology must be confirmed before scheduling it.",
+          "root_path": "release-builder",
+          "kind": "support_service",
+          "operational_status": "supporting_image_deployment_unverified",
+          "trigger_paths": [
+            "release-builder/"
+          ],
+          "depends_on": [
+            "server-api"
+          ],
+          "build": [
+            {
+              "cwd": ".",
+              "argv": [
+                "docker",
+                "build",
+                "--file",
+                "release-builder/Dockerfile",
+                "--tag",
+                "chetap-print-release-builder:ci",
+                "release-builder"
+              ],
+              "timeout_seconds": 1800
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "release-builder/tests"
+                ],
+                "timeout_seconds": 600
+              }
+            ],
+            "full": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "-ra",
+                  "release-builder/tests"
+                ],
+                "timeout_seconds": 900
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "server-release-signer",
+          "name": "Release signer",
+          "description": "Supporting release-signing image. Its production deployment and invocation relationship are not yet declared in compose.production.yml.",
+          "root_path": "release-signer",
+          "kind": "support_service",
+          "operational_status": "supporting_image_deployment_unverified",
+          "trigger_paths": [
+            "release-signer/"
+          ],
+          "depends_on": [],
+          "build": [
+            {
+              "cwd": ".",
+              "argv": [
+                "docker",
+                "build",
+                "--file",
+                "release-signer/Dockerfile",
+                "--tag",
+                "chetap-print-release-signer:ci",
+                "release-signer"
+              ],
+              "timeout_seconds": 1200
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "release-signer/tests"
+                ],
+                "timeout_seconds": 600
+              }
+            ],
+            "full": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "-ra",
+                  "release-signer/tests"
+                ],
+                "timeout_seconds": 900
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "server-physical-harness",
+          "name": "Physical test harness Rust core",
+          "description": "Offline-only Rust test harness library. Its own documentation states there are no production consumers and no remote device-control entry point.",
+          "root_path": "harness/rust",
+          "kind": "test_tool",
+          "operational_status": "offline_test_tool",
+          "trigger_paths": [
+            "harness/rust/"
+          ],
+          "depends_on": [],
+          "build": [
+            {
+              "cwd": "harness/rust",
+              "argv": [
+                "cargo",
+                "build",
+                "--locked",
+                "--all-targets"
+              ],
+              "timeout_seconds": 1200
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": "harness/rust",
+                "argv": [
+                  "cargo",
+                  "test",
+                  "--locked",
+                  "--all-targets"
+                ],
+                "timeout_seconds": 1200
+              }
+            ],
+            "full": [
+              {
+                "cwd": "harness/rust",
+                "argv": [
+                  "cargo",
+                  "test",
+                  "--locked",
+                  "--all-targets"
+                ],
+                "timeout_seconds": 1200
+              },
+              {
+                "cwd": "harness/rust",
+                "argv": [
+                  "cargo",
+                  "clippy",
+                  "--locked",
+                  "--all-targets",
+                  "--",
+                  "-D",
+                  "warnings"
+                ],
+                "timeout_seconds": 1200
+              }
+            ]
+          },
+          "manual_gates": []
+        }
+      ]
+    },
+    {
+      "repository_id": "1327233110",
+      "full_name": "erfankasraie/Chetap-print-client",
+      "default_branch": "main",
+      "components": [
+        {
+          "key": "client-legacy-runtime",
+          "name": "Device client compatibility runtime",
+          "description": "Existing Python kiosk runtime, installers and compatibility tests retained during the incremental Rust migration. This component is a temporary compatibility-validation boundary, not a policy exception for new application code.",
+          "root_path": ".",
+          "kind": "legacy_compatibility",
+          "operational_status": "migration_compatibility",
+          "trigger_paths": [
+            "*"
+          ],
+          "depends_on": [
+            "server-api"
+          ],
+          "build": [],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "tests/test_protocol_contract.py",
+                  "tests/test_print_queue.py",
+                  "tests/test_resource_lease.py"
+                ],
+                "timeout_seconds": 900
+              }
+            ],
+            "full": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "bash",
+                  "scripts/run-local-tests.sh"
+                ],
+                "timeout_seconds": 2400
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "client-rust-protocol",
+          "name": "Rust client protocol crate",
+          "description": "Rust protocol types and validation used to preserve the server/client MQTT and HTTP contracts.",
+          "root_path": "rust/client-protocol",
+          "kind": "rust_library",
+          "operational_status": "migration_workspace",
+          "trigger_paths": [
+            "rust/Cargo.toml",
+            "rust/Cargo.lock",
+            "rust/client-protocol/"
+          ],
+          "depends_on": [],
+          "build": [
+            {
+              "cwd": "rust",
+              "argv": [
+                "cargo",
+                "build",
+                "--locked",
+                "-p",
+                "chetap-client-protocol"
+              ],
+              "timeout_seconds": 900
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": "rust",
+                "argv": [
+                  "cargo",
+                  "test",
+                  "--locked",
+                  "-p",
+                  "chetap-client-protocol"
+                ],
+                "timeout_seconds": 900
+              }
+            ],
+            "full": [
+              {
+                "cwd": "rust",
+                "argv": [
+                  "cargo",
+                  "test",
+                  "--locked",
+                  "--workspace"
+                ],
+                "timeout_seconds": 1200
+              },
+              {
+                "cwd": "rust",
+                "argv": [
+                  "cargo",
+                  "clippy",
+                  "--locked",
+                  "--workspace",
+                  "--all-targets",
+                  "--",
+                  "-D",
+                  "warnings"
+                ],
+                "timeout_seconds": 1200
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "client-rust-store",
+          "name": "Rust client store crate",
+          "description": "Rust persistence crate with SQLite-backed client state and integration tests.",
+          "root_path": "rust/client-store",
+          "kind": "rust_library",
+          "operational_status": "migration_workspace",
+          "trigger_paths": [
+            "rust/Cargo.toml",
+            "rust/Cargo.lock",
+            "rust/client-store/"
+          ],
+          "depends_on": [],
+          "build": [
+            {
+              "cwd": "rust",
+              "argv": [
+                "cargo",
+                "build",
+                "--locked",
+                "-p",
+                "chetap-client-store"
+              ],
+              "timeout_seconds": 1200
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": "rust",
+                "argv": [
+                  "cargo",
+                  "test",
+                  "--locked",
+                  "-p",
+                  "chetap-client-store"
+                ],
+                "timeout_seconds": 1200
+              }
+            ],
+            "full": [
+              {
+                "cwd": "rust",
+                "argv": [
+                  "cargo",
+                  "test",
+                  "--locked",
+                  "--workspace"
+                ],
+                "timeout_seconds": 1200
+              },
+              {
+                "cwd": "rust",
+                "argv": [
+                  "cargo",
+                  "clippy",
+                  "--locked",
+                  "--workspace",
+                  "--all-targets",
+                  "--",
+                  "-D",
+                  "warnings"
+                ],
+                "timeout_seconds": 1200
+              }
+            ]
+          },
+          "manual_gates": []
+        },
+        {
+          "key": "client-hardware-acceptance",
+          "name": "Physical kiosk acceptance",
+          "description": "Interactive acceptance for the target printer and Epson Perfection V39 scanner. Software CI must not invoke this component without an explicitly attached, assigned device and operator confirmation.",
+          "root_path": ".",
+          "kind": "manual_acceptance",
+          "operational_status": "manual_hardware_gate",
+          "trigger_paths": [
+            "hardware/",
+            "packaging/",
+            "windows/",
+            "linux/",
+            "public_kiosk_gui.py",
+            "epson_scanner.py",
+            "printer.py",
+            "scripts/hardware-smoke-test.sh"
+          ],
+          "depends_on": [
+            "client-legacy-runtime"
+          ],
+          "build": [],
+          "profiles": {},
+          "manual_gates": [
+            "Run scripts/hardware-smoke-test.sh with a known test PDF on the assigned kiosk.",
+            "Operator confirms physical print output, scanner detection, scan readability and one physical copy.",
+            "Record the hardware host, printer/scanner model, artifacts and operator-confirmed result.",
+            "Never retry or replay an ambiguous physical print or scan operation automatically."
+          ]
+        }
+      ]
+    }
+  ]
+}

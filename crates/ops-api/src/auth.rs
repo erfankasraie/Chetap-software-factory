@@ -272,6 +272,15 @@ async fn login(
         .await
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "database_error", "Could not update last login."))?;
 
+    sqlx::query(
+        "INSERT INTO ops_audit_events (actor_type, actor_id, action, target_type, target_id, outcome)
+         VALUES ('user', $1, 'auth.login', 'user', $1, 'success')",
+    )
+    .bind(user_id.to_string())
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "audit_write_failed", "Could not record the login event."))?;
+
     tx.commit().await
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "transaction_failed", "Could not commit the session."))?;
 
@@ -315,11 +324,27 @@ async fn logout(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let context = authenticate(&headers, &state.pool).await?;
+    let mut tx = state.pool.begin().await
+        .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable."))?;
+
     sqlx::query("UPDATE ops_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL")
         .bind(context.session_id)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "logout_failed", "Could not revoke the session."))?;
+
+    sqlx::query(
+        "INSERT INTO ops_audit_events (actor_type, actor_id, action, target_type, target_id, outcome)
+         VALUES ('user', $1, 'auth.logout', 'session', $2, 'success')",
+    )
+    .bind(context.user_id.to_string())
+    .bind(context.session_id.to_string())
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "audit_write_failed", "Could not record the logout event."))?;
+
+    tx.commit().await
+        .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "transaction_failed", "Could not commit logout."))?;
 
     Ok(Json(json!({ "status": "signed_out" })))
 }

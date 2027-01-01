@@ -163,6 +163,16 @@ for attempt in 1 2; do
   expect_status 401 "$api_url/api/v1/auth/login" "$temp_dir/login-preflight-failure-$attempt.json" \
     -X POST -H 'content-type: application/json' --data-binary "$wrong_login_payload"
 done
+unknown_login_payload='{"email":"missing-operator@example.invalid","password":"Definitely-Wrong-Password-2027!"}'
+expect_status 401 "$api_url/api/v1/auth/login" "$temp_dir/login-unknown-user.json" \
+  -X POST -H 'content-type: application/json' --data-binary "$unknown_login_payload"
+python3 - "$temp_dir/login-preflight-failure-1.json" "$temp_dir/login-unknown-user.json" <<'PY'
+import json, sys
+known = json.load(open(sys.argv[1], encoding="utf-8"))["error"]
+unknown = json.load(open(sys.argv[2], encoding="utf-8"))["error"]
+assert known["code"] == unknown["code"] == "invalid_credentials", (known, unknown)
+assert known["message"] == unknown["message"], (known, unknown)
+PY
 expect_status 200 "$api_url/api/v1/auth/login" "$temp_dir/login.json" \
   -X POST -H 'content-type: application/json' --data-binary "$login_payload"
 

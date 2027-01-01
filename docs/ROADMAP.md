@@ -29,12 +29,14 @@
 - [ ] Rebuild only on relevant SHA/component changes; reuse verified artifacts.
 
 ## Milestone 4 — independent component release management
-- [ ] Add immutable artifact storage and provenance keyed by digest.
-- [ ] Persist a release manifest per runtime release unit and configuration identity.
-- [ ] Promote an already-tested artifact without rebuilding it.
-- [ ] Update/restart only the declared Compose service(s) for the selected release unit.
-- [ ] Keep per-component history and previous known-good image digests.
-- [ ] Implement component-scoped rollback and post-rollback health checks.
+- [x] Add a restricted Rust host-side Docker broker with a fixed release-unit/service/Compose allow-list; the broker is code-complete but not installed on production hosts.
+- [x] Add a PostgreSQL release ledger, HMAC artifact-attestation contract, separate requester/approver checks, audit events and interrupted-operation reconciliation.
+- [x] Add service-scoped Compose promotion with immutable local Docker image IDs, health verification and automatic restoration on failed health checks.
+- [x] Add Console workflows for requesting promotion/rollback, approval/rejection and live-state reconciliation.
+- [x] Carry the complete production Compose overlay set in the component delivery metadata to preserve API runtime configuration.
+- [ ] Connect a trusted post-validation artifact attestor/build pipeline; PR jobs must never receive the attestation secret.
+- [ ] Install and configure the broker on redlab, then validate against a non-production service before production enablement.
+- [ ] Add a registry-backed OCI manifest digest path for portability across hosts; current image IDs are local Docker image identities.
 - [ ] Enforce migration compatibility, expand/contract policy, backup evidence and explicit approval for DB-affecting changes.
 
 ## Milestone 5 — operations maturity

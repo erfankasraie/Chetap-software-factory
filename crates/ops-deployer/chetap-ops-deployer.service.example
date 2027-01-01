@@ -1,0 +1,30 @@
+[Unit]
+Description=Chetap Ops restricted Docker release broker
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=chetap-ops-deployer
+Group=chetap-ops
+SupplementaryGroups=docker
+UMask=0007
+RuntimeDirectory=chetap-ops-deployer
+RuntimeDirectoryMode=0750
+StateDirectory=chetap-ops-deployer
+StateDirectoryMode=0750
+Environment=OPS_DEPLOYER_CONFIG=/etc/chetap-ops/deployer.toml
+ExecStart=/usr/local/bin/chetap-ops-deployer
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/run/chetap-ops-deployer /var/lib/chetap-ops-deployer
+
+[Install]
+WantedBy=multi-user.target

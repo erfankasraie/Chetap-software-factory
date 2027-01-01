@@ -36,7 +36,13 @@ services:
       OPS_GITHUB_APP_ID: ${OPS_GITHUB_APP_ID:-}
       OPS_GITHUB_INSTALLATION_ID: ${OPS_GITHUB_INSTALLATION_ID:-}
       OPS_GITHUB_PRIVATE_KEY_PATH: ${OPS_GITHUB_PRIVATE_KEY_PATH:-}
+      OPS_DEPLOYER_SOCKET: /run/chetap-ops-deployer/ops.sock
+      OPS_ARTIFACT_ATTESTATION_SECRET: ${OPS_ARTIFACT_ATTESTATION_SECRET:-}
       RUST_LOG: info
+    group_add:
+      - "${OPS_DEPLOYER_GID:-10001}"
+    volumes:
+      - "${OPS_DEPLOYER_SOCKET_DIR:-/run/chetap-ops-deployer}:/run/chetap-ops-deployer:ro"
     depends_on:
       postgres:
         condition: service_healthy

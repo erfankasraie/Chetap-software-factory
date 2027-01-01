@@ -11,5 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 chetap-factory-core = { path = "../factory-core" }
+chetap-factory-executor = { path = "../factory-executor" }
+chetap-factory-manifest = { path = "../factory-manifest" }
 clap = { version = "4", features = ["derive"] }
 directories = "6"

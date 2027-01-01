@@ -82,3 +82,14 @@ Provider credentials are never passed to untrusted repository build/test process
 ## Operational prerequisites
 
 Chetap must register and maintain the GitHub App and Cloudflare OAuth client, publish privacy/security details and callback configuration, and manage their public client IDs as build-time application configuration. The desktop binary must contain no provider client secret or private signing key.
+
+## Current implementation status
+
+The first Core slice now provides:
+- A provider-neutral connection record with typed GitHub/Cloudflare capabilities, granted scopes, selected resources, expiry, and explicit `pending_verification`, `connected`, and `needs_attention` states.
+- SQLite schema migration from version 1 to version 2 for provider connection metadata.
+- An OS credential-store interface and a `SystemCredentialStore` backed by the platform keychain/credential manager/Secret Service. There is no plaintext-file fallback.
+- Token-set serialization into the secure credential store, zeroization of temporary serialized buffers, and opaque credential references in SQLite.
+- Explicit return of replaced/removed credential references so callers can delete the old keychain entries during reconnect/disconnect.
+
+The OAuth HTTP exchanges, GitHub device polling, Cloudflare PKCE callback/token exchange, provider resource discovery, local-service endpoints, and Settings UI are not implemented yet. The Core storage primitives must not be presented as a working account connection until those pieces and provider verification are complete.

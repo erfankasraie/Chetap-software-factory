@@ -7,6 +7,7 @@ mod github;
 mod jobs;
 mod releases;
 mod repositories;
+mod repository_manifests;
 mod runners;
 
 pub use github::GitHubAppConfig;
@@ -47,6 +48,7 @@ pub fn app_with_github(
         .merge(auth::routes())
         .merge(agents::routes())
         .merge(repositories::routes())
+        .merge(repository_manifests::routes())
         .merge(component_api::routes())
         .merge(jobs::routes())
         .merge(runners::routes())
@@ -76,7 +78,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
     let database_ready = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM _sqlx_migrations
-            WHERE version = 8 AND success = true
+            WHERE version = 9 AND success = true
         )",
     )
     .fetch_one(&state.pool)
@@ -97,7 +99,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
             Json(json!({
                 "status": "not_ready",
                 "reason": "database_or_schema_unavailable",
-                "required": ["postgresql", "ops_core_migrations", "auth_security_github_component_catalog_and_release_control_migrations"]
+                "required": ["postgresql", "ops_core_migrations", "auth_security_github_component_catalog_release_control_and_repository_manifest_migrations"]
             })),
         )
     }
@@ -177,6 +179,7 @@ async fn system_overview(
         },
         "capabilities": {
             "repository_sync": state.github_app.is_some(),
+            "repository_manifest_discovery": state.github_app.is_some(),
             "ci_execution": false,
             "preview_provisioning": false,
             "release_artifact_registration": artifact_registration_enabled,

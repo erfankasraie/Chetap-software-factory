@@ -87,6 +87,7 @@ pub struct ImpactReleaseUnit {
     pub compose_files: Vec<String>,
     pub services: Vec<String>,
     pub compose_profiles: Vec<String>,
+    pub rollback_mode: String,
     pub changed_components: Vec<String>,
 }
 
@@ -749,6 +750,7 @@ pub fn calculate_impact(
                 compose_files: delivery.compose_files.clone(),
                 services: delivery.services.clone(),
                 compose_profiles: delivery.compose_profiles.clone(),
+                rollback_mode: delivery.rollback_mode.clone(),
                 changed_components: Vec::new(),
             });
         entry.changed_components.push(component.key.clone());
@@ -848,6 +850,7 @@ mod tests {
         assert_eq!(plan.release_units[0].release_unit, "mqtt-worker-runtime");
         assert_eq!(plan.release_units[0].services, vec!["mqtt-worker"]);
         assert_eq!(plan.release_units[0].artifact_key, "server-api-image");
+        assert!(!plan.release_units[0].rollback_mode.trim().is_empty());
     }
 
     #[test]

@@ -176,7 +176,7 @@ async fn github_status(
         "last_attempt_at": last_attempt_at,
         "last_success_at": last_success_at,
         "last_error_code": last_error_code,
-        "required_permissions": ["metadata:read"]
+        "required_permissions": ["metadata:read", "contents:read"]
     })))
 }
 

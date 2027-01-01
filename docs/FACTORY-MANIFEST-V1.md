@@ -14,6 +14,8 @@ The canonical discovery path is:
 
 Version 1 uses YAML 1.2 and the JSON Schema at `schemas/chetap-factory-manifest-v1.schema.json`. The document is identified by `schema_version: 1`.
 
+The Rust implementation lives in `crates/factory-manifest` and exposes a parser, semantic validator, dependency graph, cross-repository contract registry, workspace path validator and canonical digest API. It is a metadata engine only; it does not execute tools or contact GitHub.
+
 The Manifest is **declarative untrusted input**. It is not a script, a permission document, an execution sandbox or a deployment authorization.
 
 ## Ownership and trust boundaries
@@ -93,6 +95,8 @@ Triggers are repository-relative even when a component's `root` is a subdirector
 
 Each step contains an `id`, a registered `tool`, typed `inputs`, and optional `working_directory` and `timeout_seconds`.
 
+If `working_directory` is omitted, the component's `root` is used. When it is supplied, it is always repository-relative (not relative to the component root).
+
 The v1 schema recognizes these tool identifiers:
 
 | Tool | Typed inputs | Notes |
@@ -123,25 +127,43 @@ contracts:
       version: v1
 ```
 
-Contract IDs are stable names; versions use `vN`, `vN.M` or `vN.M.P`. Contract matching and compatibility are evaluated by the Factory across the connected repositories in its Contract Registry. A consumer declaration does not create access to another repository and does not guarantee compatibility.
+Contract IDs are stable names; versions use `vN`, `vN.M` or `vN.M.P`. The Rust Contract Registry compares exact versions in the connected repository set. It rejects missing providers, incompatible versions and ambiguous duplicate providers. Version compatibility ranges are deliberately not inferred in v1.
 
 A contract change can expand validation impact to consumers even when no consumer files changed. That expansion is validation-only; it does not automatically select consumer components for release.
 
-## Validation requirements
+## Rust API
 
-JSON Schema validation is necessary but not sufficient. The semantic validator must additionally:
+The `chetap-factory-manifest` crate exports:
 
-1. Reject duplicate component keys and duplicate step IDs within a component.
-2. Resolve every `depends_on` key, reject self-dependencies and reject dependency cycles.
-3. Resolve component roots and working directories against the exact checked-out tree; reject missing directories, absolute paths, parent traversal and symlink escapes.
-4. Parse and validate glob syntax, reject patterns that escape the repository and apply exclusions deterministically.
-5. Resolve contract providers/consumers in the approved Contract Registry and report missing or incompatible contracts without treating declarations as authorization.
-6. Verify every requested tool and every tool input against the active Tool Registry and repository trust policy.
-7. Enforce maximum Manifest size, YAML depth/node limits and parser restrictions before schema validation.
+- `Manifest::parse_yaml`: bounded YAML parsing and semantic validation; no file or network access.
+- `Manifest::validate` and `Manifest::dependency_graph`: identifier, tool-input, path-pattern, dependency-reference and cycle checks.
+- `DependencyGraph::topological_order`: dependency-first order.
+- `DependencyGraph::downstream_closure`: direct changes plus downstream validation consumers (not deployment targets).
+- `ContractRegistry::from_manifests`: cross-repository exact-version contract validation.
+- `validate_workspace`: checks roots, working directories and container build paths against an exact checkout, including symlink escape protection.
+- `resolve_workspace_match`: validates each concrete path returned by a future glob expansion before a runner receives it.
+- `Manifest::canonical_digest`: `sha256:` digest over RFC 8785 canonical JSON of the normalized typed Manifest.
+
+The parser rejects duplicate mapping keys, YAML anchors/aliases, merge keys, unsupported custom tags, null optional values, multiple documents and oversized/deep inputs. Unknown struct fields and unknown tool inputs are rejected. The parser does not resolve globs, access the filesystem or execute tools.
+
+The Tool Registry and execution authorization remain separate. A known tool identifier only means that its input shape is recognized by the Manifest engine; it does not mean the tool is enabled for a repository or commit.
+
+## Validation and workspace paths
+
+JSON Schema validation is necessary but not sufficient. The Rust semantic validator additionally:
+
+1. Rejects duplicate component keys and duplicate step IDs within a component.
+2. Resolves every `depends_on` key, rejects self-dependencies and rejects dependency cycles.
+3. Validates component roots, working directories and typed tool inputs.
+4. Parses glob syntax and rejects patterns that escape the repository.
+5. Resolves contract providers/consumers in the supplied connected-repository set.
+6. Applies parser budgets for input bytes, depth, nodes, events, anchors, aliases and documents.
+
+`validate_workspace` requires declared component roots, working directories, Dockerfiles and build contexts to exist in the exact workspace and remain inside its canonical root. The future executor must call `resolve_workspace_match` on every concrete glob result; lexical glob validation alone does not prove that a matched symlink stays inside the checkout.
 
 ## Safe YAML and commit binding
 
-The parser must use safe YAML 1.2 loading and reject duplicate mapping keys, custom tags, unsupported aliases/anchors, multiple YAML documents, invalid UTF-8 and oversized input. Parsing must not instantiate application objects or perform file/network access.
+The parser uses a safe YAML 1.2 deserializer with bounded input and parser work. It rejects duplicate keys, anchors/aliases, merge keys, unsupported custom tags, multiple documents, invalid field types and unknown fields. Include and property-interpolation features are not enabled. Parsing must not instantiate application objects or perform file/network access.
 
 Discovery and evaluation are bound to the exact full Git commit SHA being validated:
 
@@ -152,7 +174,7 @@ Discovery and evaluation are bound to the exact full Git commit SHA being valida
 5. Plan only the tools and profiles independently authorized by Factory policy.
 6. Execute in a dedicated, bounded workspace with no production secrets or host control sockets.
 
-For digest stability, convert the parsed YAML value to JSON and compute SHA-256 over RFC 8785 JSON Canonicalization Scheme bytes. Do not inject implicit defaults before canonicalization. Store both the Git blob SHA and canonical digest: they answer different questions (exact Git object versus parsed semantic content).
+For digest stability, convert the parsed Manifest to RFC 8785 JSON Canonicalization Scheme bytes and compute SHA-256. Optional absent fields remain absent; the implementation does not inject defaults before hashing. Store both the Git blob SHA and canonical digest: they answer different questions (exact Git object versus parsed semantic content).
 
 If a commit has no Manifest, the Factory must not silently borrow one from another branch or commit. Repository onboarding and any fallback validation behavior are explicit Factory policy decisions.
 
@@ -167,7 +189,14 @@ python -m pip install check-jsonschema==0.31.3
 bash scripts/test-factory-manifest-conformance.sh
 ```
 
-The suite validates the positive examples and verifies that intentionally invalid fixtures are rejected. Semantic graph/path/contract tests belong to the semantic validator and are not implied by JSON Schema conformance.
+Run the Rust engine tests with:
+
+```sh
+cargo test -p chetap-factory-manifest
+cargo clippy -p chetap-factory-manifest --all-targets -- -D warnings
+```
+
+The schema suite validates the positive examples and verifies that intentionally invalid fixtures are rejected. Rust tests cover semantic parsing, path constraints, dependency graphs, contract matching, canonical digests and workspace symlink boundaries.
 
 ## Versioning policy
 

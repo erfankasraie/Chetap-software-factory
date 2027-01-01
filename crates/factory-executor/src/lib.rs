@@ -784,8 +784,8 @@ fn apply_safe_environment(command: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ExecutionProfile, ExecutorError, LocalExecutor, PlannedStep, StepOutcome, expand_paths,
-        run_step,
+        ExecutionPlan, ExecutionProfile, ExecutorError, LocalExecutor, PlannedStep,
+        StepOutcome, expand_paths, run_step,
     };
     use chetap_factory_manifest::Manifest;
     use std::{
@@ -837,6 +837,27 @@ components:
                 .collect::<Vec<_>>(),
             vec!["test", "--package", "api", "--locked"]
         );
+    }
+
+    #[test]
+    fn execute_rejects_plans_without_explicit_approval() {
+        let plan = ExecutionPlan {
+            manifest_digest: "sha256:test".to_owned(),
+            component_key: "api".to_owned(),
+            component_name: "API".to_owned(),
+            profile: ExecutionProfile::Quick,
+            steps: vec![PlannedStep {
+                id: "must-not-run".to_owned(),
+                tool: chetap_factory_manifest::ToolKind::RustCargo,
+                program: "definitely-not-started".to_owned(),
+                arguments: Vec::new(),
+                working_directory: PathBuf::from("."),
+                timeout_seconds: 1,
+            }],
+        };
+
+        let result = LocalExecutor::default().execute(&plan, false);
+        assert!(matches!(result, Err(ExecutorError::ApprovalRequired)));
     }
 
     #[test]

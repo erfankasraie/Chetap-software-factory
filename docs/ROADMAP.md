@@ -1,68 +1,54 @@
 # Chetap Ops — Implementation Roadmap
 
-## Foundation — in review
-- [x] Establish product scope and architecture boundaries.
-- [x] Create the first RTL operations console shell.
-- [x] Bootstrap the Rust API and isolated Compose topology.
-- [x] Validate the real local Compose smoke test on redlab.
-- [x] Run the latest login-throttling + Rust Host Agent Compose smoke test on redlab (user-reported success, 2027-01-01).
-- [ ] Run the pull_request-triggered hosted quality workflow for the exact post-review branch head.
-- [ ] Commit and review npm and Cargo lockfiles.
+## Foundation — delivered / current follow-ups
+- [x] Establish product scope, architecture boundaries, Rust API and RTL Console.
+- [x] PostgreSQL persistence, operator authentication, RBAC, audit and telemetry Host Agent.
+- [x] Versioned Component Catalog, dependency graph, conservative changed-path analysis and Quick/Full declarations.
+- [x] Durable commit-pinned Job requests and Runner identity/lease protocol (protocol only; no command execution).
+- [x] Safe host deploy/update script for Chetap Ops itself (`scripts/deploy.sh`, PR #4).
+- [ ] Run current post-review smoke validation on redlab and complete GitHub App installation.
+- [ ] Commit/review npm and Cargo lockfiles.
 
-## Milestone 1 — persistence, identity and host inventory
-- [x] Add PostgreSQL schema for users, roles, sessions, hosts, agents, one-time enrolment tokens, repositories, components, jobs, attempts, and audit events.
-- [x] Seed the initial role vocabulary.
-- [x] Connect API readiness and inventory counts to PostgreSQL.
-- [x] Implement one-time Owner bootstrap, Argon2 password login, normalized-identity login throttling, hashed session tokens, logout/revocation, and authenticated identity.
-- [x] Implement one-time Host Agent enrollment and Ed25519-signed sequence-protected heartbeat protocol.
-- [x] Connect the Console to authenticated API sessions, live host inventory, and optional read-only GitHub repository metadata; keep Preview/Release data disconnected.
-- [x] Expose a role-gated, read-only Audit API and render allow-listed recent events in the authenticated Console.
-- [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
-- [x] Run the expanded GitHub-inventory + Host Agent Compose smoke test on redlab (user-reported success before Component Catalog expansion, 2027-01-01).
-- [x] User-reported successful isolated Compose smoke test for Component Catalog + Job lifecycle + Runner enrollment/Claim/Lease/revoke on redlab (2027-01-01; before final review hardening).
-- [ ] Run the pull_request-triggered hosted quality workflow for the exact post-review branch head.
-- [x] Implement optional GitHub App authentication, bounded read-only installation repository sync, PostgreSQL inventory reconciliation, Audit event, and authenticated Console inventory page.
-- [ ] Install/configure the GitHub App with Metadata: Read-only and validate a real installation sync.
+## Milestone 2 — resource-aware local validation
+- [x] Separate test impact from direct release impact in the component model.
+- [x] Declare release-unit, shared-artifact, Compose service and release-path metadata for Chetap Print runtime components.
+- [ ] Add PR discovery and exact head-SHA verification through the selected GitHub App.
+- [ ] Implement a single local Executor service on the Chetap Ops host; default to one heavy job.
+- [ ] Execute reviewed component Quick/Full profiles locally; no full sandbox, VM-per-PR or Kubernetes.
+- [ ] Add systemd/cgroup CPU, RAM, disk, PID, IO and timeout budgets.
+- [ ] Reuse Git mirrors, Cargo/npm/Python caches and BuildKit cache; report downloads/cache hit rate.
+- [ ] Add cancellation, durable result summaries, bounded retries and GitHub Check reporting.
+- [ ] Add a trust gate: only explicitly selected first-party repositories/PRs; never untrusted forks or production secrets.
 
-## Milestone 2 — CI execution plane
-- [x] Add a versioned component manifest and persisted dependency graph for Chetap Print Server and Client.
-- [x] Add conservative changed-path impact analysis, downstream dependency expansion, Full fallback for unknown paths, and explicit manual hardware gates.
-- [x] Define declarative Quick/Full profiles and reviewed build targets without enabling execution.
-- [x] Persist commit-pinned validation requests with idempotency, requester-scoped visibility, cancellation, bounded retries, Audit events, and attempt/lease schema.
-- [x] Add independent Ed25519 Runner identities, single-use enrollment, signed replay-protected heartbeats, atomic Job claim, per-Runner capacity limits, drain-aware state, lease renewal/completion, deadlock-safe expiry recovery, revocation, and audit. (Protocol/API only; no Runner process or command execution.)
-- [ ] Implement and provision the Runner process with CPU, memory, storage, and network quotas; run it without host Docker socket or privileged host access.
-- [ ] Enforce Quick/Full/Integration test profiles on isolated runners.
-- [ ] GitHub Check Runs and commit-pinned result reporting.
-- [ ] Local OCI registry, BuildKit cache, dependency cache, and bandwidth reporting.
+## Milestone 3 — selected PR Preview
+- [ ] Select an individual PR and pin preview to an exact immutable SHA.
+- [ ] Build only direct release units requested for preview; keep downstream-only test consumers out of deploy targets.
+- [ ] Support component-specific preview environment values with secret masking and no production secret inheritance.
+- [ ] Start only selected Compose service(s); combine components only where contract compatibility requires it.
+- [ ] Add logs, test evidence, resource usage, expiry, stop/sleep and cleanup.
+- [ ] Rebuild only on relevant SHA/component changes; reuse verified artifacts.
 
-## Milestone 3 — Preview & Review Center
-- [ ] PR discovery and immutable SHA pinning.
-- [x] Component impact analysis from the versioned catalog.
-- [ ] Combined-preview decision across affected components.
-- [ ] Isolated runtime and test-only data.
-- [ ] Cloudflare Tunnel route, DNS, Access application, and policy lifecycle.
-- [ ] Logs, build evidence, resource usage, expiry, sleep, and cleanup.
-- [ ] Rebuild on commit update and approval invalidation.
-- [ ] Mobile review, visual regression, and review notes.
-
-## Milestone 4 — release management
-- [ ] Immutable artifact registry and provenance.
-- [ ] Release manifest and environment promotion.
-- [ ] Preflight approvals and post-deploy smoke tests.
-- [ ] Safe rollback for application artifacts/configuration.
-- [ ] Migration compatibility and backup safeguards.
+## Milestone 4 — independent component release management
+- [ ] Add immutable artifact storage and provenance keyed by digest.
+- [ ] Persist a release manifest per runtime release unit and configuration identity.
+- [ ] Promote an already-tested artifact without rebuilding it.
+- [ ] Update/restart only the declared Compose service(s) for the selected release unit.
+- [ ] Keep per-component history and previous known-good image digests.
+- [ ] Implement component-scoped rollback and post-rollback health checks.
+- [ ] Enforce migration compatibility, expand/contract policy, backup evidence and explicit approval for DB-affecting changes.
 
 ## Milestone 5 — operations maturity
 - [ ] Backup inventory and restore drills.
 - [ ] Host maintenance and workload draining.
 - [ ] Notifications and scheduled maintenance.
 - [ ] Dependency-aware service health and incident timeline.
-- [ ] Capacity planning, cache policies, and bandwidth budgets.
+- [ ] Capacity planning, cache eviction and bandwidth budgets.
 
 ## Release gates
-- Never ship live-looking fake telemetry.
-- No preview without enforced Access and network isolation.
-- No production deployment from an untrusted fork PR.
-- No privileged host action without typed authorization and audit.
-- No release without immutable artifact references and rollback assessment.
-- A green health endpoint is not proof that the system is operational.
+- A test dependency is not automatically a production deployment target.
+- No release from an unverified commit SHA or untrusted fork PR.
+- No PR process receives production secrets or application data.
+- No Docker socket is mounted into the Console or API.
+- No promotion without immutable artifact identity, preflight, approval and audit.
+- Rollback is service-scoped; database rollback is a separate recovery workflow.
+- Missing telemetry means unknown, never healthy.

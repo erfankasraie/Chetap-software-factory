@@ -34,10 +34,28 @@ pub struct ComponentSpec {
     pub kind: String,
     pub operational_status: String,
     pub trigger_paths: Vec<String>,
+    #[serde(default)]
+    pub exclude_paths: Vec<String>,
+    #[serde(default)]
+    pub delivery: Option<DeliverySpec>,
     pub depends_on: Vec<String>,
     pub build: Vec<CommandSpec>,
     pub profiles: HashMap<String, Vec<CommandSpec>>,
     pub manual_gates: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DeliverySpec {
+    pub release_unit: String,
+    pub artifact_key: String,
+    pub strategy: String,
+    pub compose_files: Vec<String>,
+    pub services: Vec<String>,
+    #[serde(default)]
+    pub compose_profiles: Vec<String>,
+    pub release_paths: Vec<String>,
+    pub rollback_mode: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -58,6 +76,18 @@ pub struct ImpactComponent {
     pub recommended_profile: String,
     pub manual: bool,
     pub manual_gates: Vec<String>,
+    pub delivery: Option<DeliverySpec>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ImpactReleaseUnit {
+    pub release_unit: String,
+    pub artifact_key: String,
+    pub strategy: String,
+    pub compose_files: Vec<String>,
+    pub services: Vec<String>,
+    pub compose_profiles: Vec<String>,
+    pub changed_components: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -71,6 +101,7 @@ pub struct ImpactPlan {
     pub recommended_profile: String,
     pub affected_components: Vec<ImpactComponent>,
     pub required_components: Vec<ImpactComponent>,
+    pub release_units: Vec<ImpactReleaseUnit>,
     pub manual_gates: Vec<String>,
 }
 
@@ -114,7 +145,7 @@ fn valid_repository_full_name(value: &str) -> bool {
 }
 
 pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
-    if manifest.schema_version != 1 {
+    if manifest.schema_version != 2 {
         return Err("Unsupported component manifest schema version.".to_owned());
     }
     if !valid_key(&manifest.product_key)
@@ -180,6 +211,15 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
                     .trigger_paths
                     .iter()
                     .any(|pattern| !valid_trigger_pattern(pattern))
+                || component.exclude_paths.len() > 200
+                || component
+                    .exclude_paths
+                    .iter()
+                    .any(|pattern| !valid_trigger_pattern(pattern))
+                || component
+                    .delivery
+                    .as_ref()
+                    .is_some_and(|delivery| !valid_delivery(delivery))
                 || component.depends_on.len() > 30
                 || component.build.len() > 20
                 || component.profiles.len() > 8
@@ -238,6 +278,22 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
         }
     }
 
+    let mut release_targets: HashMap<String, DeliverySpec> = HashMap::new();
+    for component in components.values() {
+        if let Some(delivery) = &component.delivery {
+            if let Some(previous) = release_targets.get(&delivery.release_unit) {
+                if !same_release_target(previous, delivery) {
+                    return Err(format!(
+                        "Release unit '{}' has inconsistent runtime target metadata.",
+                        delivery.release_unit
+                    ));
+                }
+            } else {
+                release_targets.insert(delivery.release_unit.clone(), delivery.clone());
+            }
+        }
+    }
+
     let mut graph: HashMap<String, Vec<String>> = HashMap::new();
     for component in components.values() {
         let mut unique_dependencies = HashSet::new();
@@ -257,6 +313,43 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
 
     topological_order(&graph)?;
     Ok(())
+}
+
+fn valid_delivery(delivery: &DeliverySpec) -> bool {
+    let unique_paths = |paths: &[String], max: usize, allow_empty: bool| {
+        (allow_empty || !paths.is_empty())
+            && paths.len() <= max
+            && paths.iter().all(|path| valid_trigger_pattern(path))
+            && paths.iter().collect::<HashSet<_>>().len() == paths.len()
+    };
+    let unique_keys = |values: &[String], max: usize, allow_empty: bool| {
+        (allow_empty || !values.is_empty())
+            && values.len() <= max
+            && values.iter().all(|value| valid_key(value))
+            && values.iter().collect::<HashSet<_>>().len() == values.len()
+    };
+    valid_key(&delivery.release_unit)
+        && valid_key(&delivery.artifact_key)
+        && delivery.strategy == "compose_service"
+        && delivery.rollback_mode == "image_digest"
+        && unique_paths(&delivery.compose_files, 8, false)
+        && delivery
+            .compose_files
+            .iter()
+            .all(|path| path.ends_with(".yml") || path.ends_with(".yaml"))
+        && unique_keys(&delivery.services, 8, false)
+        && unique_keys(&delivery.compose_profiles, 8, true)
+        && unique_paths(&delivery.release_paths, 200, false)
+}
+
+fn same_release_target(left: &DeliverySpec, right: &DeliverySpec) -> bool {
+    left.release_unit == right.release_unit
+        && left.artifact_key == right.artifact_key
+        && left.strategy == right.strategy
+        && left.compose_files == right.compose_files
+        && left.services == right.services
+        && left.compose_profiles == right.compose_profiles
+        && left.rollback_mode == right.rollback_mode
 }
 
 fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), String> {
@@ -486,7 +579,12 @@ pub fn calculate_impact(
         let mut matched = false;
         for component in &repository.components {
             for pattern in &component.trigger_paths {
-                if path_matches(pattern, path) {
+                if path_matches(pattern, path)
+                    && !component
+                        .exclude_paths
+                        .iter()
+                        .any(|excluded| path_matches(excluded, path))
+                {
                     direct.insert(component.key.clone());
                     matched = true;
                     if pattern == "*" || component.kind == "manual_acceptance" {
@@ -608,6 +706,7 @@ pub fn calculate_impact(
                 recommended_profile: profile.to_owned(),
                 manual,
                 manual_gates: component.manual_gates.clone(),
+                delivery: component.delivery.clone(),
             }
         })
     };
@@ -622,6 +721,44 @@ pub fn calculate_impact(
         .filter(|key| required.contains(*key))
         .filter_map(|key| describe(key, true))
         .collect::<Vec<_>>();
+
+    // Downstream dependency expansion is validation-only. Only direct source changes
+    // matching release_paths may select production release units.
+    let mut release_units_by_key: HashMap<String, ImpactReleaseUnit> = HashMap::new();
+    for component_key in &matched_components {
+        let Some(component) = all_components.get(component_key) else {
+            continue;
+        };
+        let Some(delivery) = component.delivery.as_ref() else {
+            continue;
+        };
+        if !changed_paths.iter().any(|path| {
+            delivery
+                .release_paths
+                .iter()
+                .any(|pattern| path_matches(pattern, path))
+        }) {
+            continue;
+        }
+        let entry = release_units_by_key
+            .entry(delivery.release_unit.clone())
+            .or_insert_with(|| ImpactReleaseUnit {
+                release_unit: delivery.release_unit.clone(),
+                artifact_key: delivery.artifact_key.clone(),
+                strategy: delivery.strategy.clone(),
+                compose_files: delivery.compose_files.clone(),
+                services: delivery.services.clone(),
+                compose_profiles: delivery.compose_profiles.clone(),
+                changed_components: Vec::new(),
+            });
+        entry.changed_components.push(component.key.clone());
+    }
+    let mut release_units = release_units_by_key.into_values().collect::<Vec<_>>();
+    for unit in &mut release_units {
+        unit.changed_components.sort();
+        unit.changed_components.dedup();
+    }
+    release_units.sort_by(|left, right| left.release_unit.cmp(&right.release_unit));
 
     let mut manual_gates = affected_components
         .iter()
@@ -646,6 +783,7 @@ pub fn calculate_impact(
         recommended_profile: selected_profile.to_owned(),
         affected_components,
         required_components,
+        release_units,
         manual_gates,
     })
 }
@@ -660,7 +798,7 @@ mod tests {
     #[test]
     fn built_in_manifest_has_unique_components_and_acyclic_dependencies() {
         let manifest = builtin_manifest().expect("built-in component manifest should validate");
-        assert_eq!(manifest.schema_version, 1);
+        assert_eq!(manifest.schema_version, 2);
         assert!(manifest.repositories.len() >= 2);
         assert!(
             manifest
@@ -690,6 +828,203 @@ mod tests {
         assert!(!safe_relative_path("../secret"));
         assert!(!safe_relative_path("/etc/passwd"));
         assert!(!safe_relative_path("rust\\\\..\\\\secrets"));
+    }
+
+    #[test]
+    fn mqtt_worker_change_selects_only_its_runtime_release_unit() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/workers/mqtt_runtime.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-mqtt-worker".to_owned())
+        );
+        assert!(!plan.matched_components.contains(&"server-api".to_owned()));
+        assert_eq!(plan.release_units.len(), 1);
+        assert_eq!(plan.release_units[0].release_unit, "mqtt-worker-runtime");
+        assert_eq!(plan.release_units[0].services, vec!["mqtt-worker"]);
+        assert_eq!(plan.release_units[0].artifact_key, "server-api-image");
+    }
+
+    #[test]
+    fn conversion_worker_change_selects_only_conversion_runtime() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/workers/conversion_queue.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-conversion-worker".to_owned())
+        );
+        assert!(!plan.matched_components.contains(&"server-api".to_owned()));
+        assert_eq!(plan.release_units.len(), 1);
+        assert_eq!(
+            plan.release_units[0].release_unit,
+            "conversion-worker-runtime"
+        );
+        assert_eq!(plan.release_units[0].services, vec!["conversion-worker"]);
+    }
+
+    #[test]
+    fn mqtt_test_only_change_runs_worker_tests_without_releasing_runtime() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["tests/test_mqtt_runtime.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-mqtt-worker".to_owned())
+        );
+        assert!(plan.release_units.is_empty());
+    }
+
+    #[test]
+    fn mqtt_authorization_changes_release_api_but_only_expand_worker_test_impact() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/services/mqtt_authorization.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(plan.matched_components.contains(&"server-api".to_owned()));
+        assert!(
+            !plan
+                .matched_components
+                .contains(&"server-mqtt-worker".to_owned())
+        );
+        assert!(
+            plan.affected_components
+                .iter()
+                .any(|item| item.key == "server-mqtt-worker")
+        );
+        assert_eq!(
+            plan.release_units
+                .iter()
+                .map(|item| item.release_unit.as_str())
+                .collect::<Vec<_>>(),
+            vec!["server-api-runtime"]
+        );
+    }
+
+    #[test]
+    fn mqtt_inbound_consumer_change_selects_only_mqtt_runtime() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/services/mqtt_inbound_consumer.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-mqtt-worker".to_owned())
+        );
+        assert!(!plan.matched_components.contains(&"server-api".to_owned()));
+        assert_eq!(
+            plan.release_units
+                .iter()
+                .map(|item| item.release_unit.as_str())
+                .collect::<Vec<_>>(),
+            vec!["mqtt-worker-runtime"]
+        );
+    }
+
+    #[test]
+    fn admin_ui_change_releases_shared_api_runtime_service() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["admin/frontend/src/main.tsx".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-admin-ui".to_owned())
+        );
+        assert_eq!(plan.release_units.len(), 1);
+        assert_eq!(plan.release_units[0].release_unit, "server-api-runtime");
+        assert_eq!(plan.release_units[0].services, vec!["api"]);
+    }
+
+    #[test]
+    fn api_change_expands_test_impact_without_promoting_downstream_services() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/api/v1/customer_orders.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.affected_components
+                .iter()
+                .any(|item| item.key == "server-customer-portal")
+        );
+        assert_eq!(
+            plan.release_units
+                .iter()
+                .map(|item| item.release_unit.as_str())
+                .collect::<Vec<_>>(),
+            vec!["server-api-runtime"]
+        );
+    }
+
+    #[test]
+    fn conversion_worker_test_change_runs_only_conversion_validation() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["tests/test_conversion_queue.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(
+            plan.matched_components
+                .contains(&"server-conversion-worker".to_owned())
+        );
+        assert!(!plan.matched_components.contains(&"server-api".to_owned()));
+        assert!(plan.release_units.is_empty());
+    }
+
+    #[test]
+    fn mqtt_worker_test_change_does_not_select_api_tests_or_release() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["tests/test_mqtt_runtime.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert_eq!(
+            plan.matched_components,
+            vec!["server-mqtt-worker".to_owned()]
+        );
+        assert!(plan.release_units.is_empty());
+    }
+
+    #[test]
+    fn test_only_file_changes_do_not_create_a_runtime_release_unit() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["tests/test_auth.py".to_owned()],
+        )
+        .expect("impact should calculate");
+        assert!(plan.matched_components.contains(&"server-api".to_owned()));
+        assert!(plan.release_units.is_empty());
     }
 
     #[test]

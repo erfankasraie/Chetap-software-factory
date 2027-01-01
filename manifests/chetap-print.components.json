@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "manifest_version": "2027.01.01.5",
+  "schema_version": 2,
+  "manifest_version": "2027.01.01.7",
   "product_key": "chetap-print",
   "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
   "repositories": [
@@ -12,7 +12,7 @@
         {
           "key": "server-api",
           "name": "Server API and control plane",
-          "description": "FastAPI application, migrations, runtime dependencies and API test suite. New implementation in this product repository follows its Rust-first migration rules.",
+          "description": "FastAPI runtime image including the embedded Admin UI bundle. Runtime delivery unit: Compose service api; downstream test impact does not automatically release consumers.",
           "root_path": ".",
           "kind": "service",
           "operational_status": "production_service",
@@ -24,7 +24,8 @@
             "alembic.ini",
             "Dockerfile",
             "wheelhouse/",
-            "deploy/"
+            "deploy/",
+            "compose.production.yml"
           ],
           "depends_on": [
             "server-admin-ui"
@@ -114,12 +115,53 @@
               }
             ]
           },
-          "manual_gates": []
+          "manual_gates": [],
+          "exclude_paths": [
+            "app/workers/conversion_queue.py",
+            "app/workers/convert_upload.py",
+            "app/workers/mqtt_runtime.py",
+            "deploy/compose.conversion-worker.yml",
+            "deploy/compose.mqtt-runtime.yml",
+            "deploy/docker-compose.emqx.yml",
+            "deploy/compose.release-builder.yml",
+            "deploy/compose.object-storage.yml",
+            "app/services/mqtt_inbound_consumer.py",
+            "app/services/mqtt_outbox_worker.py",
+            "tests/test_mqtt_runtime.py",
+            "tests/test_mqtt_inbound_consumer.py",
+            "tests/test_mqtt_kickout_worker.py",
+            "tests/test_mqtt_outbox_worker.py",
+            "tests/test_mqtt_postgres_integration.py",
+            "tests/test_mqtt_topics.py",
+            "tests/test_conversion_queue.py"
+          ],
+          "delivery": {
+            "release_unit": "server-api-runtime",
+            "artifact_key": "server-api-image",
+            "strategy": "compose_service",
+            "compose_files": [
+              "compose.production.yml"
+            ],
+            "services": [
+              "api"
+            ],
+            "compose_profiles": [],
+            "release_paths": [
+              "app/",
+              "migrations/",
+              "pyproject.toml",
+              "alembic.ini",
+              "Dockerfile",
+              "wheelhouse/",
+              "compose.production.yml"
+            ],
+            "rollback_mode": "image_digest"
+          }
         },
         {
           "key": "server-admin-ui",
           "name": "Admin UI bundle",
-          "description": "React/Vite admin application built into the API image by the root Dockerfile.",
+          "description": "React/Vite Admin UI compiled into the Server API image; it shares the api runtime release unit and is never restarted as an independent container.",
           "root_path": "admin/frontend",
           "kind": "embedded_frontend",
           "operational_status": "embedded_in_api_image",
@@ -127,7 +169,8 @@
             "admin/frontend/",
             "package.json",
             "package-lock.json",
-            "Dockerfile"
+            "Dockerfile",
+            "compose.production.yml"
           ],
           "depends_on": [],
           "build": [
@@ -175,7 +218,27 @@
               }
             ]
           },
-          "manual_gates": []
+          "manual_gates": [],
+          "delivery": {
+            "release_unit": "server-api-runtime",
+            "artifact_key": "server-api-image",
+            "strategy": "compose_service",
+            "compose_files": [
+              "compose.production.yml"
+            ],
+            "services": [
+              "api"
+            ],
+            "compose_profiles": [],
+            "release_paths": [
+              "admin/frontend/",
+              "package.json",
+              "package-lock.json",
+              "Dockerfile",
+              "compose.production.yml"
+            ],
+            "rollback_mode": "image_digest"
+          }
         },
         {
           "key": "server-customer-portal",
@@ -185,7 +248,8 @@
           "kind": "web_application",
           "operational_status": "production_service",
           "trigger_paths": [
-            "customer-portal/"
+            "customer-portal/",
+            "compose.production.yml"
           ],
           "depends_on": [
             "server-api"
@@ -269,12 +333,29 @@
               }
             ]
           },
-          "manual_gates": []
+          "manual_gates": [],
+          "delivery": {
+            "release_unit": "customer-portal-runtime",
+            "artifact_key": "customer-portal-image",
+            "strategy": "compose_service",
+            "compose_files": [
+              "compose.production.yml"
+            ],
+            "services": [
+              "customer-portal"
+            ],
+            "compose_profiles": [],
+            "release_paths": [
+              "customer-portal/",
+              "compose.production.yml"
+            ],
+            "rollback_mode": "image_digest"
+          }
         },
         {
           "key": "server-conversion-worker",
           "name": "Document conversion worker image",
-          "description": "Separate Python 3.12 image using the server application package and conversion extras. The current compose.production.yml does not declare this image as a service.",
+          "description": "Separate conversion queue consumer enabled through the conversion Compose overlay/profile. Its release target is only conversion-worker; runtime enablement remains an explicit prerequisite.",
           "root_path": ".",
           "kind": "support_image",
           "operational_status": "image_target_not_declared_in_production_compose",
@@ -282,9 +363,19 @@
             "Dockerfile.conversion-worker",
             "app/workers/conversion_queue.py",
             "app/workers/convert_upload.py",
-            "app/services/",
             "wheelhouse/",
-            "pyproject.toml"
+            "pyproject.toml",
+            "deploy/compose.conversion-worker.yml",
+            "compose.production.yml",
+            "app/core/config.py",
+            "app/db/",
+            "app/models/",
+            "app/storage/local_disk.py",
+            "app/services/document_conversion.py",
+            "app/services/file_types.py",
+            "app/services/document_quality.py",
+            "app/services/telemetry.py",
+            "tests/test_conversion_queue.py"
           ],
           "depends_on": [
             "server-api"
@@ -336,20 +427,179 @@
               }
             ]
           },
-          "manual_gates": []
+          "manual_gates": [],
+          "delivery": {
+            "release_unit": "conversion-worker-runtime",
+            "artifact_key": "server-conversion-image",
+            "strategy": "compose_service",
+            "compose_files": [
+              "compose.production.yml",
+              "deploy/compose.conversion-worker.yml"
+            ],
+            "services": [
+              "conversion-worker"
+            ],
+            "compose_profiles": [
+              "conversion"
+            ],
+            "release_paths": [
+              "Dockerfile.conversion-worker",
+              "app/workers/conversion_queue.py",
+              "app/workers/convert_upload.py",
+              "wheelhouse/",
+              "pyproject.toml",
+              "deploy/compose.conversion-worker.yml",
+              "compose.production.yml",
+              "app/core/config.py",
+              "app/db/",
+              "app/models/",
+              "app/storage/local_disk.py",
+              "app/services/document_conversion.py",
+              "app/services/file_types.py",
+              "app/services/document_quality.py",
+              "app/services/telemetry.py"
+            ],
+            "rollback_mode": "image_digest"
+          }
+        },
+        {
+          "key": "server-mqtt-worker",
+          "name": "MQTT runtime worker",
+          "description": "Dedicated MQTT consumer/publisher process using the shared server API image, with its own Compose service and runtime lifecycle.",
+          "root_path": ".",
+          "kind": "support_service",
+          "operational_status": "production_service",
+          "trigger_paths": [
+            "Dockerfile",
+            "app/workers/mqtt_runtime.py",
+            "app/services/mqtt_inbound_consumer.py",
+            "app/services/mqtt_kickout_queue.py",
+            "app/services/mqtt_outbox_worker.py",
+            "deploy/compose.mqtt-runtime.yml",
+            "deploy/docker-compose.emqx.yml",
+            "compose.production.yml",
+            "app/core/config.py",
+            "app/db/",
+            "app/models/",
+            "pyproject.toml",
+            "wheelhouse/",
+            "tests/test_mqtt_runtime.py",
+            "tests/test_mqtt_inbound_consumer.py",
+            "tests/test_mqtt_kickout_worker.py",
+            "tests/test_mqtt_outbox_worker.py",
+            "tests/test_mqtt_postgres_integration.py",
+            "tests/test_mqtt_topics.py"
+          ],
+          "exclude_paths": [],
+          "depends_on": [
+            "server-api"
+          ],
+          "build": [
+            {
+              "cwd": ".",
+              "argv": [
+                "docker",
+                "build",
+                "--file",
+                "Dockerfile",
+                "--tag",
+                "chetap-print-server-api:ci",
+                "."
+              ],
+              "timeout_seconds": 1800
+            }
+          ],
+          "profiles": {
+            "quick": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "tests/test_mqtt_runtime.py",
+                  "tests/test_mqtt_inbound_consumer.py",
+                  "tests/test_mqtt_outbox_worker.py",
+                  "tests/test_mqtt_kickout_worker.py"
+                ],
+                "timeout_seconds": 900
+              }
+            ],
+            "full": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "python3",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "-ra",
+                  "tests/test_mqtt_acl.py",
+                  "tests/test_mqtt_authorization.py",
+                  "tests/test_mqtt_certificate_crl.py",
+                  "tests/test_mqtt_certificate_issuer.py",
+                  "tests/test_mqtt_command_flow.py",
+                  "tests/test_mqtt_inbound_consumer.py",
+                  "tests/test_mqtt_kickout_worker.py",
+                  "tests/test_mqtt_outbox_worker.py",
+                  "tests/test_mqtt_postgres_integration.py",
+                  "tests/test_mqtt_runtime.py",
+                  "tests/test_mqtt_service_ack.py",
+                  "tests/test_mqtt_topics.py"
+                ],
+                "timeout_seconds": 1800
+              }
+            ]
+          },
+          "manual_gates": [],
+          "delivery": {
+            "release_unit": "mqtt-worker-runtime",
+            "artifact_key": "server-api-image",
+            "strategy": "compose_service",
+            "compose_files": [
+              "compose.production.yml",
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml"
+            ],
+            "services": [
+              "mqtt-worker"
+            ],
+            "compose_profiles": [],
+            "release_paths": [
+              "Dockerfile",
+              "app/workers/mqtt_runtime.py",
+              "app/services/mqtt_inbound_consumer.py",
+              "app/services/mqtt_kickout_queue.py",
+              "app/services/mqtt_outbox_worker.py",
+              "deploy/compose.mqtt-runtime.yml",
+              "deploy/docker-compose.emqx.yml",
+              "compose.production.yml",
+              "app/core/config.py",
+              "app/db/",
+              "app/models/",
+              "pyproject.toml",
+              "wheelhouse/"
+            ],
+            "rollback_mode": "image_digest"
+          }
         },
         {
           "key": "server-release-builder",
           "name": "Release builder",
-          "description": "Supporting release-builder image and test suite. API configuration references this service by RELEASE_BUILDER_URL; deployment topology must be confirmed before scheduling it.",
+          "description": "Release-builder runtime declared in the object-storage and release-builder Compose overlays. Its service can be restarted independently from the API.",
           "root_path": "release-builder",
           "kind": "support_service",
           "operational_status": "supporting_image_deployment_unverified",
           "trigger_paths": [
-            "release-builder/"
+            "release-builder/",
+            "deploy/compose.release-builder.yml",
+            "deploy/compose.object-storage.yml",
+            "compose.production.yml"
           ],
           "depends_on": [
-            "server-api"
+            "server-api",
+            "server-release-signer"
           ],
           "build": [
             {
@@ -398,17 +648,41 @@
               }
             ]
           },
-          "manual_gates": []
+          "manual_gates": [],
+          "delivery": {
+            "release_unit": "release-builder-runtime",
+            "artifact_key": "release-builder-image",
+            "strategy": "compose_service",
+            "compose_files": [
+              "compose.production.yml",
+              "deploy/compose.object-storage.yml",
+              "deploy/compose.release-builder.yml"
+            ],
+            "services": [
+              "release-builder"
+            ],
+            "compose_profiles": [],
+            "release_paths": [
+              "release-builder/",
+              "deploy/compose.release-builder.yml",
+              "deploy/compose.object-storage.yml",
+              "compose.production.yml"
+            ],
+            "rollback_mode": "image_digest"
+          }
         },
         {
           "key": "server-release-signer",
           "name": "Release signer",
-          "description": "Supporting release-signing image. Its production deployment and invocation relationship are not yet declared in compose.production.yml.",
+          "description": "Release-signing runtime declared in the release-builder Compose overlay; it has a separate image and service lifecycle from the builder.",
           "root_path": "release-signer",
           "kind": "support_service",
           "operational_status": "supporting_image_deployment_unverified",
           "trigger_paths": [
-            "release-signer/"
+            "release-signer/",
+            "deploy/compose.release-builder.yml",
+            "deploy/compose.object-storage.yml",
+            "compose.production.yml"
           ],
           "depends_on": [],
           "build": [
@@ -458,7 +732,28 @@
               }
             ]
           },
-          "manual_gates": []
+          "manual_gates": [],
+          "delivery": {
+            "release_unit": "release-signer-runtime",
+            "artifact_key": "release-signer-image",
+            "strategy": "compose_service",
+            "compose_files": [
+              "compose.production.yml",
+              "deploy/compose.object-storage.yml",
+              "deploy/compose.release-builder.yml"
+            ],
+            "services": [
+              "release-signer"
+            ],
+            "compose_profiles": [],
+            "release_paths": [
+              "release-signer/",
+              "deploy/compose.release-builder.yml",
+              "deploy/compose.object-storage.yml",
+              "compose.production.yml"
+            ],
+            "rollback_mode": "image_digest"
+          }
         },
         {
           "key": "server-physical-harness",

@@ -1,6 +1,7 @@
 use std::{
     env, fs,
     path::Path,
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -28,7 +29,7 @@ fn inventory_within_limit(current: usize, incoming: usize) -> bool {
 pub struct GitHubAppConfig {
     app_id: u64,
     installation_id: u64,
-    private_key_pem: Zeroizing<String>,
+    private_key_pem: Arc<Zeroizing<String>>,
 }
 
 impl GitHubAppConfig {
@@ -102,7 +103,7 @@ impl GitHubAppConfig {
             use std::os::unix::fs::PermissionsExt;
 
             let mode = metadata.permissions().mode() & 0o777;
-            if mode & 0o077 != 0 || mode & 0o400 == 0 {
+            if mode != 0o400 && mode != 0o600 {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
                     "GitHub App private-key file must be owner-readable and inaccessible to group/other users (0400 or 0600)",
@@ -128,7 +129,7 @@ impl GitHubAppConfig {
         Ok(Some(Self {
             app_id,
             installation_id,
-            private_key_pem,
+            private_key_pem: Arc::new(private_key_pem),
         }))
     }
 }

@@ -431,7 +431,10 @@ mod tests {
 
     #[test]
     fn response_output_is_bounded_without_splitting_utf8() {
-        let input = "م".repeat(MAX_RETURNED_OUTPUT_BYTES_PER_STREAM);
+        let input = format!(
+            "{}م",
+            "a".repeat(MAX_RETURNED_OUTPUT_BYTES_PER_STREAM - 1)
+        );
         let (output, truncated) = bound_output(input);
 
         assert!(truncated);

@@ -622,7 +622,11 @@ mod tests {
         let client = CloudflareOAuthClient::new(
             "public-client-id",
             "http://127.0.0.1:43821/oauth/cloudflare/callback",
-            vec!["user-details.read".to_owned(), "account-settings.read".to_owned(), "zone.read".to_owned()],
+            vec![
+                "user-details.read".to_owned(),
+                "account-settings.read".to_owned(),
+                "zone.read".to_owned(),
+            ],
         )
         .expect("client configuration");
         let transaction =
@@ -631,7 +635,11 @@ mod tests {
         let url = client
             .authorization_url(
                 &transaction,
-                &["user-details.read".to_owned(), "account-settings.read".to_owned(), "zone.read".to_owned()],
+                &[
+                    "user-details.read".to_owned(),
+                    "account-settings.read".to_owned(),
+                    "zone.read".to_owned(),
+                ],
             )
             .expect("authorization URL");
         let query = url.query_pairs().into_owned().collect::<HashMap<_, _>>();

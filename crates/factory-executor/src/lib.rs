@@ -129,21 +129,69 @@ pub enum ExecutorError {
 
 #[derive(Debug, Clone)]
 pub struct PlannedStep {
-    pub id: String,
-    pub tool: ToolKind,
-    pub program: String,
-    pub arguments: Vec<OsString>,
-    pub working_directory: PathBuf,
-    pub timeout_seconds: u32,
+    id: String,
+    tool: ToolKind,
+    program: String,
+    arguments: Vec<OsString>,
+    working_directory: PathBuf,
+    timeout_seconds: u32,
+}
+
+impl PlannedStep {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn tool(&self) -> ToolKind {
+        self.tool
+    }
+
+    pub fn program(&self) -> &str {
+        &self.program
+    }
+
+    pub fn arguments(&self) -> &[OsString] {
+        &self.arguments
+    }
+
+    pub fn working_directory(&self) -> &Path {
+        &self.working_directory
+    }
+
+    pub fn timeout_seconds(&self) -> u32 {
+        self.timeout_seconds
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct ExecutionPlan {
-    pub manifest_digest: String,
-    pub component_key: String,
-    pub component_name: String,
-    pub profile: ExecutionProfile,
-    pub steps: Vec<PlannedStep>,
+    manifest_digest: String,
+    component_key: String,
+    component_name: String,
+    profile: ExecutionProfile,
+    steps: Vec<PlannedStep>,
+}
+
+impl ExecutionPlan {
+    pub fn manifest_digest(&self) -> &str {
+        &self.manifest_digest
+    }
+
+    pub fn component_key(&self) -> &str {
+        &self.component_key
+    }
+
+    pub fn component_name(&self) -> &str {
+        &self.component_name
+    }
+
+    pub fn profile(&self) -> ExecutionProfile {
+        self.profile
+    }
+
+    pub fn steps(&self) -> &[PlannedStep] {
+        &self.steps
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

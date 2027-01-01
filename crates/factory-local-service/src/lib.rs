@@ -36,6 +36,7 @@ pub(crate) struct AppState {
     pub(crate) store: Arc<Mutex<LocalStore>>,
     pub(crate) credential_store: Arc<chetap_factory_core::SystemCredentialStore>,
     pub(crate) github: Option<GitHubAppClient>,
+    pub(crate) github_app_install_url: Option<String>,
     pub(crate) cloudflare: Option<CloudflareOAuthClient>,
     pub(crate) pending_github:
         Arc<Mutex<std::collections::HashMap<String, PendingGitHubDeviceFlow>>>,
@@ -81,6 +82,16 @@ pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
         .map(GitHubAppClient::new)
         .transpose()?;
 
+    let github_app_install_url = env::var("CHETAP_GITHUB_APP_SLUG")
+        .ok()
+        .filter(|slug| {
+            !slug.is_empty()
+                && slug.len() <= 100
+                && slug
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        })
+        .map(|slug| format!("https://github.com/apps/{slug}/installations/new"));
     let cloudflare = build_cloudflare_client(port)?;
     let allowed_origins = parse_allowed_origins(port);
     let cors_origins = allowed_origins
@@ -92,6 +103,7 @@ pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
         store: Arc::new(Mutex::new(store)),
         credential_store: Arc::new(chetap_factory_core::SystemCredentialStore),
         github,
+        github_app_install_url,
         cloudflare,
         pending_github: Arc::new(Mutex::new(std::collections::HashMap::new())),
         pending_cloudflare: Arc::new(Mutex::new(std::collections::HashMap::new())),

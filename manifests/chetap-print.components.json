@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "manifest_version": "2027.01.01.6",
+  "manifest_version": "2027.01.01.7",
   "product_key": "chetap-print",
   "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
   "repositories": [

@@ -851,6 +851,41 @@ mod tests {
     }
 
     #[test]
+    fn conversion_worker_change_selects_only_conversion_runtime() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
+            &["app/workers/conversion_queue.py".to_owned()]).expect("impact should calculate");
+        assert!(plan.matched_components.contains(&"server-conversion-worker".to_owned()));
+        assert!(!plan.matched_components.contains(&"server-api".to_owned()));
+        assert_eq!(plan.release_units.len(), 1);
+        assert_eq!(plan.release_units[0].release_unit, "conversion-worker-runtime");
+        assert_eq!(plan.release_units[0].services, vec!["conversion-worker"]);
+    }
+
+    #[test]
+    fn mqtt_authorization_changes_release_api_but_only_expand_worker_test_impact() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
+            &["app/services/mqtt_authorization.py".to_owned()]).expect("impact should calculate");
+        assert!(plan.matched_components.contains(&"server-api".to_owned()));
+        assert!(!plan.matched_components.contains(&"server-mqtt-worker".to_owned()));
+        assert!(plan.affected_components.iter().any(|item| item.key == "server-mqtt-worker"));
+        assert_eq!(plan.release_units.iter().map(|item| item.release_unit.as_str()).collect::<Vec<_>>(),
+            vec!["server-api-runtime"]);
+    }
+
+    #[test]
+    fn mqtt_inbound_consumer_change_selects_only_mqtt_runtime() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(&manifest, "erfankasraie/Chetap-print-server",
+            &["app/services/mqtt_inbound_consumer.py".to_owned()]).expect("impact should calculate");
+        assert!(plan.matched_components.contains(&"server-mqtt-worker".to_owned()));
+        assert!(!plan.matched_components.contains(&"server-api".to_owned()));
+        assert_eq!(plan.release_units.iter().map(|item| item.release_unit.as_str()).collect::<Vec<_>>(),
+            vec!["mqtt-worker-runtime"]);
+    }
+
+    #[test]
     fn admin_ui_change_releases_shared_api_runtime_service() {
         let manifest = builtin_manifest().expect("manifest should parse");
         let plan = calculate_impact(

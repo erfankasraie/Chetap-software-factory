@@ -37,7 +37,7 @@ Start optional Redis with:
 docker compose --profile cache up --build -d
 ```
 
-PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readiness requires the latest auth-security schema. The API supports one-time Owner bootstrap, Argon2id password login, persistent throttling after five failed attempts per normalized email in 15 minutes, hashed 12-hour Bearer sessions, RBAC checks, one-time Agent enrollment, Ed25519-signed heartbeats with raw-body integrity and sequence-based replay protection, and authenticated host inventory. The Console now validates API sessions server-side with an HttpOnly cookie and renders live host/Agent inventory and reported telemetry. Preview and release pages remain explicitly demo-only until GitHub and the artifact registry are connected. Redis is provisioned but not yet consumed.
+PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readiness requires the latest auth-security schema. The API supports one-time Owner bootstrap, Argon2id password login, persistent throttling after five failed attempts per normalized email in 15 minutes, hashed 12-hour Bearer sessions, RBAC checks, one-time Agent enrollment, Ed25519-signed heartbeats with raw-body integrity and sequence-based replay protection, and authenticated host inventory. The Console now validates API sessions server-side with an HttpOnly cookie and renders live host/Agent inventory, reported telemetry, and the allow-listed operational Audit feed. Preview and release pages remain explicitly demo-only until GitHub and the artifact registry are connected. Redis is provisioned but not yet consumed.
 
 See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
 
@@ -84,7 +84,7 @@ This is the initial foundation, not a production operations system.
 - PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
 - The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, and host inventory endpoints.
 - No deploy, merge, rollback, host-shell, arbitrary command execution, or destructive action is exposed by this foundation.
-- The expanded isolated Compose smoke test verifies unauthenticated Console redirects, login page availability, authenticated server-side rendering of the operator, live infrastructure/telemetry rendering, Rust Host Agent enrollment and signed heartbeat, private-key/state permissions, process locking, sequence persistence, graceful SIGTERM shutdown, modified-body signature rejection, replay rejection, login throttling, RBAC, and disabled privileged capabilities.
+- The expanded isolated Compose smoke test verifies unauthenticated Console redirects, login page availability, authenticated server-side rendering of the operator, live infrastructure/telemetry and Audit-feed rendering, Rust Host Agent enrollment and signed heartbeat, private-key/state permissions, process locking, sequence persistence, graceful SIGTERM shutdown, modified-body signature rejection, replay rejection, login throttling, RBAC, and disabled privileged capabilities.
 - npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

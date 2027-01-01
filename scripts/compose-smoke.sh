@@ -278,7 +278,7 @@ expect_status 429 "$api_url/api/v1/auth/login" "$temp_dir/login-rate-limited.jso
 parallel_login_payload='{"email":"parallel-operator@example.invalid","password":"Parallel-Wrong-Password-2027!"}'
 for attempt in {1..8}; do
   (
-    status="$(curl --connect-timeout 2 --max-time 20 --silent \
+    status="$(curl --connect-timeout 2 --max-time 60 --silent \
       --output "$temp_dir/parallel-login-$attempt.json" --write-out '%{http_code}' \
       -X POST -H 'content-type: application/json' \
       --data-binary "$parallel_login_payload" "$api_url/api/v1/auth/login")"

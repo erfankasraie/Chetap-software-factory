@@ -134,7 +134,9 @@ expect_status() {
   fi
 }
 
-wait_for_http "$console_url/" "Ops Console" "$temp_dir/console.json"
+wait_for_http "$console_url/" "Ops Console redirect" "$temp_dir/console.json"
+expect_status 200 "$console_url/login" "$temp_dir/console-login.html"
+expect_status 307 "$console_url/" "$temp_dir/console-unauthorized.html"
 wait_for_http "$api_url/healthz" "Ops API liveness" "$temp_dir/health.json"
 wait_for_http "$api_url/readyz" "Ops API database readiness" "$temp_dir/ready.json"
 wait_for_container_command postgres "PostgreSQL" pg_isready -U chetap_ops -d chetap_ops
@@ -186,6 +188,16 @@ if [[ -z "$access_token" ]]; then
   exit 1
 fi
 auth_header="Authorization: Bearer $access_token"
+
+# The Console must validate the API session server-side and render the
+# authenticated operator without exposing the Bearer token to client code.
+curl --connect-timeout 2 --max-time 15 --fail --silent \
+  -H "Cookie: chetap_ops_session=$access_token" \
+  "$console_url/" -o "$temp_dir/console-authenticated.html"
+grep -q "Smoke Owner" "$temp_dir/console-authenticated.html" || {
+  echo "Authenticated Console did not render the API operator identity." >&2
+  exit 1
+}
 
 curl --connect-timeout 2 --max-time 10 --fail --silent \
   -H "$auth_header" "$api_url/api/v1/auth/me" -o "$temp_dir/me.json"
@@ -346,6 +358,14 @@ for host in by_name.values():
     assert host["agent_count"] == 1, host
 PY
 
+curl --connect-timeout 2 --max-time 15 --fail --silent \
+  -H "Cookie: chetap_ops_session=$access_token" \
+  "$console_url/infrastructure" -o "$temp_dir/console-infrastructure.html"
+grep -q "ops-smoke-agent-rust" "$temp_dir/console-infrastructure.html" || {
+  echo "Console infrastructure page did not render the enrolled Rust Host Agent." >&2
+  exit 1
+}
+
 curl --connect-timeout 2 --max-time 10 --fail --silent \
   -H "$auth_header" "$api_url/api/v1/system" -o "$temp_dir/system.json"
 python3 - "$temp_dir/system.json" <<'PY'
@@ -401,6 +421,6 @@ assert statuses.count("401") == 5, statuses
 assert statuses.count("429") == 3, statuses
 PY
 
-echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Owner bootstrap/login/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent enrollment and key storage, host inventory, Redis, and disabled privileged capabilities."
+echo "Compose smoke test passed: Console login and protected SSR, authenticated live inventory rendering, API/PostgreSQL, Owner bootstrap/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent key storage/locking/sequence/SIGTERM, Redis, and disabled privileged capabilities."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

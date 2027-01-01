@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_FACTORY_API_URL?.replace(/\/+$/, "") ??
@@ -176,15 +176,6 @@ export function IntegrationsPanel() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const connections = snapshot?.connections ?? [];
-  const githubConnections = useMemo(
-    () => connections.filter((connection) => connection.provider === "github"),
-    [connections],
-  );
-  const cloudflareConnections = useMemo(
-    () => connections.filter((connection) => connection.provider === "cloudflare"),
-    [connections],
-  );
-
   const refresh = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
     try {

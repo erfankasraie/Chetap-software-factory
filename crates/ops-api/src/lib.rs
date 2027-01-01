@@ -1,12 +1,12 @@
 mod agents;
 mod auth;
 mod component_api;
-mod deployer;
 mod components;
+mod deployer;
 mod github;
 mod jobs;
-mod repositories;
 mod releases;
+mod repositories;
 mod runners;
 
 pub use github::GitHubAppConfig;

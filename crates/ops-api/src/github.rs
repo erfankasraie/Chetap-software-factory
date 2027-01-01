@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 const GITHUB_API: &str = "https://api.github.com";
 const PAGE_SIZE: usize = 100;
 const MAX_REPOSITORIES: usize = 5_000;
-const MAX_PAGES: usize = MAX_REPOSITORIES / PAGE_SIZE;
+const MAX_PAGES: usize = MAX_REPOSITORIES / PAGE_SIZE + 1;
 
 #[derive(Clone)]
 pub struct GitHubAppConfig {
@@ -18,9 +18,9 @@ pub struct GitHubAppConfig {
 
 impl GitHubAppConfig {
     pub fn from_env() -> Result<Option<Self>, std::io::Error> {
-        let app_id = env::var("OPS_GITHUB_APP_ID").ok();
-        let installation_id = env::var("OPS_GITHUB_INSTALLATION_ID").ok();
-        let key_path = env::var("OPS_GITHUB_PRIVATE_KEY_PATH").ok();
+        let app_id = env::var("OPS_GITHUB_APP_ID").ok().filter(|value| !value.trim().is_empty());
+        let installation_id = env::var("OPS_GITHUB_INSTALLATION_ID").ok().filter(|value| !value.trim().is_empty());
+        let key_path = env::var("OPS_GITHUB_PRIVATE_KEY_PATH").ok().filter(|value| !value.trim().is_empty());
 
         if app_id.is_none() && installation_id.is_none() && key_path.is_none() {
             return Ok(None);

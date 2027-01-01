@@ -10,7 +10,7 @@ use axum::{
 };
 use chetap_factory_core::{
     FactoryCoreError, LocalStore, ProviderCapability, ProviderConnection,
-    ProviderConnectionStatus, ProviderKind, ProviderResource,
+    ProviderConnectionStatus, ProviderKind, ProviderResource, ProviderTokenSet,
 };
 use serde::Serialize;
 
@@ -165,8 +165,70 @@ pub(crate) fn is_capability_for_provider(
     }
 }
 
+/// Carry forward a refresh credential when a provider omits the optional
+/// replacement fields in a successful refresh response.
+pub(crate) fn preserve_refresh_token(
+    previous: &mut ProviderTokenSet,
+    refreshed: &mut ProviderTokenSet,
+) {
+    if refreshed.refresh_token.is_none() {
+        refreshed.refresh_token = previous.refresh_token.take();
+    }
+    if refreshed.refresh_token_expires_at_unix.is_none() {
+        refreshed.refresh_token_expires_at_unix =
+            previous.refresh_token_expires_at_unix;
+    }
+}
+
 pub(crate) fn core_error_response(
     _error: FactoryCoreError,
 ) -> (StatusCode, Json<ApiError>) {
     api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::preserve_refresh_token;
+    use chetap_factory_core::ProviderTokenSet;
+
+    fn token_set(
+        access_token: &str,
+        refresh_token: Option<&str>,
+        expires_at_unix: Option<i64>,
+        refresh_token_expires_at_unix: Option<i64>,
+    ) -> ProviderTokenSet {
+        ProviderTokenSet {
+            access_token: access_token.to_owned(),
+            refresh_token: refresh_token.map(str::to_owned),
+            token_type: "Bearer".to_owned(),
+            expires_at_unix,
+            refresh_token_expires_at_unix,
+        }
+    }
+
+    #[test]
+    fn keeps_existing_refresh_token_when_provider_omits_replacement() {
+        let mut previous = token_set("old-access", Some("old-refresh"), Some(100), Some(900));
+        let mut refreshed = token_set("new-access", None, Some(200), None);
+
+        preserve_refresh_token(&mut previous, &mut refreshed);
+
+        assert_eq!(refreshed.access_token, "new-access");
+        assert_eq!(refreshed.refresh_token.as_deref(), Some("old-refresh"));
+        assert_eq!(refreshed.refresh_token_expires_at_unix, Some(900));
+        assert!(previous.refresh_token.is_none());
+    }
+
+    #[test]
+    fn prefers_rotated_refresh_token_and_its_expiry() {
+        let mut previous = token_set("old-access", Some("old-refresh"), Some(100), Some(900));
+        let mut refreshed = token_set("new-access", Some("rotated-refresh"), Some(200), Some(1200));
+
+        preserve_refresh_token(&mut previous, &mut refreshed);
+
+        assert_eq!(refreshed.refresh_token.as_deref(), Some("rotated-refresh"));
+        assert_eq!(refreshed.refresh_token_expires_at_unix, Some(1200));
+        assert_eq!(previous.refresh_token.as_deref(), Some("old-refresh"));
+    }
+}
+

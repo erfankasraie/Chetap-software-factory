@@ -4,7 +4,13 @@ This folder contains the Tauri 2 desktop shell for the existing local Factory Co
 
 ## Development
 
-Install the Tauri Linux prerequisites documented in [the Integrations developer setup](../../docs/INTEGRATIONS-DEVELOPER-SETUP.md), then run:
+Install the native prerequisites for your operating system using the [Tauri v2 prerequisite guide](https://v2.tauri.app/start/prerequisites/):
+
+- **Linux:** WebKitGTK 4.1, GTK/appindicator, librsvg, D-Bus development headers, and the standard C build tools. The repository's [Integrations developer setup](../../docs/INTEGRATIONS-DEVELOPER-SETUP.md) lists the Ubuntu packages.
+- **Windows:** Microsoft C++ Build Tools (MSVC) and the WebView2 runtime.
+- **macOS:** Xcode Command Line Tools.
+
+Then, from this directory, run:
 
 ```sh
 npm install

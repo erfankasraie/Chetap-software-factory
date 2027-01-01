@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { logoutAction } from "@/app/actions";
 
 const navigation = [
   { href: "/", label: "نمای کلی", icon: "◫" },
@@ -11,9 +12,16 @@ const navigation = [
   { href: "/infrastructure", label: "زیرساخت", icon: "⌘" },
 ];
 
-export function OpsShell({ children }: { children: ReactNode }) {
+type ShellUser = {
+  email: string;
+  display_name: string;
+  roles: string[];
+};
+
+export function OpsShell({ children, user }: { children: ReactNode; user: ShellUser }) {
   const pathname = usePathname();
   const active = navigation.find((item) => item.href === pathname) ?? navigation[0];
+  const initial = user.display_name.trim().slice(0, 1) || "C";
 
   return (
     <div className="app-frame">
@@ -40,18 +48,23 @@ export function OpsShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="sidebar-spacer" />
         <div className="sidebar-connection">
-          <span className="connection-icon">!</span>
-          <div><strong>هنوز متصل نشده</strong><small>Agent و یکپارچه‌سازی‌ها</small></div>
+          <span className="connection-icon">✓</span>
+          <div><strong>API متصل</strong><small>نشست معتبر · PostgreSQL</small></div>
         </div>
         <div className="sidebar-footer"><span>CHETAP OPS</span><span>نسخه پایه ۰.۱</span></div>
       </aside>
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-heading"><span className="topbar-kicker">کنسول عملیات</span><strong>{active.label}</strong></div>
-          <div className="topbar-actions"><span className="environment-chip"><i /> محیط نمایشی</span><span className="avatar">C</span></div>
+          <div className="topbar-actions">
+            <span className="environment-chip"><i /> اتصال امن</span>
+            <div className="user-summary"><strong>{user.display_name}</strong><small>{user.email}</small></div>
+            <span className="avatar" aria-hidden="true">{initial}</span>
+            <form action={logoutAction}><button className="logout-button" type="submit">خروج</button></form>
+          </div>
         </header>
         <div className="page-content">{children}</div>
-        <footer className="page-footer"><span>Chetap Ops</span><span>Control Plane · Bootstrap</span></footer>
+        <footer className="page-footer"><span>Chetap Ops</span><span>Authenticated Control Plane</span></footer>
       </main>
       <nav className="mobile-nav" aria-label="منوی موبایل">
         {navigation.map((item) => {

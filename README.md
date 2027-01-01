@@ -1,6 +1,6 @@
 # Chetap Ops
 
-Chetap Ops is the self-hosted operations and software-delivery control plane for Chetap: infrastructure inventory, repository-aware CI, isolated execution, PR preview environments, release management, rollback, backups, and operational audit.
+Chetap Ops is the self-hosted operations and software-delivery control plane for Chetap: infrastructure inventory, resource-aware local validation, selected-PR previews, independent component releases, rollback, backups, and operational audit. The execution model is a bounded local executor, not a full sandbox platform.
 
 GitHub remains the source of truth for source code, branches, and pull requests. Chetap Ops owns execution, preview lifecycle, artifacts, and controlled operations on Chetap infrastructure. The existing Software Factory concept becomes an execution capability within the wider Ops platform.
 
@@ -55,13 +55,13 @@ bash scripts/deploy.sh deploy
 
 For later updates run `bash scripts/deploy.sh update`. The script fast-forwards `main`, validates Compose, rebuilds/starts services and waits for readiness. It preserves `.env` and named database volumes. See [docs/HOST-DEPLOYMENT.md](docs/HOST-DEPLOYMENT.md) for the host procedure and safety boundaries.
 
-## Run the isolated full-stack smoke test
+## Run the local full-stack smoke test
 
 ```sh
 bash scripts/compose-smoke.sh
 ```
 
-The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Engine with Compose, curl, Python 3, OpenSSL, base64, tail, `id`, and `uname`.
+The script builds and starts a temporary Compose project for validation, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. This smoke fixture is not the production execution architecture. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Engine with Compose, curl, Python 3, OpenSSL, base64, tail, `id`, and `uname`.
 
 ## Manual quality workflow
 

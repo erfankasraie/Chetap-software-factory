@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "predev": "tauri icon ./app-icon.svg",
+    "prebuild": "tauri icon ./app-icon.svg"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0"

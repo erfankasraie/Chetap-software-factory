@@ -26,24 +26,29 @@ async fn health() -> Json<Value> {
 }
 
 async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
-    let database_ready = sqlx::query_scalar::<_, bool>(
-        "SELECT to_regclass('public.ops_hosts') IS NOT NULL"
-    )
-    .fetch_one(&state.pool)
-    .await
-    .unwrap_or(false);
+    let database_ready =
+        sqlx::query_scalar::<_, bool>("SELECT to_regclass('public.ops_hosts') IS NOT NULL")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap_or(false);
 
     if database_ready {
-        (StatusCode::OK, Json(json!({
-            "status": "ready",
-            "dependencies": { "database": "ready", "schema": "ready" }
-        })))
+        (
+            StatusCode::OK,
+            Json(json!({
+                "status": "ready",
+                "dependencies": { "database": "ready", "schema": "ready" }
+            })),
+        )
     } else {
-        (StatusCode::SERVICE_UNAVAILABLE, Json(json!({
-            "status": "not_ready",
-            "reason": "database_or_schema_unavailable",
-            "required": ["postgresql", "ops_core_migration"]
-        })))
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "status": "not_ready",
+                "reason": "database_or_schema_unavailable",
+                "required": ["postgresql", "ops_core_migration"]
+            })),
+        )
     }
 }
 
@@ -77,12 +82,18 @@ async fn system_overview(State(state): State<AppState>) -> Json<Value> {
     }))
 }
 
+fn inventory_count_statement(table: &str) -> Option<&'static str> {
+    match table {
+        "ops_hosts" => Some("SELECT COUNT(*) FROM ops_hosts"),
+        "ops_repositories" => Some("SELECT COUNT(*) FROM ops_repositories"),
+        "ops_jobs" => Some("SELECT COUNT(*) FROM ops_jobs"),
+        _ => None,
+    }
+}
+
 async fn count_rows(pool: &PgPool, table: &str) -> i64 {
-    let statement = match table {
-        "ops_hosts" => "SELECT COUNT(*) FROM ops_hosts",
-        "ops_repositories" => "SELECT COUNT(*) FROM ops_repositories",
-        "ops_jobs" => "SELECT COUNT(*) FROM ops_jobs",
-        _ => return 0,
+    let Some(statement) = inventory_count_statement(table) else {
+        return 0;
     };
 
     sqlx::query_scalar::<_, i64>(statement)
@@ -93,26 +104,22 @@ async fn count_rows(pool: &PgPool, table: &str) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    use super::inventory_count_statement;
+
     #[test]
     fn inventory_queries_are_limited_to_known_tables() {
-        for table in ["ops_hosts", "ops_repositories", "ops_jobs"] {
-            assert!(matches!(table, "ops_hosts" | "ops_repositories" | "ops_jobs"));
-        }
-    }
-
-    #[test]
-    fn privileged_capabilities_remain_disabled_during_persistence_bootstrap() {
-        let capabilities = serde_json::json!({
-            "repository_sync": false,
-            "ci_execution": false,
-            "preview_provisioning": false,
-            "release_promotion": false,
-            "rollback": false,
-            "host_mutations": false
-        });
-
-        assert_eq!(capabilities["ci_execution"], false);
-        assert_eq!(capabilities["host_mutations"], false);
-        assert_eq!(capabilities["release_promotion"], false);
+        assert_eq!(
+            inventory_count_statement("ops_hosts"),
+            Some("SELECT COUNT(*) FROM ops_hosts")
+        );
+        assert_eq!(
+            inventory_count_statement("ops_repositories"),
+            Some("SELECT COUNT(*) FROM ops_repositories")
+        );
+        assert_eq!(
+            inventory_count_statement("ops_jobs"),
+            Some("SELECT COUNT(*) FROM ops_jobs")
+        );
+        assert_eq!(inventory_count_statement("ops_users; DROP TABLE ops_hosts"), None);
     }
 }

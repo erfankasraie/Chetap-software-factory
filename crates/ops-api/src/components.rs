@@ -344,6 +344,8 @@ pub fn calculate_impact(
 
     let requires_full_validation =
         !unmatched_paths.is_empty() || !conservative_fallback_paths.is_empty();
+    let mut matched_components = direct.iter().cloned().collect::<Vec<_>>();
+    matched_components.sort();
     let mut affected = direct;
     if requires_full_validation {
         affected.extend(repository.components.iter().map(|component| component.key.clone()));
@@ -405,8 +407,6 @@ pub fn calculate_impact(
         .map(|component| component.key.clone())
         .collect();
 
-    let mut matched_components = affected.iter().cloned().collect::<Vec<_>>();
-    matched_components.sort();
     unmatched_paths.sort();
     conservative_fallback_paths.sort();
 

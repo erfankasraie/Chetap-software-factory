@@ -35,7 +35,7 @@ Start optional Redis with:
 docker compose --profile cache up --build -d
 ```
 
-PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readiness requires the schema. The API now supports one-time Owner bootstrap, password login, hashed 12-hour Bearer sessions, RBAC checks, one-time Agent enrollment, Ed25519-signed heartbeats with sequence-based replay protection, and authenticated host inventory. Redis is provisioned but not yet consumed. The Console still uses clearly labelled demo data.
+PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readiness requires the latest auth-security schema. The API supports one-time Owner bootstrap, Argon2id password login, persistent throttling after five failed attempts per normalized email in 15 minutes, hashed 12-hour Bearer sessions, RBAC checks, one-time Agent enrollment, Ed25519-signed heartbeats with raw-body integrity and sequence-based replay protection, and authenticated host inventory. Redis is provisioned but not yet consumed. The Console still uses clearly labelled demo data.
 
 See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
 
@@ -78,9 +78,9 @@ This is the initial foundation, not a production operations system.
 - The console currently uses clearly labelled demonstration data.
 - No GitHub App, active Host Agent, runner, Cloudflare account, or production server is connected.
 - PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
-- The API has persistence, password-based operator authentication, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, and host inventory endpoints.
+- The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, and host inventory endpoints.
 - No deploy, merge, rollback, host-shell, arbitrary command execution, or destructive action is exposed by this foundation.
-- The expanded isolated Compose smoke test verifies Owner bootstrap/login, RBAC-protected inventory, one-time Agent enrollment, valid signed heartbeat acceptance, replay rejection, and disabled privileged capabilities.
+- The expanded isolated Compose smoke test verifies Owner bootstrap/login, failed-login throttling, RBAC-protected inventory, one-time Agent enrollment, modified-body signature rejection, valid signed heartbeat acceptance, replay rejection, and disabled privileged capabilities.
 - npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

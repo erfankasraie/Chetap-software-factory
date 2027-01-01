@@ -98,6 +98,7 @@ export async function syncGitHubRepositoriesAction(): Promise<void> {
 
   if (response.status === 403) redirect("/repositories?sync=forbidden");
   if (response.status === 503) redirect("/repositories?sync=not-configured");
+  if (response.status === 429) redirect("/repositories?sync=rate-limited");
   if (!response.ok) redirect("/repositories?sync=failed");
 
   let payload: { repositories_synced?: unknown };

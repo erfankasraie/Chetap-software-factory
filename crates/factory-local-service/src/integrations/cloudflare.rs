@@ -47,7 +47,10 @@ pub(crate) async fn cloudflare_authorize(
         || !request.scopes.iter().any(|scope| scope == "user-details.read")
         || !request.scopes.iter().any(|scope| scope == "account-settings.read")
     {
-        return Err(api_error(StatusCode::BAD_REQUEST, "required_cloudflare_profile_scopes_missing"));
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "required_cloudflare_profile_scopes_missing",
+        ));
     }
     let now = unix_now()?;
     let transaction = OAuthTransaction::new_pkce(now, 300)
@@ -364,7 +367,10 @@ pub(crate) async fn load_cloudflare_tokens(
 
     let refreshed = match client.refresh_token(refresh_token).await {
         Ok(tokens) => tokens,
-        Err(CloudflareProviderError::AuthorizationRejected | CloudflareProviderError::HttpStatus(401)) => {
+        Err(
+            CloudflareProviderError::AuthorizationRejected
+            | CloudflareProviderError::HttpStatus(401),
+        ) => {
             let _ = state
                 .store
                 .lock()

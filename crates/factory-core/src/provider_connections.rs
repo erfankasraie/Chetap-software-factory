@@ -419,6 +419,9 @@ impl LocalStore {
 }
 
 fn validate_draft(draft: &ProviderConnectionDraft) -> Result<(), FactoryCoreError> {
+    if !draft.has_refresh_token && draft.refresh_token_expires_at_unix.is_some() {
+        return Err(FactoryCoreError::InvalidProviderMetadata);
+    }
     validate_text(&draft.external_account_id, 1, 256)?;
     validate_text(&draft.display_name, 1, 160)?;
 
@@ -611,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn expired_connection_is_marked_for_attention() {
+    fn expired_access_token_remains_connected_when_refresh_token_is_valid() {
         let temp = tempfile::tempdir().expect("temporary directory");
         let mut store =
             LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
@@ -631,7 +634,40 @@ mod tests {
         assert_eq!(
             store
                 .mark_expired_provider_connections_needs_attention(1_900_000_000)
-                .expect("expire"),
+                .expect("refresh remains available"),
+            0
+        );
+        assert_eq!(
+            store
+                .get_provider_connection(&saved.id)
+                .expect("get")
+                .expect("record")
+                .status,
+            ProviderConnectionStatus::Connected
+        );
+    }
+
+    #[test]
+    fn expired_refresh_token_requires_user_attention() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let mut connection_draft = draft(
+            ProviderKind::Cloudflare,
+            "cf-user-9",
+            ProviderResourceKind::CloudflareZone,
+            ProviderCapability::CloudflareReadZones,
+        );
+        connection_draft.refresh_token_expires_at_unix = Some(1_900_000_000);
+        let saved = store
+            .save_provider_connection(connection_draft)
+            .expect("save")
+            .connection;
+
+        assert_eq!(
+            store
+                .mark_expired_provider_connections_needs_attention(1_900_000_000)
+                .expect("refresh expired"),
             1
         );
         assert_eq!(

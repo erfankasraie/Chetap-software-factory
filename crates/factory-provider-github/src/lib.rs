@@ -13,7 +13,7 @@ use chetap_factory_core::{ProviderCapability, ProviderTokenSet};
 const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
 const ACCESS_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 const API_BASE_URL: &str = "https://api.github.com";
-const API_VERSION: &str = "2022-11-28";
+const API_VERSION: &str = "2026-03-10";
 
 #[derive(Debug, Error)]
 pub enum GitHubProviderError {

@@ -2,12 +2,16 @@ use std::{fs, path::PathBuf};
 
 use chetap_factory_core::LocalStore;
 use chetap_factory_executor::{ExecutionProfile, LocalExecutor};
-use chetap_factory_manifest::{Manifest, MANIFEST_PATH, MAX_MANIFEST_BYTES};
+use chetap_factory_manifest::{MANIFEST_PATH, MAX_MANIFEST_BYTES, Manifest};
 use clap::{Parser, Subcommand, ValueEnum};
 use directories::ProjectDirs;
 
 #[derive(Debug, Parser)]
-#[command(name = "chetap-factory", version, about = "Local-first software factory")]
+#[command(
+    name = "chetap-factory",
+    version,
+    about = "Local-first software factory"
+)]
 struct Cli {
     /// Override the Factory data directory.
     #[arg(long, global = true)]
@@ -73,9 +77,7 @@ enum ProjectCommand {
     /// List registered projects.
     List,
     /// Remove a project from the Factory registry without deleting its files.
-    Remove {
-        id: String,
-    },
+    Remove { id: String },
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -153,7 +155,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             println!("Local execution plan");
             println!("Project: {}", project.name);
-            println!("Component: {} ({})", plan.component_name(), plan.component_key());
+            println!(
+                "Component: {} ({})",
+                plan.component_name(),
+                plan.component_key()
+            );
             println!("Profile: {}", plan.profile().as_str());
             println!("Manifest: {}", plan.manifest_digest());
             for step in plan.steps() {

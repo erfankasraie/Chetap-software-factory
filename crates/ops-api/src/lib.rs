@@ -10,7 +10,7 @@ use axum::{
 };
 use serde_json::{json, Value};
 use sqlx::PgPool;
-use tower_http::trace::TraceLayer;
+use tower_http::{set_header::SetResponseHeaderLayer, trace::TraceLayer};
 
 #[derive(Clone)]
 pub(crate) struct AppState {
@@ -27,6 +27,10 @@ pub fn app(pool: PgPool, bootstrap_token: Option<String>) -> Router {
         .merge(agents::routes())
         .with_state(AppState { pool, bootstrap_token })
         .layer(DefaultBodyLimit::max(65_536))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            axum::http::header::CACHE_CONTROL,
+            axum::http::HeaderValue::from_static("no-store"),
+        ))
         .layer(TraceLayer::new_for_http())
 }
 

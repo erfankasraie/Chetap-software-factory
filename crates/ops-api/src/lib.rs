@@ -54,6 +54,7 @@ async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
 
 async fn system_overview(State(state): State<AppState>) -> Json<Value> {
     let hosts = count_rows(&state.pool, "ops_hosts").await;
+    let agents = count_rows(&state.pool, "ops_agents").await;
     let repositories = count_rows(&state.pool, "ops_repositories").await;
     let jobs = count_rows(&state.pool, "ops_jobs").await;
 
@@ -63,11 +64,12 @@ async fn system_overview(State(state): State<AppState>) -> Json<Value> {
         "integrations": {
             "github": { "configured": false },
             "cloudflare": { "configured": false },
-            "host_agents": { "registered": hosts },
+            "host_agents": { "registered": agents },
             "job_runners": { "registered": 0 }
         },
         "inventory": {
             "hosts": hosts,
+            "agents": agents,
             "repositories": repositories,
             "jobs": jobs
         },
@@ -85,6 +87,7 @@ async fn system_overview(State(state): State<AppState>) -> Json<Value> {
 fn inventory_count_statement(table: &str) -> Option<&'static str> {
     match table {
         "ops_hosts" => Some("SELECT COUNT(*) FROM ops_hosts"),
+        "ops_agents" => Some("SELECT COUNT(*) FROM ops_agents WHERE status = 'active'"),
         "ops_repositories" => Some("SELECT COUNT(*) FROM ops_repositories"),
         "ops_jobs" => Some("SELECT COUNT(*) FROM ops_jobs"),
         _ => None,
@@ -111,6 +114,10 @@ mod tests {
         assert_eq!(
             inventory_count_statement("ops_hosts"),
             Some("SELECT COUNT(*) FROM ops_hosts")
+        );
+        assert_eq!(
+            inventory_count_statement("ops_agents"),
+            Some("SELECT COUNT(*) FROM ops_agents WHERE status = 'active'")
         );
         assert_eq!(
             inventory_count_statement("ops_repositories"),

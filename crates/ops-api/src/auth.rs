@@ -46,25 +46,8 @@ struct LoginRequest {
 
 const LOGIN_FAILURE_LIMIT: i32 = 5;
 
-async fn login_is_rate_limited(pool: &PgPool, identifier_hash: &[u8]) -> ApiResult<bool> {
-    sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(
-            SELECT 1
-            FROM ops_login_rate_limits
-            WHERE identifier_hash = $1
-              AND window_started_at > now() - interval '15 minutes'
-              AND attempt_count >= $2
-        )",
-    )
-    .bind(identifier_hash)
-    .bind(LOGIN_FAILURE_LIMIT)
-    .fetch_one(pool)
-    .await
-    .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "rate_limit_unavailable", "Login protection is temporarily unavailable."))
-}
-
-async fn record_login_failure(pool: &PgPool, identifier_hash: &[u8]) -> ApiResult<()> {
-    sqlx::query(
+async fn consume_login_attempt(pool: &PgPool, identifier_hash: &[u8]) -> ApiResult<()> {
+    let attempts = sqlx::query_scalar::<_, i32>(
         "INSERT INTO ops_login_rate_limits (identifier_hash, attempt_count, window_started_at)
          VALUES ($1, 1, now())
          ON CONFLICT (identifier_hash) DO UPDATE SET
@@ -76,12 +59,17 @@ async fn record_login_failure(pool: &PgPool, identifier_hash: &[u8]) -> ApiResul
                 WHEN ops_login_rate_limits.window_started_at <= now() - interval '15 minutes' THEN now()
                 ELSE ops_login_rate_limits.window_started_at
             END,
-            updated_at = now()",
+            updated_at = now()
+         RETURNING attempt_count",
     )
     .bind(identifier_hash)
-    .execute(pool)
+    .fetch_one(pool)
     .await
     .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "rate_limit_unavailable", "Login protection is temporarily unavailable."))?;
+
+    if attempts > LOGIN_FAILURE_LIMIT {
+        return Err(error(StatusCode::TOO_MANY_REQUESTS, "login_rate_limited", "Too many failed login attempts. Try again after the 15-minute window expires."));
+    }
 
     // Opportunistically remove old identifiers so random, failed login names
     // cannot grow this table forever.
@@ -297,9 +285,7 @@ async fn login(
     }
 
     let identifier_hash = digest(&email);
-    if login_is_rate_limited(&state.pool, &identifier_hash).await? {
-        return Err(error(StatusCode::TOO_MANY_REQUESTS, "login_rate_limited", "Too many failed login attempts. Try again in 15 minutes."));
-    }
+    consume_login_attempt(&state.pool, &identifier_hash).await?;
 
     let user = sqlx::query_as::<_, (Uuid, String, String)>(
         "SELECT id, display_name, password_hash
@@ -315,14 +301,12 @@ async fn login(
         // Make unknown accounts take password-hashing work comparable to a
         // real password verification, reducing account-enumeration signals.
         burn_password_hash_work(&input.password)?;
-        record_login_failure(&state.pool, &identifier_hash).await?;
         return Err(error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Email or password is incorrect."));
     };
 
     let parsed_hash = PasswordHash::new(&encoded_hash)
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "password_hash_invalid", "The stored credential cannot be verified."))?;
     if Argon2::default().verify_password(input.password.as_bytes(), &parsed_hash).is_err() {
-        record_login_failure(&state.pool, &identifier_hash).await?;
         return Err(error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Email or password is incorrect."));
     }
 

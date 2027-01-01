@@ -1,10 +1,27 @@
 "use client";
 
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_FACTORY_API_URL?.replace(/\/+$/, "") ??
   "http://127.0.0.1:43821";
+
+function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+async function openExternalUrl(url: string, popup?: Window | null): Promise<void> {
+  if (isTauriRuntime()) {
+    await openUrl(url);
+    return;
+  }
+  if (popup && !popup.closed) {
+    popup.location.href = url;
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
 
 type Provider = "github" | "cloudflare";
 type ConnectionStatus = "pending_verification" | "connected" | "needs_attention";
@@ -507,17 +524,19 @@ export function IntegrationsPanel() {
     setBusy("github");
     setError(null);
     setNotice(null);
-    const popup = window.open("about:blank", "_blank");
+    const popup = isTauriRuntime() ? null : window.open("about:blank", "_blank");
     if (popup) popup.opener = null;
     try {
       const flow = await api<DeviceFlow>("/api/v1/integrations/github/device/start", {
         method: "POST",
       });
       setDeviceFlow(flow);
-      if (popup) popup.location.href = flow.verification_uri;
+      if (isTauriRuntime() || popup) {
+        await openExternalUrl(flow.verification_uri, popup);
+      }
       setNotice(
-        popup
-          ? "کد را در صفحه GitHub وارد و دسترسی‌های درخواستی را تأیید کنید."
+        isTauriRuntime() || popup
+          ? "کد را در مرورگر سیستم وارد و دسترسی‌های درخواستی را تأیید کنید."
           : "مرورگر پنجره جدید را مسدود کرد؛ از لینک تأیید داخل پنل استفاده کن."
       );
     } catch (cause) {
@@ -544,10 +563,10 @@ export function IntegrationsPanel() {
         },
       );
       setCloudflareAuthorizationUrl(result.authorization_url);
-      if (popup) {
-        popup.location.href = result.authorization_url;
+      if (isTauriRuntime() || popup) {
+        await openExternalUrl(result.authorization_url, popup);
         setCloudflareWaitingSince(Date.now());
-        setNotice("در پنجره Cloudflare وارد شو و دسترسی‌ها را تأیید کن.");
+        setNotice("در مرورگر سیستم وارد Cloudflare شو و دسترسی‌ها را تأیید کن.");
       } else {
         setNotice("مرورگر پنجره جدید را مسدود کرد؛ لینک ورود Cloudflare در همین پنل آماده است.");
       }
@@ -792,7 +811,21 @@ export function IntegrationsPanel() {
           {snapshot?.providers.github_app_install_url && (
             <div className="install-hint">
               <span>برای دسترسی به مخزن‌ها، ممکن است لازم باشد GitHub App را جداگانه روی حساب یا سازمان نصب کنی.</span>
-              <a href={snapshot.providers.github_app_install_url} target="_blank" rel="noreferrer">نصب Chetap GitHub App ↗</a>
+              <a
+                href={snapshot.providers.github_app_install_url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(event) => {
+                  if (isTauriRuntime()) {
+                    event.preventDefault();
+                    void openExternalUrl(snapshot.providers.github_app_install_url!).catch((cause) =>
+                      setError(cause instanceof Error ? cause.message : "بازکردن مرورگر سیستم ناموفق بود.")
+                    );
+                  }
+                }}
+              >
+                نصب Chetap GitHub App ↗
+              </a>
             </div>
           )}
           {deviceFlow && (
@@ -804,7 +837,21 @@ export function IntegrationsPanel() {
               <button className="button button-quiet" onClick={() => void navigator.clipboard.writeText(deviceFlow.user_code)}>
                 کپی کد
               </button>
-              <a href={deviceFlow.verification_uri} target="_blank" rel="noreferrer">بازکردن صفحه تأیید ↗</a>
+              <a
+                href={deviceFlow.verification_uri}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(event) => {
+                  if (isTauriRuntime()) {
+                    event.preventDefault();
+                    void openExternalUrl(deviceFlow.verification_uri).catch((cause) =>
+                      setError(cause instanceof Error ? cause.message : "بازکردن مرورگر سیستم ناموفق بود.")
+                    );
+                  }
+                }}
+              >
+                بازکردن صفحه تأیید ↗
+              </a>
               <small>پس از تأیید، پنل به‌صورت خودکار وضعیت اتصال را بررسی می‌کند.</small>
             </div>
           )}
@@ -847,9 +894,19 @@ export function IntegrationsPanel() {
                 href={cloudflareAuthorizationUrl}
                 target="_blank"
                 rel="noreferrer"
-                onClick={() => {
-                  setCloudflareWaitingSince(Date.now());
-                  setNotice("پس از تأیید Cloudflare، اتصال به‌صورت خودکار بررسی می‌شود.");
+                onClick={(event) => {
+                  if (isTauriRuntime()) {
+                    event.preventDefault();
+                    void openExternalUrl(cloudflareAuthorizationUrl).then(() => {
+                      setCloudflareWaitingSince(Date.now());
+                      setNotice("پس از تأیید Cloudflare، اتصال به‌صورت خودکار بررسی می‌شود.");
+                    }).catch((cause) => {
+                      setError(cause instanceof Error ? cause.message : "بازکردن مرورگر سیستم ناموفق بود.");
+                    });
+                  } else {
+                    setCloudflareWaitingSince(Date.now());
+                    setNotice("پس از تأیید Cloudflare، اتصال به‌صورت خودکار بررسی می‌شود.");
+                  }
                 }}
               >
                 بازکردن صفحه مجوز Cloudflare ↗

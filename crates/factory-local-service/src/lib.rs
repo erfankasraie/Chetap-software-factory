@@ -283,12 +283,10 @@ async fn local_origin_guard(
 
 
 fn is_expected_loopback_host(host_header: &str, expected_port: u16) -> bool {
-    let Ok(authority) = host_header.parse::<axum::http::uri::Authority>() else {
-        return false;
-    };
-    let hostname = authority.host();
-    (hostname == "127.0.0.1" || hostname.eq_ignore_ascii_case("localhost"))
-        && authority.port_u16() == Some(expected_port)
+    let expected_ipv4 = format!("127.0.0.1:{expected_port}");
+    let expected_localhost = format!("localhost:{expected_port}");
+    host_header == expected_ipv4
+        || host_header.eq_ignore_ascii_case(&expected_localhost)
 }
 
 #[cfg(test)]
@@ -306,6 +304,7 @@ mod tests {
         assert!(!is_expected_loopback_host("127.0.0.1", 43821));
         assert!(!is_expected_loopback_host("attacker.example:43821", 43821));
         assert!(!is_expected_loopback_host("127.0.0.1:43821.attacker.example", 43821));
+        assert!(!is_expected_loopback_host("attacker@127.0.0.1:43821", 43821));
         assert!(!is_expected_loopback_host("", 43821));
     }
 }

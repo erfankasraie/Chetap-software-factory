@@ -80,3 +80,35 @@ export async function logoutAction(): Promise<void> {
   store.delete(OPS_SESSION_COOKIE);
   redirect("/login?loggedOut=1");
 }
+
+export async function syncGitHubRepositoriesAction(): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/integrations/github/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/repositories?sync=unavailable");
+  }
+
+  if (response.status === 403) redirect("/repositories?sync=forbidden");
+  if (response.status === 503) redirect("/repositories?sync=not-configured");
+  if (!response.ok) redirect("/repositories?sync=failed");
+
+  let payload: { repositories_synced?: unknown };
+  try {
+    payload = await response.json();
+  } catch {
+    redirect("/repositories?sync=failed");
+  }
+
+  const count = typeof payload.repositories_synced === "number"
+    ? Math.max(0, Math.min(Math.floor(payload.repositories_synced), 5000))
+    : 0;
+  redirect("/repositories?sync=success&count=" + count);
+}

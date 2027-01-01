@@ -84,6 +84,34 @@ pub fn builtin_manifest_digest() -> String {
     format!("{:x}", Sha256::digest(MANIFEST_JSON.as_bytes()))
 }
 
+
+fn valid_repository_full_name(value: &str) -> bool {
+    let Some((owner, name)) = value.split_once('/') else {
+        return false;
+    };
+    if owner.is_empty() || name.is_empty() || name.contains('/') {
+        return false;
+    }
+
+    fn valid_segment(segment: &str, allow_dots: bool) -> bool {
+        !segment.is_empty()
+            && segment.len() <= 100
+            && !segment.starts_with('-')
+            && !segment.ends_with('-')
+            && !segment.starts_with('.')
+            && !segment.ends_with('.')
+            && !segment.contains("..")
+            && segment.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric()
+                    || byte == b'-'
+                    || byte == b'_'
+                    || (allow_dots && byte == b'.')
+            })
+    }
+
+    valid_segment(owner, false) && valid_segment(name, true)
+}
+
 pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
     if manifest.schema_version != 1 {
         return Err("Unsupported component manifest schema version.".to_owned());
@@ -108,10 +136,7 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
             .map_err(|_| "GitHub repository ID must be a positive numeric string.".to_owned())?;
         if id == 0
             || repository.full_name.len() > 255
-            || repository.full_name.split('/').count() != 2
-            || repository.full_name.chars().any(|character| {
-                !(character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '/' | '.'))
-            })
+            || !valid_repository_full_name(&repository.full_name)
             || repository.default_branch.is_empty()
             || repository.default_branch.len() > 128
             || repository.default_branch.chars().any(char::is_control)
@@ -493,6 +518,57 @@ mod tests {
         ).expect("impact should be conservative");
         assert!(plan.requires_full_validation);
         assert!(plan.manual_gates.contains(&"client-hardware-acceptance".to_owned()));
+    }
+
+
+    #[test]
+    fn repository_names_require_two_safe_nonempty_segments() {
+        assert!(super::valid_repository_full_name("owner/repository"));
+        assert!(super::valid_repository_full_name("org-name/repo.name_1"));
+        assert!(!super::valid_repository_full_name("/repository"));
+        assert!(!super::valid_repository_full_name("owner/"));
+        assert!(!super::valid_repository_full_name("owner/repo/extra"));
+        assert!(!super::valid_repository_full_name("owner/../secrets"));
+    }
+
+    #[test]
+    fn manifest_rejects_dependency_cycles_and_unknown_references() {
+        let mut manifest = builtin_manifest().expect("manifest should parse");
+        let client_repo = manifest.repositories.iter_mut()
+            .find(|repository| repository.full_name == "erfankasraie/Chetap-print-client")
+            .expect("client repository should exist");
+        client_repo.components[1].depends_on.push("component-that-does-not-exist".to_owned());
+        assert!(super::validate_manifest(&manifest).is_err());
+
+        let mut manifest = builtin_manifest().expect("manifest should parse");
+        let server_repo = manifest.repositories.iter_mut()
+            .find(|repository| repository.full_name == "erfankasraie/Chetap-print-server")
+            .expect("server repository should exist");
+        let api = server_repo.components.iter().find(|component| component.key == "server-api").unwrap().key.clone();
+        let admin = server_repo.components.iter_mut().find(|component| component.key == "server-admin-ui").unwrap();
+        admin.depends_on.push(api);
+        assert!(super::validate_manifest(&manifest).is_err());
+    }
+
+    #[test]
+    fn manifest_rejects_shell_evaluation_and_privileged_docker_commands() {
+        let mut manifest = builtin_manifest().expect("manifest should parse");
+        let api = manifest.repositories[0].components.iter_mut()
+            .find(|component| component.key == "server-api")
+            .expect("server API component should exist");
+        api.profiles.get_mut("quick").unwrap()[0].argv = vec![
+            "python3".to_owned(), "-c".to_owned(), "import os; os.system('id')".to_owned()
+        ];
+        assert!(super::validate_manifest(&manifest).is_err());
+
+        let mut manifest = builtin_manifest().expect("manifest should parse");
+        let conversion = manifest.repositories[0].components.iter_mut()
+            .find(|component| component.key == "server-conversion-worker")
+            .expect("conversion component should exist");
+        conversion.build[0].argv = vec![
+            "docker".to_owned(), "build".to_owned(), "--privileged".to_owned(), ".".to_owned()
+        ];
+        assert!(super::validate_manifest(&manifest).is_err());
     }
 
     #[test]

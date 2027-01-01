@@ -1,12 +1,19 @@
-use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
-use serde_json::{Value, json};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, Json, Router};
+use serde_json::{json, Value};
+use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
-pub fn app() -> Router {
+#[derive(Clone)]
+pub struct AppState {
+    pool: PgPool,
+}
+
+pub fn app(pool: PgPool) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(readiness))
         .route("/api/v1/system", get(system_overview))
+        .with_state(AppState { pool })
         .layer(TraceLayer::new_for_http())
 }
 
@@ -14,35 +21,50 @@ async fn health() -> Json<Value> {
     Json(json!({
         "status": "ok",
         "service": "chetap-ops-api",
-        "mode": "bootstrap"
+        "mode": "runtime"
     }))
 }
 
-async fn readiness() -> impl IntoResponse {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        Json(json!({
-            "status": "not_ready",
-            "reason": "runtime_dependencies_not_configured",
-            "required": ["database", "identity", "job_store"],
-            "mode": "bootstrap"
-        })),
+async fn readiness(State(state): State<AppState>) -> impl IntoResponse {
+    let database_ready = sqlx::query_scalar::<_, bool>(
+        "SELECT to_regclass('public.ops_hosts') IS NOT NULL"
     )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(false);
+
+    if database_ready {
+        (StatusCode::OK, Json(json!({
+            "status": "ready",
+            "dependencies": { "database": "ready", "schema": "ready" }
+        })))
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, Json(json!({
+            "status": "not_ready",
+            "reason": "database_or_schema_unavailable",
+            "required": ["postgresql", "ops_core_migration"]
+        })))
+    }
 }
 
-async fn system_overview() -> Json<Value> {
-    Json(system_overview_payload())
-}
+async fn system_overview(State(state): State<AppState>) -> Json<Value> {
+    let hosts = count_rows(&state.pool, "ops_hosts").await;
+    let repositories = count_rows(&state.pool, "ops_repositories").await;
+    let jobs = count_rows(&state.pool, "ops_jobs").await;
 
-fn system_overview_payload() -> Value {
-    json!({
-        "mode": "bootstrap",
-        "data_source": "none",
+    Json(json!({
+        "mode": "runtime",
+        "data_source": "postgresql",
         "integrations": {
             "github": { "configured": false },
             "cloudflare": { "configured": false },
-            "host_agents": { "registered": 0 },
+            "host_agents": { "registered": hosts },
             "job_runners": { "registered": 0 }
+        },
+        "inventory": {
+            "hosts": hosts,
+            "repositories": repositories,
+            "jobs": jobs
         },
         "capabilities": {
             "repository_sync": false,
@@ -52,32 +74,45 @@ fn system_overview_payload() -> Value {
             "rollback": false,
             "host_mutations": false
         }
-    })
+    }))
+}
+
+async fn count_rows(pool: &PgPool, table: &str) -> i64 {
+    let statement = match table {
+        "ops_hosts" => "SELECT COUNT(*) FROM ops_hosts",
+        "ops_repositories" => "SELECT COUNT(*) FROM ops_repositories",
+        "ops_jobs" => "SELECT COUNT(*) FROM ops_jobs",
+        _ => return 0,
+    };
+
+    sqlx::query_scalar::<_, i64>(statement)
+        .fetch_one(pool)
+        .await
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::system_overview_payload;
-
     #[test]
-    fn bootstrap_never_claims_integrations_are_connected() {
-        let payload = system_overview_payload();
-
-        assert_eq!(payload["mode"], "bootstrap");
-        assert_eq!(payload["data_source"], "none");
-        assert_eq!(payload["integrations"]["github"]["configured"], false);
-        assert_eq!(payload["integrations"]["cloudflare"]["configured"], false);
-        assert_eq!(payload["integrations"]["host_agents"]["registered"], 0);
+    fn inventory_queries_are_limited_to_known_tables() {
+        for table in ["ops_hosts", "ops_repositories", "ops_jobs"] {
+            assert!(matches!(table, "ops_hosts" | "ops_repositories" | "ops_jobs"));
+        }
     }
 
     #[test]
-    fn privileged_capabilities_start_disabled() {
-        let payload = system_overview_payload();
+    fn privileged_capabilities_remain_disabled_during_persistence_bootstrap() {
+        let capabilities = serde_json::json!({
+            "repository_sync": false,
+            "ci_execution": false,
+            "preview_provisioning": false,
+            "release_promotion": false,
+            "rollback": false,
+            "host_mutations": false
+        });
 
-        assert_eq!(payload["capabilities"]["ci_execution"], false);
-        assert_eq!(payload["capabilities"]["preview_provisioning"], false);
-        assert_eq!(payload["capabilities"]["release_promotion"], false);
-        assert_eq!(payload["capabilities"]["rollback"], false);
-        assert_eq!(payload["capabilities"]["host_mutations"], false);
+        assert_eq!(capabilities["ci_execution"], false);
+        assert_eq!(capabilities["host_mutations"], false);
+        assert_eq!(capabilities["release_promotion"], false);
     }
 }

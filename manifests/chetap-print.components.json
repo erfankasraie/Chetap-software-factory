@@ -126,7 +126,14 @@
             "deploy/compose.release-builder.yml",
             "deploy/compose.object-storage.yml",
             "app/services/mqtt_inbound_consumer.py",
-            "app/services/mqtt_outbox_worker.py"
+            "app/services/mqtt_outbox_worker.py",
+            "tests/test_mqtt_runtime.py",
+            "tests/test_mqtt_inbound_consumer.py",
+            "tests/test_mqtt_kickout_worker.py",
+            "tests/test_mqtt_outbox_worker.py",
+            "tests/test_mqtt_postgres_integration.py",
+            "tests/test_mqtt_topics.py",
+            "tests/test_conversion_queue.py"
           ],
           "delivery": {
             "release_unit": "server-api-runtime",
@@ -367,7 +374,8 @@
             "app/services/document_conversion.py",
             "app/services/file_types.py",
             "app/services/document_quality.py",
-            "app/services/telemetry.py"
+            "app/services/telemetry.py",
+            "tests/test_conversion_queue.py"
           ],
           "depends_on": [
             "server-api"
@@ -475,17 +483,11 @@
             "app/models/",
             "pyproject.toml",
             "wheelhouse/",
-            "tests/test_mqtt_acl.py",
-            "tests/test_mqtt_authorization.py",
-            "tests/test_mqtt_certificate_crl.py",
-            "tests/test_mqtt_certificate_issuer.py",
-            "tests/test_mqtt_command_flow.py",
+            "tests/test_mqtt_runtime.py",
             "tests/test_mqtt_inbound_consumer.py",
             "tests/test_mqtt_kickout_worker.py",
             "tests/test_mqtt_outbox_worker.py",
             "tests/test_mqtt_postgres_integration.py",
-            "tests/test_mqtt_runtime.py",
-            "tests/test_mqtt_service_ack.py",
             "tests/test_mqtt_topics.py"
           ],
           "exclude_paths": [],

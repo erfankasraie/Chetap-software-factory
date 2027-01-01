@@ -118,9 +118,19 @@ The connected routes are authenticated:
 
 The sync is limited to one attempt every five minutes. It fetches the complete bounded installation inventory before opening the inventory transaction. A failed or incomplete provider response does not change the previous inventory, and its error state plus Audit event are written transactionally. Repositories removed from the App installation are marked unavailable, not deleted. The API does not fetch repository contents, PRs, checks, Actions, or make GitHub writes.
 
+## Component Catalog and impact analysis
+
+The Chetap Print Server and Device Client component map is defined in [COMPONENT-CATALOG.md](COMPONENT-CATALOG.md) and `manifests/chetap-print.components.json`. The current manifest defines 11 components, their source-path triggers, dependency edges, Quick/Full profile declarations, build targets and explicit manual hardware gates.
+
+Use **کنسول عملیات → اجزا و وابستگی‌ها** to synchronize the built-in manifest into PostgreSQL. The route is Owner/Admin/Operator-only and writes the repository/component rows, dependency graph, manifest version/digest and Audit event in one transaction. Repeating the sync is idempotent.
+
+Impact analysis uses `POST /api/v1/components/impact`. It validates relative paths, finds direct component matches, expands downstream dependency consumers and forces Full validation when any changed path is unknown or hits a broad fallback. The API returns HTTP 409 until the persisted catalog version and SHA-256 digest match the current built-in manifest. The Console displays that version mismatch and keeps the Impact form disabled until a fresh sync.
+
+The manifest command arrays are declarative only. The API does not execute them or create Jobs. The physical printer/scanner component is a manual acceptance gate and is never run by generic CI. Runner provisioning, job lifecycle, isolation, GitHub Check Runs and execution remain future work.
+
 ## Current integration boundary
 
-The Console uses API-validated HttpOnly sessions and renders live PostgreSQL host/Agent inventory with the last heartbeat telemetry available from the Agent. It also renders the optional read-only GitHub repository inventory. Preview and release sections remain demo-only. The Host Agent smoke test passed on redlab at the pre-GitHub integration revision (user-reported); the expanded smoke test for the latest repository-inventory changes and the manual hosted quality workflow still require validation.
+The Console uses API-validated HttpOnly sessions and renders live PostgreSQL host/Agent inventory with the last heartbeat telemetry available from the Agent. It also renders the optional read-only GitHub repository inventory. Preview and release sections remain demo-only. The user reported that the expanded GitHub-inventory + Host Agent smoke test passed on redlab before the Component Catalog addition. The current Component Catalog + GitHub + Host Agent smoke suite, Rust formatting/tests/Clippy/release build, and Console production build still require validation for the exact latest branch head. The manual hosted quality workflow has not yet been dispatched.
 
 No CI jobs are dispatched, no arbitrary commands or Docker operations are exposed, and no production host is connected.
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "manifest_version": "2027.01.01.3",
+  "manifest_version": "2027.01.01.4",
   "product_key": "chetap-print",
   "description": "Versioned component map for the Chetap Print Server and device-client repositories. Build plans are declarative and are not executable until a separately approved runner milestone.",
   "repositories": [
@@ -100,6 +100,16 @@
                   "tests"
                 ],
                 "timeout_seconds": 600
+              }
+            ],
+            "integration": [
+              {
+                "cwd": ".",
+                "argv": [
+                  "bash",
+                  "deploy/run-predeploy-tests.sh"
+                ],
+                "timeout_seconds": 5400
               }
             ]
           },
@@ -350,7 +360,7 @@
                 "release-builder/Dockerfile",
                 "--tag",
                 "chetap-print-release-builder:ci",
-                "release-builder"
+                "."
               ],
               "timeout_seconds": 1800
             }
@@ -360,27 +370,30 @@
               {
                 "cwd": ".",
                 "argv": [
-                  "python3",
-                  "-m",
-                  "pytest",
-                  "-q",
-                  "release-builder/tests"
+                  "docker",
+                  "build",
+                  "--file",
+                  "release-builder/Dockerfile",
+                  "--tag",
+                  "chetap-print-release-builder:ci",
+                  "."
                 ],
-                "timeout_seconds": 600
+                "timeout_seconds": 1800
               }
             ],
             "full": [
               {
                 "cwd": ".",
                 "argv": [
-                  "python3",
-                  "-m",
-                  "pytest",
-                  "-q",
-                  "-ra",
-                  "release-builder/tests"
+                  "docker",
+                  "build",
+                  "--file",
+                  "release-builder/Dockerfile",
+                  "--tag",
+                  "chetap-print-release-builder:ci",
+                  "."
                 ],
-                "timeout_seconds": 900
+                "timeout_seconds": 1800
               }
             ]
           },
@@ -407,9 +420,9 @@
                 "release-signer/Dockerfile",
                 "--tag",
                 "chetap-print-release-signer:ci",
-                "release-signer"
+                "."
               ],
-              "timeout_seconds": 1200
+              "timeout_seconds": 1800
             }
           ],
           "profiles": {
@@ -417,27 +430,30 @@
               {
                 "cwd": ".",
                 "argv": [
-                  "python3",
-                  "-m",
-                  "pytest",
-                  "-q",
-                  "release-signer/tests"
+                  "docker",
+                  "build",
+                  "--file",
+                  "release-signer/Dockerfile",
+                  "--tag",
+                  "chetap-print-release-signer:ci",
+                  "."
                 ],
-                "timeout_seconds": 600
+                "timeout_seconds": 1800
               }
             ],
             "full": [
               {
                 "cwd": ".",
                 "argv": [
-                  "python3",
-                  "-m",
-                  "pytest",
-                  "-q",
-                  "-ra",
-                  "release-signer/tests"
+                  "docker",
+                  "build",
+                  "--file",
+                  "release-signer/Dockerfile",
+                  "--tag",
+                  "chetap-print-release-signer:ci",
+                  "."
                 ],
-                "timeout_seconds": 900
+                "timeout_seconds": 1800
               }
             ]
           },

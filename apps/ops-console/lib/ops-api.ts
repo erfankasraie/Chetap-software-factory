@@ -126,6 +126,17 @@ export type OpsComponentCatalog = {
   declared_repositories: OpsDeclaredRepository[];
 };
 
+export type OpsImpactComponent = {
+  key: string;
+  name: string;
+  repository: string;
+  kind: string;
+  operational_status: string;
+  recommended_profile: string;
+  manual: boolean;
+  manual_gates: string[];
+};
+
 export type OpsComponentImpact = {
   repository: string;
   changed_paths: string[];
@@ -133,17 +144,9 @@ export type OpsComponentImpact = {
   unmatched_paths: string[];
   conservative_fallback_paths: string[];
   requires_full_validation: boolean;
-  recommended_profile: "quick" | "full" | string;
-  affected_components: Array<{
-    key: string;
-    name: string;
-    repository: string;
-    kind: string;
-    operational_status: string;
-    recommended_profile: "quick" | "full" | string;
-    manual: boolean;
-    manual_gates: string[];
-  }>;
+  recommended_profile: string;
+  affected_components: OpsImpactComponent[];
+  required_components: OpsImpactComponent[];
   manual_gates: string[];
 };
 

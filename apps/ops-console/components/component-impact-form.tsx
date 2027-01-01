@@ -123,6 +123,26 @@ export function ComponentImpactForm({
             ))}
           </div>
 
+          {plan.required_components.length > 0 ? (
+            <div className="component-impact-prerequisites">
+              <strong>پیش‌نیازهای لازم برای build و test</strong>
+              <div className="component-impact-list">
+                {plan.required_components.map((component) => (
+                  <article className="component-impact-row" key={component.key}>
+                    <div>
+                      <strong>{component.name}</strong>
+                      <small dir="ltr">{component.key} · {component.repository}</small>
+                    </div>
+                    <div className="component-impact-tags">
+                      <span>Prerequisite</span>
+                      {component.manual ? <span className="manual-tag">Manual Gate</span> : null}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {plan.manual_gates.length > 0 ? (
             <p className="component-impact-manual">نیازمند پذیرش دستی سخت‌افزار: <bdi dir="ltr">{plan.manual_gates.join(", ")}</bdi>. این گیت در CI خودکار اجرا نمی‌شود.</p>
           ) : null}

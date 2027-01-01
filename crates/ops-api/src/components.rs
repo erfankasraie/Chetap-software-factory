@@ -70,6 +70,7 @@ pub struct ImpactPlan {
     pub requires_full_validation: bool,
     pub recommended_profile: String,
     pub affected_components: Vec<ImpactComponent>,
+    pub required_components: Vec<ImpactComponent>,
     pub manual_gates: Vec<String>,
 }
 
@@ -270,7 +271,7 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
         ["python3", "-m", "pytest", rest @ ..] => valid_pytest_arguments(rest),
         ["ruff", "check", "app", "tests"] => true,
         ["node", "--test"] => true,
-        ["bash", "scripts/run-local-tests.sh"] => true,
+        ["bash", "scripts/run-local-tests.sh"] | ["bash", "deploy/run-predeploy-tests.sh"] => true,
         _ => false,
     };
 
@@ -296,8 +297,10 @@ fn valid_pytest_arguments(arguments: &[&str]) -> bool {
         if !safe_relative_path(argument)
             || !(*argument == "tests"
                 || *argument == "release-builder/tests"
+                || *argument == "release-signer/tests"
                 || argument.starts_with("tests/")
-                || argument.starts_with("release-builder/tests/"))
+                || argument.starts_with("release-builder/tests/")
+                || argument.starts_with("release-signer/tests/"))
         {
             return false;
         }
@@ -402,16 +405,13 @@ pub fn calculate_impact(
         }
     }
 
-    let repository = manifest
-        .repositories
-        .iter()
+    let repository = manifest.repositories.iter()
         .find(|repository| repository.full_name.eq_ignore_ascii_case(repository_full_name))
         .ok_or_else(|| "Repository is not registered in the component catalog.".to_owned())?;
 
     let mut direct = HashSet::new();
     let mut unmatched_paths = Vec::new();
     let mut conservative_fallback_paths = Vec::new();
-
     for path in changed_paths {
         let mut matched = false;
         for component in &repository.components {
@@ -419,8 +419,10 @@ pub fn calculate_impact(
                 if path_matches(pattern, path) {
                     direct.insert(component.key.clone());
                     matched = true;
-                    if pattern == "*" {
-                        conservative_fallback_paths.push(path.clone());
+                    if pattern == "*" || component.kind == "manual_acceptance" {
+                        if !conservative_fallback_paths.contains(path) {
+                            conservative_fallback_paths.push(path.clone());
+                        }
                     }
                 }
             }
@@ -434,22 +436,26 @@ pub fn calculate_impact(
         !unmatched_paths.is_empty() || !conservative_fallback_paths.is_empty();
     let mut matched_components = direct.iter().cloned().collect::<Vec<_>>();
     matched_components.sort();
+
+    let all_components = manifest.repositories.iter()
+        .flat_map(|repository| repository.components.iter())
+        .map(|component| (component.key.clone(), component))
+        .collect::<HashMap<_, _>>();
+    let graph = all_components.iter()
+        .map(|(key, component)| (key.clone(), component.depends_on.clone()))
+        .collect::<HashMap<_, _>>();
+    let owners = manifest.repositories.iter().flat_map(|repository| {
+        repository.components.iter().map(move |component| {
+            (component.key.clone(), repository.full_name.clone())
+        })
+    }).collect::<HashMap<_, _>>();
+
     let mut affected = direct;
     if requires_full_validation {
         affected.extend(repository.components.iter().map(|component| component.key.clone()));
     }
 
-    let all_components = manifest
-        .repositories
-        .iter()
-        .flat_map(|repository| repository.components.iter())
-        .map(|component| (component.key.clone(), component))
-        .collect::<HashMap<_, _>>();
-    let graph = all_components
-        .iter()
-        .map(|(key, component)| (key.clone(), component.depends_on.clone()))
-        .collect::<HashMap<_, _>>();
-
+    // A changed dependency also affects its downstream consumers.
     loop {
         let mut changed = false;
         for component in all_components.values() {
@@ -460,44 +466,74 @@ pub fn calculate_impact(
                 changed = true;
             }
         }
-        if !changed {
-            break;
+        if !changed { break; }
+    }
+
+    // Upstream dependencies are build/test prerequisites, not components
+    // whose source was changed. Return them separately in dependency order.
+    let mut required = HashSet::new();
+    loop {
+        let frontier = affected.iter().chain(required.iter()).cloned().collect::<Vec<_>>();
+        let mut changed = false;
+        for key in frontier {
+            for dependency in graph.get(&key).into_iter().flatten() {
+                if !affected.contains(dependency) && required.insert(dependency.clone()) {
+                    changed = true;
+                }
+            }
         }
+        if !changed { break; }
     }
 
     let ordered = topological_order(&graph)?;
-    let recommended_profile = if requires_full_validation { "full" } else { "quick" }.to_owned();
-    let affected_components = ordered
-        .into_iter()
-        .filter(|key| affected.contains(key))
-        .filter_map(|key| {
-            all_components.get(&key).map(|component| {
-                let owner = manifest.repositories.iter()
-                    .find(|repository| repository.components.iter().any(|item| item.key == key))
-                    .map(|repository| repository.full_name.clone())
-                    .unwrap_or_default();
-                ImpactComponent {
-                    key: component.key.clone(),
-                    name: component.name.clone(),
-                    repository: owner,
-                    kind: component.kind.clone(),
-                    operational_status: component.operational_status.clone(),
-                    recommended_profile: recommended_profile.clone(),
-                    manual: component.kind == "manual_acceptance",
-                    manual_gates: component.manual_gates.clone(),
-                }
-            })
+    let selected_profile = if requires_full_validation { "full" } else { "quick" };
+    let describe = |key: &str, prerequisite: bool| -> Option<ImpactComponent> {
+        all_components.get(key).map(|component| {
+            let manual = component.kind == "manual_acceptance";
+            let profile = if manual {
+                "manual"
+            } else if prerequisite {
+                "prerequisite"
+            } else if component.profiles.contains_key(selected_profile) {
+                selected_profile
+            } else if component.profiles.contains_key("full") {
+                "full"
+            } else {
+                "unavailable"
+            };
+            ImpactComponent {
+                key: component.key.clone(),
+                name: component.name.clone(),
+                repository: owners.get(key).cloned().unwrap_or_default(),
+                kind: component.kind.clone(),
+                operational_status: component.operational_status.clone(),
+                recommended_profile: profile.to_owned(),
+                manual,
+                manual_gates: component.manual_gates.clone(),
+            }
         })
+    };
+
+    let affected_components = ordered.iter()
+        .filter(|key| affected.contains(*key))
+        .filter_map(|key| describe(key, false))
+        .collect::<Vec<_>>();
+    let required_components = ordered.iter()
+        .filter(|key| required.contains(*key))
+        .filter_map(|key| describe(key, true))
         .collect::<Vec<_>>();
 
-    let manual_gates = affected_components
-        .iter()
+    let mut manual_gates = affected_components.iter()
+        .chain(required_components.iter())
         .filter(|component| component.manual)
         .map(|component| component.key.clone())
-        .collect();
-
+        .collect::<Vec<_>>();
+    manual_gates.sort();
+    manual_gates.dedup();
     unmatched_paths.sort();
+    unmatched_paths.dedup();
     conservative_fallback_paths.sort();
+    conservative_fallback_paths.dedup();
 
     Ok(ImpactPlan {
         repository: repository.full_name.clone(),
@@ -506,8 +542,9 @@ pub fn calculate_impact(
         unmatched_paths,
         conservative_fallback_paths,
         requires_full_validation,
-        recommended_profile,
+        recommended_profile: selected_profile.to_owned(),
         affected_components,
+        required_components,
         manual_gates,
     })
 }
@@ -709,4 +746,22 @@ mod tests {
         graph.insert("two".to_owned(), vec!["one".to_owned()]);
         assert!(topological_order(&graph).is_err());
     }
+
+    #[test]
+    fn api_impact_reports_upstream_build_prerequisites_separately() {
+        let manifest = builtin_manifest().expect("manifest should parse");
+        let plan = calculate_impact(
+            &manifest,
+            "erfankasraie/Chetap-print-server",
+            &["app/api/v1/customer_orders.py".to_owned()],
+        ).expect("impact should calculate");
+        let affected = plan.affected_components.iter().map(|item| item.key.as_str()).collect::<std::collections::HashSet<_>>();
+        let required = plan.required_components.iter().map(|item| item.key.as_str()).collect::<std::collections::HashSet<_>>();
+        assert!(affected.contains("server-api"));
+        assert!(affected.contains("server-customer-portal"));
+        assert!(affected.contains("client-rust-protocol"));
+        assert!(required.contains("server-admin-ui"));
+        assert!(!affected.contains("server-admin-ui"));
+    }
+
 }

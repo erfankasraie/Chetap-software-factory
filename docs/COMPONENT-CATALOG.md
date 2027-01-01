@@ -8,7 +8,7 @@ The source of truth is:
 
 - \`manifests/chetap-print.components.json\`
 - Schema version: \`1\`
-- Manifest version: \`2027.01.01.3\`
+- Manifest version: \`2027.01.01.4\`
 
 The manifest is versioned with the Ops code. API startup does not execute its commands. An Owner, Admin or Operator can synchronize its validated metadata into PostgreSQL using the Component Catalog page.
 
@@ -39,7 +39,7 @@ The Server and Client repositories each retain their own engineering rules. Chet
 
 ## Path matching and impact analysis
 
-The API accepts a repository name and up to 500 changed paths at \`POST /api/v1/components/impact\`. It validates relative paths, finds direct component triggers, then follows dependency edges to include downstream consumers.
+The API accepts a repository name and up to 500 changed paths at \`POST /api/v1/components/impact\`. It validates relative paths, finds direct component triggers, then follows dependency edges to include downstream consumers. The response separates source-affected components from upstream build/test prerequisites: `affected_components` contains the changed components and their consumers, while `required_components` contains dependencies needed to build or test them, in topological order.
 
 - Exact file paths match only that file.
 - Directory prefixes include descendants.

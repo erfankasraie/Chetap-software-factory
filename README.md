@@ -43,6 +43,18 @@ PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readin
 
 See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
 
+## Deploy and update on a host
+
+On a Linux host with Docker Compose, Git, curl, OpenSSL and Python 3:
+
+```sh
+git clone https://github.com/erfankasraie/Chetap-software-factory.git
+cd Chetap-software-factory
+bash scripts/deploy.sh deploy
+```
+
+For later updates run `bash scripts/deploy.sh update`. The script fast-forwards `main`, validates Compose, rebuilds/starts services and waits for readiness. It preserves `.env` and named database volumes. See [docs/HOST-DEPLOYMENT.md](docs/HOST-DEPLOYMENT.md) for the host procedure and safety boundaries.
+
 ## Run the isolated full-stack smoke test
 
 ```sh

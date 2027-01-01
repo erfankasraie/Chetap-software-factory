@@ -5,20 +5,14 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 use chetap_factory_core::{
-    CredentialStore, OAuthTransaction, ProviderConnectionDraft, ProviderKind,
-    ProviderTokenSet,
+    CredentialStore, OAuthTransaction, ProviderConnectionDraft, ProviderKind, ProviderTokenSet,
 };
-use chetap_factory_provider_cloudflare::{
-    CloudflareOAuthClient, CloudflareProviderError,
-};
+use chetap_factory_provider_cloudflare::{CloudflareOAuthClient, CloudflareProviderError};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AppState,
-    PendingCloudflareAuthorization,
-    integrations::{
-        ApiError, api_error, get_connection, preserve_refresh_token, unix_now,
-    },
+    AppState, PendingCloudflareAuthorization,
+    integrations::{ApiError, api_error, get_connection, preserve_refresh_token, unix_now},
 };
 
 #[derive(Debug, Deserialize)]
@@ -44,8 +38,14 @@ pub(crate) async fn cloudflare_authorize(
     })?;
     if request.scopes.is_empty()
         || request.scopes.len() > 32
-        || !request.scopes.iter().any(|scope| scope == "user-details.read")
-        || !request.scopes.iter().any(|scope| scope == "account-settings.read")
+        || !request
+            .scopes
+            .iter()
+            .any(|scope| scope == "user-details.read")
+        || !request
+            .scopes
+            .iter()
+            .any(|scope| scope == "account-settings.read")
     {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
@@ -106,15 +106,7 @@ pub(crate) async fn cloudflare_callback(
         return callback_response(false);
     };
 
-    match complete_cloudflare_authorization(
-        &state,
-        client,
-        pending,
-        code,
-        received_state,
-    )
-    .await
-    {
+    match complete_cloudflare_authorization(&state, client, pending, code, received_state).await {
         Ok(()) => callback_response(true),
         Err(_) => callback_response(false),
     }
@@ -194,9 +186,7 @@ async fn complete_cloudflare_authorization(
                 saved
             }
             Err(_) => {
-                let _ = state
-                    .credential_store
-                    .delete_secret(&credential_ref);
+                let _ = state.credential_store.delete_secret(&credential_ref);
                 return Err(api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"));
             }
         }
@@ -215,10 +205,9 @@ fn callback_response(success: bool) -> Response {
         header::CACHE_CONTROL,
         "no-store, max-age=0".parse().expect("static header"),
     );
-    response.headers_mut().insert(
-        header::PRAGMA,
-        "no-cache".parse().expect("static header"),
-    );
+    response
+        .headers_mut()
+        .insert(header::PRAGMA, "no-cache".parse().expect("static header"));
     response.headers_mut().insert(
         axum::http::header::HeaderName::from_static("referrer-policy"),
         axum::http::HeaderValue::from_static("no-referrer"),
@@ -341,7 +330,10 @@ pub(crate) async fn load_cloudflare_tokens(
     .map_err(|_| api_error(StatusCode::UNAUTHORIZED, "credential_unavailable"))?;
 
     let now = unix_now()?;
-    if tokens.expires_at_unix.is_none_or(|expiry| expiry > now + 60) {
+    if tokens
+        .expires_at_unix
+        .is_none_or(|expiry| expiry > now + 60)
+    {
         return Ok(tokens);
     }
 
@@ -412,22 +404,16 @@ pub(crate) async fn load_cloudflare_tokens(
                 old
             }
             _ => {
-                let _ = state
-                    .credential_store
-                    .delete_secret(&new_reference);
+                let _ = state.credential_store.delete_secret(&new_reference);
                 return Err(api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"));
             }
         }
     };
-    let _ = state
-        .credential_store
-        .delete_secret(&old_reference);
+    let _ = state.credential_store.delete_secret(&old_reference);
     Ok(refreshed_tokens)
 }
 
-fn cloudflare_error(
-    error: CloudflareProviderError,
-) -> (StatusCode, Json<ApiError>) {
+fn cloudflare_error(error: CloudflareProviderError) -> (StatusCode, Json<ApiError>) {
     match error {
         CloudflareProviderError::HttpStatus(401) => {
             api_error(StatusCode::UNAUTHORIZED, "cloudflare_authorization_expired")
@@ -445,9 +431,10 @@ fn cloudflare_error(
             api_error(StatusCode::BAD_REQUEST, "oauth_state_invalid_or_expired")
         }
         CloudflareProviderError::InvalidRedirectUri
-        | CloudflareProviderError::InvalidConfiguration => {
-            api_error(StatusCode::SERVICE_UNAVAILABLE, "cloudflare_oauth_not_configured")
-        }
+        | CloudflareProviderError::InvalidConfiguration => api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "cloudflare_oauth_not_configured",
+        ),
         _ => api_error(StatusCode::BAD_GATEWAY, "cloudflare_request_failed"),
     }
 }

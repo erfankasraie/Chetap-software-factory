@@ -269,7 +269,7 @@ fn read_or_create_signing_key(state_dir: &Path) -> AgentResult<SigningKey> {
     let key_path = state_dir.join(KEY_FILE);
     if key_path.exists() {
         validate_private_file(&key_path)?;
-        let mut bytes = Vec::new();
+        let mut bytes = Zeroizing::new(Vec::new());
         File::open(&key_path)?.read_to_end(&mut bytes)?;
         let mut seed: [u8; 32] = bytes
             .as_slice()
@@ -611,10 +611,9 @@ async fn run_agent(state_dir: &Path, interval_seconds: u64) -> AgentResult<()> {
     let mut state = read_state(state_dir)?;
     let key_path = state_dir.join(KEY_FILE);
     validate_private_file(&key_path)?;
-    let mut seed = [0_u8; 32];
+    let mut seed = Zeroizing::new([0_u8; 32]);
     File::open(&key_path)?.read_exact(&mut seed)?;
     let signing_key = SigningKey::from_bytes(&seed);
-    seed.fill(0);
 
     let client = http_client()?;
     let interval = Duration::from_secs(interval_seconds);

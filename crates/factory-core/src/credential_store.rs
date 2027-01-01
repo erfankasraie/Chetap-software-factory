@@ -96,6 +96,7 @@ pub struct ProviderTokenSet {
     pub refresh_token: Option<String>,
     pub token_type: String,
     pub expires_at_unix: Option<i64>,
+    pub refresh_token_expires_at_unix: Option<i64>,
 }
 
 impl ProviderTokenSet {
@@ -182,6 +183,7 @@ mod tests {
             refresh_token: Some("refresh-secret".to_owned()),
             token_type: "Bearer".to_owned(),
             expires_at_unix: Some(1_900_000_000),
+            refresh_token_expires_at_unix: Some(2_000_000_000),
         };
 
         let reference = tokens.persist(&store).expect("persist tokens");
@@ -190,6 +192,7 @@ mod tests {
         assert_eq!(restored.access_token, "access-secret");
         assert_eq!(restored.refresh_token.as_deref(), Some("refresh-secret"));
         assert_eq!(restored.expires_at_unix, Some(1_900_000_000));
+        assert_eq!(restored.refresh_token_expires_at_unix, Some(2_000_000_000));
         assert!(!format!("{reference:?}").contains("access-secret"));
         assert!(!format!("{reference:?}").contains("refresh-secret"));
     }

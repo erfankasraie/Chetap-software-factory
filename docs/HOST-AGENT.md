@@ -82,6 +82,7 @@ The service runs as `chetap-ops-agent`, has no Linux capabilities, uses a read-o
 - `agent.lock`: owner-only advisory lock file that prevents two Agent processes from sharing one state directory and racing heartbeat sequence numbers.
 - The sequence is persisted before each request. A crash may create a harmless sequence gap, but the Agent will not intentionally reuse a sent sequence.
 - Network and server errors are retried on the next interval. Authentication, enrollment, or sequence conflicts stop the process and require operator review.
+- Ctrl+C and SIGTERM trigger a clean shutdown; the process releases its exclusive state-directory lock.
 - The Agent sends uptime, Linux load average, and memory totals when `/proc` exposes them. Missing metrics are omitted.
 
 This is the first host-side Agent slice. Automatic installation, updates, remote jobs, shell access, Docker integration, and privileged operations are intentionally out of scope.

@@ -551,7 +551,7 @@ export function IntegrationsPanel() {
     setBusy("cloudflare");
     setError(null);
     setNotice(null);
-    const popup = window.open("about:blank", "_blank");
+    const popup = isTauriRuntime() ? null : window.open("about:blank", "_blank");
     if (popup) popup.opener = null;
 
     try {

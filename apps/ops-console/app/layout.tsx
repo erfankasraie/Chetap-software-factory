@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
-import { OpsShell } from "@/components/ops-shell";
 
 export const metadata: Metadata = {
   title: { default: "Chetap Ops", template: "%s | Chetap Ops" },
@@ -12,7 +11,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="fa" dir="rtl">
-      <body><OpsShell>{children}</OpsShell></body>
+      <body>{children}</body>
     </html>
   );
 }

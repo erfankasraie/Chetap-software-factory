@@ -62,6 +62,10 @@ Manifest      Runtime             |
 - `docs/SECURITY-BOUNDARIES.md` — security requirements.
 - `docs/LOCAL-FIRST-FACTORY-ARCHITECTURE.md` — accepted architectural direction and migration decisions.
 
+## License
+
+The project is licensed under [Apache License 2.0](LICENSE). Third-party dependencies and assets retain their respective licenses; dependency and attribution checks are part of the release process. The Chetap name and logos are not granted under the software license.
+
 ## Current implementation status
 
 This repository is an evolving foundation. The local-first product direction is now the target architecture; the existing Ops API, console, Host Agent, PostgreSQL, Redis, and Runner protocol are legacy foundation pieces and must not be mistaken for a completed local-first product.

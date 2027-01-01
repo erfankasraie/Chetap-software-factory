@@ -35,6 +35,7 @@ use integrations::{
 pub(crate) struct AppState {
     pub(crate) store: Arc<Mutex<LocalStore>>,
     pub(crate) credential_store: Arc<chetap_factory_core::SystemCredentialStore>,
+    pub(crate) provider_refresh_lock: Arc<Mutex<()>>,
     pub(crate) github: Option<GitHubAppClient>,
     pub(crate) github_app_install_url: Option<String>,
     pub(crate) cloudflare: Option<CloudflareOAuthClient>,
@@ -102,6 +103,7 @@ pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
     let state = AppState {
         store: Arc::new(Mutex::new(store)),
         credential_store: Arc::new(chetap_factory_core::SystemCredentialStore),
+        provider_refresh_lock: Arc::new(Mutex::new(())),
         github,
         github_app_install_url,
         cloudflare,

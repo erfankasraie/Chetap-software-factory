@@ -124,7 +124,9 @@
             "deploy/compose.mqtt-runtime.yml",
             "deploy/docker-compose.emqx.yml",
             "deploy/compose.release-builder.yml",
-            "deploy/compose.object-storage.yml"
+            "deploy/compose.object-storage.yml",
+            "app/services/mqtt_inbound_consumer.py",
+            "app/services/mqtt_outbox_worker.py"
           ],
           "delivery": {
             "release_unit": "server-api-runtime",
@@ -354,11 +356,18 @@
             "Dockerfile.conversion-worker",
             "app/workers/conversion_queue.py",
             "app/workers/convert_upload.py",
-            "app/services/",
             "wheelhouse/",
             "pyproject.toml",
             "deploy/compose.conversion-worker.yml",
-            "compose.production.yml"
+            "compose.production.yml",
+            "app/core/config.py",
+            "app/db/",
+            "app/models/",
+            "app/storage/local_disk.py",
+            "app/services/document_conversion.py",
+            "app/services/file_types.py",
+            "app/services/document_quality.py",
+            "app/services/telemetry.py"
           ],
           "depends_on": [
             "server-api"
@@ -429,11 +438,18 @@
               "Dockerfile.conversion-worker",
               "app/workers/conversion_queue.py",
               "app/workers/convert_upload.py",
-              "app/services/",
               "wheelhouse/",
               "pyproject.toml",
               "deploy/compose.conversion-worker.yml",
-              "compose.production.yml"
+              "compose.production.yml",
+              "app/core/config.py",
+              "app/db/",
+              "app/models/",
+              "app/storage/local_disk.py",
+              "app/services/document_conversion.py",
+              "app/services/file_types.py",
+              "app/services/document_quality.py",
+              "app/services/telemetry.py"
             ],
             "rollback_mode": "image_digest"
           }
@@ -448,14 +464,17 @@
           "trigger_paths": [
             "Dockerfile",
             "app/workers/mqtt_runtime.py",
-            "app/services/mqtt_authorization.py",
-            "app/services/mqtt_certificate_issuer.py",
             "app/services/mqtt_inbound_consumer.py",
             "app/services/mqtt_kickout_queue.py",
             "app/services/mqtt_outbox_worker.py",
             "deploy/compose.mqtt-runtime.yml",
             "deploy/docker-compose.emqx.yml",
-            "compose.production.yml"
+            "compose.production.yml",
+            "app/core/config.py",
+            "app/db/",
+            "app/models/",
+            "pyproject.toml",
+            "wheelhouse/"
           ],
           "exclude_paths": [],
           "depends_on": [
@@ -536,14 +555,17 @@
             "release_paths": [
               "Dockerfile",
               "app/workers/mqtt_runtime.py",
-              "app/services/mqtt_authorization.py",
-              "app/services/mqtt_certificate_issuer.py",
               "app/services/mqtt_inbound_consumer.py",
               "app/services/mqtt_kickout_queue.py",
               "app/services/mqtt_outbox_worker.py",
               "deploy/compose.mqtt-runtime.yml",
               "deploy/docker-compose.emqx.yml",
-              "compose.production.yml"
+              "compose.production.yml",
+              "app/core/config.py",
+              "app/db/",
+              "app/models/",
+              "pyproject.toml",
+              "wheelhouse/"
             ],
             "rollback_mode": "image_digest"
           }

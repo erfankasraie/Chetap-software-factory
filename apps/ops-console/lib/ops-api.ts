@@ -219,31 +219,9 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
 }
 
 export async function getOpsComponentCatalog(): Promise<OpsComponentCatalog | null> {
-  const response = await authenticatedGet<{
-    catalog: OpsComponentCatalogState | null;
-    components: OpsComponent[];
-  }>("/api/v1/components", true);
-  if (!response || !Array.isArray(response.components)) return null;
-
-  const repositories = new Map<string, OpsDeclaredRepository>();
-  for (const component of response.components) {
-    const current = repositories.get(component.repository);
-    if (current) {
-      current.component_count += 1;
-    } else {
-      repositories.set(component.repository, {
-        full_name: component.repository,
-        default_branch: component.default_branch,
-        component_count: 1,
-      });
-    }
-  }
-
-  return {
-    catalog: response.catalog,
-    components: response.components,
-    declared_repositories: [...repositories.values()].sort((a, b) => a.full_name.localeCompare(b.full_name)),
-  };
+  const response = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
+  if (!response || !Array.isArray(response.components) || !Array.isArray(response.declared_repositories)) return null;
+  return response;
 }
 
 export async function getOpsRepositories(offset = 0): Promise<OpsRepositoryPage | null> {

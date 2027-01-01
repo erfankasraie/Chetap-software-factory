@@ -129,7 +129,8 @@ async fn bootstrap(
     let configured_token = state
         .bootstrap_token
         .as_deref()
-        .ok_or_else(|| error(StatusCode::SERVICE_UNAVAILABLE, "bootstrap_disabled", "Owner bootstrap is not configured."))?;
+        .filter(|token| token.len() >= 32)
+        .ok_or_else(|| error(StatusCode::SERVICE_UNAVAILABLE, "bootstrap_disabled", "Owner bootstrap requires a configured secret of at least 32 characters."))?;
 
     let expected = digest(configured_token);
     let supplied = digest(&input.bootstrap_token);

@@ -746,10 +746,7 @@ fn validate_contract_list(contracts: &[Contract], path: &str, issues: &mut Vec<V
 }
 
 pub(crate) fn is_contract_id(value: &str) -> bool {
-    if value.is_empty()
-        || value.len() > 160
-        || !value.as_bytes()[0].is_ascii_lowercase()
-    {
+    if value.is_empty() || value.len() > 160 || !value.as_bytes()[0].is_ascii_lowercase() {
         return false;
     }
     let mut previous_separator = true;

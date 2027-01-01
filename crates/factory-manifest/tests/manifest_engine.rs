@@ -316,7 +316,6 @@ fn rejects_null_optional_fields_and_unsupported_versions() {
     );
 }
 
-
 #[test]
 fn validates_semver_prerelease_and_build_identifiers() {
     let manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("base example");

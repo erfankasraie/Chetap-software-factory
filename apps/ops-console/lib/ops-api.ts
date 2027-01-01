@@ -1,0 +1,170 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+
+export const OPS_SESSION_COOKIE = "chetap_ops_session";
+
+export type OpsUser = {
+  id: string;
+  email: string;
+  display_name: string;
+  roles: string[];
+};
+
+export type OpsHeartbeat = {
+  sequence: number;
+  received_at: string;
+  metrics: Record<string, unknown>;
+};
+
+export type OpsHost = {
+  id: string;
+  name: string;
+  hostname: string;
+  platform: string;
+  architecture: string;
+  status: string;
+  last_heartbeat_at: string | null;
+  last_heartbeat: OpsHeartbeat | null;
+  freshness: "never" | "fresh" | "delayed" | "stale" | string;
+  agent_count: number;
+  labels: Record<string, unknown>;
+  capacity: Record<string, unknown>;
+};
+
+export type OpsSystem = {
+  mode: string;
+  data_source: string;
+  integrations: {
+    github: { configured: boolean };
+    cloudflare: { configured: boolean };
+    host_agents: { registered: number };
+    job_runners: { registered: number };
+  };
+  inventory: {
+    hosts: number;
+    agents: number;
+    repositories: number;
+    jobs: number;
+  };
+  capabilities: Record<string, boolean>;
+};
+
+function apiBaseUrl(): string {
+  return (process.env.OPS_API_BASE_URL || "http://127.0.0.1:18080").replace(/\/+$/, "");
+}
+
+export async function getSessionToken(): Promise<string | null> {
+  const store = await cookies();
+  return store.get(OPS_SESSION_COOKIE)?.value ?? null;
+}
+
+async function authenticatedGet<T>(path: string): Promise<T | null> {
+  const token = await getSessionToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(`${apiBaseUrl()}${path}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function getOpsUser(): Promise<OpsUser | null> {
+  const user = await authenticatedGet<OpsUser>("/api/v1/auth/me");
+  if (!user || !user.id || !user.email || !Array.isArray(user.roles)) return null;
+  return user;
+}
+
+export async function getOpsSystem(): Promise<OpsSystem | null> {
+  const system = await authenticatedGet<OpsSystem>("/api/v1/system");
+  if (!system || !system.inventory || typeof system.inventory.hosts !== "number") return null;
+  return system;
+}
+
+export async function getOpsHosts(): Promise<OpsHost[] | null> {
+  const hosts = await authenticatedGet<OpsHost[]>("/api/v1/hosts");
+  if (!Array.isArray(hosts)) return null;
+  return hosts;
+}
+
+export function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  if (value < 1024) return `${Math.round(value)} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let amount = value;
+  let unit = -1;
+  do {
+    amount /= 1024;
+    unit += 1;
+  } while (amount >= 1024 && unit < units.length - 1);
+  return `${amount.toFixed(1)} ${units[unit]}`;
+}
+
+export function getMemoryUsage(host: OpsHost): { percent: number; used: number; total: number } | null {
+  const metrics = host.last_heartbeat?.metrics;
+  if (!metrics || typeof metrics !== "object") return null;
+  const memory = (metrics as Record<string, unknown>).memory;
+  if (!memory || typeof memory !== "object") return null;
+
+  const values = memory as Record<string, unknown>;
+  const total = Number(values.total_bytes);
+  const available = Number(values.available_bytes);
+  if (!Number.isFinite(total) || !Number.isFinite(available) || total <= 0 || available < 0) return null;
+
+  const used = Math.max(0, Math.min(total, total - available));
+  return { percent: Math.round((used / total) * 100), used, total };
+}
+
+export function getLoadAverage(host: OpsHost): number[] | null {
+  const metrics = host.last_heartbeat?.metrics;
+  if (!metrics || typeof metrics !== "object") return null;
+  const raw = (metrics as Record<string, unknown>).load_average;
+  if (!Array.isArray(raw) || raw.length !== 3) return null;
+  const values = raw.map(Number);
+  return values.every(Number.isFinite) ? values : null;
+}
+
+export function getUptimeSeconds(host: OpsHost): number | null {
+  const metrics = host.last_heartbeat?.metrics;
+  if (!metrics || typeof metrics !== "object") return null;
+  const uptime = Number((metrics as Record<string, unknown>).uptime_seconds);
+  return Number.isFinite(uptime) && uptime >= 0 ? uptime : null;
+}
+
+export function formatDuration(seconds: number): string {
+  const total = Math.floor(seconds);
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3_600);
+  const minutes = Math.floor((total % 3_600) / 60);
+  if (days > 0) return `${days} روز و ${hours} ساعت`;
+  if (hours > 0) return `${hours} ساعت و ${minutes} دقیقه`;
+  return `${minutes} دقیقه`;
+}
+
+export function formatTimestamp(value: string | null): string {
+  if (!value) return "دریافت نشده";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "زمان نامعتبر";
+  return date.toLocaleString("fa-IR", { dateStyle: "short", timeStyle: "medium" });
+}
+
+export function freshnessPresentation(freshness: string): { label: string; tone: "positive" | "warning" | "danger" | "muted" } {
+  switch (freshness) {
+    case "fresh":
+      return { label: "تازه و متصل", tone: "positive" };
+    case "delayed":
+      return { label: "با تأخیر", tone: "warning" };
+    case "stale":
+      return { label: "قدیمی", tone: "danger" };
+    default:
+      return { label: "بدون heartbeat", tone: "muted" };
+  }
+}

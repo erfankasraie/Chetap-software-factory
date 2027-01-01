@@ -13,6 +13,7 @@ use std::{
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use ed25519_dalek::{Signer, SigningKey};
+use fs2::FileExt;
 use rand_core::OsRng;
 use reqwest::{redirect::Policy, Client, StatusCode, Url};
 use serde::{Deserialize, Serialize};
@@ -222,6 +223,31 @@ fn validate_private_file(path: &Path) -> AgentResult<()> {
     Ok(())
 }
 
+fn acquire_agent_lock(state_dir: &Path) -> AgentResult<File> {
+    let path = state_dir.join("agent.lock");
+    if path.exists() {
+        validate_private_file(&path)?;
+    }
+
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+
+    let file = options.open(&path)?;
+    validate_private_file(&path)?;
+    file.try_lock_exclusive().map_err(|_| {
+        io_error(
+            ErrorKind::AlreadyExists,
+            "Another Chetap Ops Agent process already holds this state directory.",
+        )
+    })?;
+    Ok(file)
+}
+
 fn create_private_file(path: &Path, bytes: &[u8]) -> AgentResult<()> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -397,6 +423,7 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
     }
 
     ensure_state_dir(&state_dir)?;
+    let _agent_lock = acquire_agent_lock(&state_dir)?;
     let state_path = state_dir.join(STATE_FILE);
     if state_path.exists() {
         return Err(io_error(ErrorKind::AlreadyExists, "This state directory already contains an enrolled Agent. Use a new directory for another host.").into());
@@ -580,6 +607,7 @@ async fn run_agent(state_dir: &Path, interval_seconds: u64) -> AgentResult<()> {
     }
 
     ensure_state_dir(state_dir)?;
+    let _agent_lock = acquire_agent_lock(state_dir)?;
     let mut state = read_state(state_dir)?;
     let key_path = state_dir.join(KEY_FILE);
     validate_private_file(&key_path)?;

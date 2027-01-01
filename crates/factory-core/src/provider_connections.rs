@@ -883,6 +883,33 @@ mod tests {
     }
 
     #[test]
+    fn rejects_child_resources_without_a_selected_parent() {
+        let temp = tempfile::tempdir().expect("temporary directory");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
+        let invalid = ProviderConnectionDraft {
+            provider: ProviderKind::GitHub,
+            external_account_id: "github-user-101".to_owned(),
+            display_name: "Developer Account".to_owned(),
+            granted_scopes: Vec::new(),
+            capabilities: vec![ProviderCapability::GitHubReadRepositories],
+            resources: vec![ProviderResource {
+                kind: ProviderResourceKind::GitHubRepository,
+                external_id: "repo-123".to_owned(),
+                display_name: "org/repo".to_owned(),
+                parent_id: Some("installation-456".to_owned()),
+            }],
+            credential_ref: CredentialRef::generate(),
+            expires_at_unix: Some(1_900_000_000),
+            has_refresh_token: true,
+            refresh_token_expires_at_unix: Some(2_000_000_000),
+        };
+
+        assert!(store.save_provider_connection(invalid).is_err());
+        assert!(store.list_provider_connections().expect("list").is_empty());
+    }
+
+    #[test]
     fn rejects_cross_provider_capabilities_and_resources() {
         let temp = tempfile::tempdir().expect("temporary directory");
         let mut store =

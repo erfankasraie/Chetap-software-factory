@@ -7,6 +7,8 @@ use std::{
 use reqwest::{Client, Url, header};
 use serde::Deserialize;
 use thiserror::Error;
+use zeroize::Zeroize;
+use chetap_factory_core::ProviderTokenSet;
 
 const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
 const ACCESS_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
@@ -325,6 +327,13 @@ impl fmt::Debug for DeviceAuthorization {
     }
 }
 
+impl Drop for DeviceAuthorization {
+    fn drop(&mut self) {
+        self.device_code.zeroize();
+        self.user_code.zeroize();
+    }
+}
+
 pub enum DevicePollOutcome {
     Pending { interval_seconds: u64 },
     Expired,
@@ -371,6 +380,28 @@ impl fmt::Debug for GitHubTokenResponse {
 }
 
 impl GitHubTokenResponse {
+    pub fn into_core_token_set(
+        mut self,
+        now_unix: i64,
+    ) -> Result<ProviderTokenSet, GitHubProviderError> {
+        if self.access_token.is_empty() || self.token_type.is_empty() {
+            return Err(GitHubProviderError::InvalidResponse);
+        }
+        let expires_at_unix = self.expires_in.and_then(|seconds| {
+            now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
+        });
+        let refresh_token_expires_at_unix = self.refresh_token_expires_in.and_then(|seconds| {
+            now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
+        });
+        Ok(ProviderTokenSet {
+            access_token: std::mem::take(&mut self.access_token),
+            refresh_token: self.refresh_token.take(),
+            token_type: std::mem::take(&mut self.token_type),
+            expires_at_unix,
+            refresh_token_expires_at_unix,
+        })
+    }
+
     pub fn expiry_timestamps(&self, now_unix: i64) -> (Option<i64>, Option<i64>) {
         let access = self
             .expires_in
@@ -379,6 +410,16 @@ impl GitHubTokenResponse {
             now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
         });
         (access, refresh)
+    }
+}
+
+impl Drop for GitHubTokenResponse {
+    fn drop(&mut self) {
+        self.access_token.zeroize();
+        if let Some(token) = self.refresh_token.as_mut() {
+            token.zeroize();
+        }
+        self.token_type.zeroize();
     }
 }
 

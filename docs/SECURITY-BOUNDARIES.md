@@ -21,7 +21,7 @@
 - Enrollment tokens are high-entropy, short-lived (15 minutes), single-use credentials stored only as SHA-256 digests.
 - Bind each enrollment token to one expected host inventory name.
 - Agent private keys are generated and retained on the host; only the Ed25519 public key is registered.
-- Sign the exact raw heartbeat request body with Ed25519.
+- Sign a domain-separated heartbeat message that includes the Agent UUID and exact raw request body with Ed25519.
 - Require a strictly increasing persistent sequence number to reject replayed or reordered heartbeats.
 - Apply a small request-body limit and do not offer shell, Docker, or arbitrary command endpoints.
 - Heartbeat telemetry is data, not executable instructions; treat it as untrusted input.

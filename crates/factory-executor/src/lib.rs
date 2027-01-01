@@ -777,7 +777,9 @@ fn run_step(step: &PlannedStep, output_limit_bytes: usize) -> Result<StepResult,
     let timeout = Duration::from_secs(u64::from(step.timeout_seconds));
     let mut timed_out = false;
     let status = loop {
-        match child.try_wait() {
+        // Poll only the command leader here. GroupChild::try_wait waits for
+        // every descendant, which would let orphaned background work continue.
+        match child.inner().try_wait() {
             Ok(Some(status)) => {
                 // A tool must not leave background processes running after it exits.
                 child.terminate();

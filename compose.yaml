@@ -10,6 +10,7 @@ services:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       OPS_API_BASE_URL: http://api:8080
+      OPS_COOKIE_SECURE: ${OPS_COOKIE_SECURE:-false}
     ports:
       - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_CONSOLE_HOST_PORT:-13000}:3000"
     restart: unless-stopped

@@ -257,6 +257,7 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
         ["cargo", "build", "--locked", "--all-targets"]
         | ["cargo", "test", "--locked", "--all-targets"]
         | ["cargo", "test", "--locked", "--workspace"]
+        | ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"]
         | ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"] => true,
         ["cargo", operation, "--locked", "-p", package] => {
             matches!(*operation, "build" | "test")
@@ -283,11 +284,7 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
 }
 
 fn valid_package_name(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 100
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+    matches!(value, "chetap-client-protocol" | "chetap-client-store")
 }
 
 fn valid_pytest_arguments(arguments: &[&str]) -> bool {
@@ -679,6 +676,24 @@ mod tests {
             };
             assert!(super::validate_command("untrusted", &command).is_err());
         }
+    }
+
+    #[test]
+    fn supported_standalone_clippy_profile_is_accepted() {
+        let command = super::CommandSpec {
+            cwd: "harness/rust".to_owned(),
+            argv: vec![
+                "cargo".to_owned(),
+                "clippy".to_owned(),
+                "--locked".to_owned(),
+                "--all-targets".to_owned(),
+                "--".to_owned(),
+                "-D".to_owned(),
+                "warnings".to_owned(),
+            ],
+            timeout_seconds: 1200,
+        };
+        assert!(super::validate_command("harness", &command).is_ok());
     }
 
     #[test]

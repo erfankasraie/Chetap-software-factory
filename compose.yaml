@@ -9,6 +9,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
+      OPS_API_BASE_URL: http://api:8080
     ports:
       - "${OPS_BIND_ADDRESS:-127.0.0.1}:${OPS_CONSOLE_HOST_PORT:-13000}:3000"
     restart: unless-stopped

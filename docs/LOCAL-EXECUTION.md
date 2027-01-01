@@ -23,12 +23,12 @@ The project ID comes from `chetap-factory project list`. Available profiles are 
 | Manifest tool | Native command | Status |
 |---|---|---|
 | `rust.cargo` | `cargo <check|test|clippy|build> ...` | Supported |
-| `node.npm_script` | `npm run`, `pnpm run`, or `yarn run` | Supported |
+| `node.npm_script` | `npm run`, `pnpm run`, or `yarn run` | Supported on Unix; Windows shims are blocked pending a safe native launcher |
 | `python.pytest` | `python[3] -m pytest ...` | Supported |
 | `python.ruff` | `python[3] -m ruff check ...` | Supported |
 | `container.build` | — | Unavailable until an optional container backend is implemented |
 
-The Manifest validator checks typed inputs first. The executor constructs an argument vector and invokes the executable directly; it never concatenates Manifest values into a shell command. Unsupported tools fail closed.
+The Manifest validator checks typed inputs first. The executor constructs an argument vector and invokes the executable directly; it never concatenates Manifest values into a shell command. Unsupported tools and unverified platform launchers fail closed. Windows Node package-manager shims are intentionally disabled until a safe launcher can avoid shell interpretation.
 
 Python path patterns are expanded inside the canonical workspace. Resolved paths are checked again to prevent symlink escapes. The scanner skips common generated/cache directories such as `.git`, `node_modules`, `target`, `.next`, and Python virtual environments. It stops when the configured workspace-entry or matched-path bound is exceeded.
 

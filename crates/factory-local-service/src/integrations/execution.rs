@@ -1,4 +1,4 @@
-use std::{fs, path::PathBuf};
+use std::{fs, io::Read, path::PathBuf};
 
 use axum::{
     Json,
@@ -392,7 +392,15 @@ fn load_project_manifest(
         return Err("manifest_too_large");
     }
 
-    let source = fs::read_to_string(&manifest_path).map_err(|_| "manifest_unreadable")?;
+    let mut source = String::new();
+    fs::File::open(&manifest_path)
+        .map_err(|_| "manifest_unreadable")?
+        .take(MAX_MANIFEST_BYTES as u64 + 1)
+        .read_to_string(&mut source)
+        .map_err(|_| "manifest_unreadable")?;
+    if source.len() > MAX_MANIFEST_BYTES {
+        return Err("manifest_too_large");
+    }
     let manifest = Manifest::parse_yaml(&source).map_err(|_| "manifest_invalid")?;
     manifest.validate().map_err(|_| "manifest_invalid")?;
     Ok((workspace_root, manifest))

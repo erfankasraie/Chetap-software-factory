@@ -2,6 +2,7 @@ socket_path = "/run/chetap-ops-deployer/ops.sock"
 docker_binary = "/usr/bin/docker"
 project_directory = "/srv/chetap-print-server"
 env_file = "/srv/chetap-print-server/.env"
+override_directory = "/var/lib/chetap-ops-deployer/compose-overrides"
 command_timeout_seconds = 180
 
 # Allow only verified production runtime targets. The complete Compose overlay

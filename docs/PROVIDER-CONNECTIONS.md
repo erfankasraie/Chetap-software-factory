@@ -36,14 +36,14 @@ The GitHub App client ID is public configuration. Device Flow uses the client ID
 Use Cloudflare OAuth 2.0 Authorization Code with PKCE (S256), the supported flow for public desktop/mobile/CLI clients. Cloudflare does not support the Device Authorization Grant for self-managed third-party OAuth clients.
 
 1. The local service creates a cryptographically random state and PKCE verifier/challenge.
-2. It opens the system browser to Cloudflare's authorization page and uses a short-lived loopback callback listener on an ephemeral port.
+2. It opens the system browser to Cloudflare's authorization page and listens on the fixed, pre-registered loopback callback URI `http://127.0.0.1:43821/oauth/cloudflare/callback`.
 3. The callback validates state, exchanges the authorization code using the verifier, and returns a no-store completion page.
 4. The UI displays the authenticated Cloudflare identity and lets the user select the accounts and zones that Factory may use.
 5. Factory records the granted scopes and verifies the connection with a harmless read-only request.
 
 Cloudflare OAuth requires a registered OAuth client for the product. Use response type `code`, grant types `authorization_code` and `refresh_token`, and token endpoint authentication method `none` for the public PKCE client. To serve arbitrary Factory users, Chetap must make the client public; Cloudflare requires a client name, logo, Client URL, scopes, and verified Client URL domain before that change. The client ID is public configuration; the client secret must not be shipped in a desktop app. Public visibility is permanent. Use an exactly registered redirect URI. Cloudflare's current self-managed OAuth documentation supports Authorization Code with PKCE for public desktop/CLI clients, but does not explicitly confirm HTTP loopback redirect support; accepting the app's fixed loopback callback is therefore a release gate. If rejected, implement a reviewed HTTPS callback relay.
 
-Request scopes incrementally for concrete capabilities (for example, `workers-scripts.write` for Worker scripts). Treat Cloudflare's live `GET /oauth/scopes` response as the source of truth for scope IDs; do not hardcode guessed scope names. The local UI currently makes `user-details.read` and `account-settings.read` mandatory for identity and Account discovery, with `zone.read` and optional Worker-script write permission; DNS writes remain disabled pending scope verification. Resource selection is separate from OAuth scopes: users must choose the accounts/zones/projects the Factory should operate on.
+Treat Cloudflare's live `GET /oauth/scopes` response as the source of truth for scope IDs; do not hardcode guessed scope names. The current UI requests only the read permissions needed for account linking and resource discovery: `user-details.read` and `account-settings.read` are mandatory, while `zone.read` is optional. Write scopes are not requested until the corresponding explicit deployment or mutation workflow exists and has passed authorization tests. Resource selection is separate from OAuth scopes: users must choose the accounts, zones, or projects the Factory should operate on.
 
 ## Shared credential and session model
 

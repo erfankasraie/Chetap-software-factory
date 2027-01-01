@@ -63,7 +63,7 @@ For `POST /api/v1/agents/heartbeat`, send:
 - `x-ops-signature`: Base64 Ed25519 signature.
 - Request body: JSON containing a positive, strictly increasing `sequence`, optional `agent_version`, and `metrics`.
 
-The Ed25519 signature covers a domain-separated message consisting of `chetap-ops-agent-heartbeat-v1`, the Agent UUID, and the exact raw HTTP request body bytes. This binds the signature to one Agent identity. A repeated or lower sequence number is rejected. The request body is limited to 64 KiB. Authenticated operators can inspect `GET /api/v1/hosts`; each host reports heartbeat freshness separately from its last status.
+The Ed25519 signature covers a domain-separated message consisting of `chetap-ops-agent-heartbeat-v1`, the Agent UUID, and the exact raw HTTP request body bytes. This binds the signature to one Agent identity. A repeated or lower sequence number is rejected. The request body is limited to 64 KiB. Authenticated operators can inspect `GET /api/v1/hosts`; each host reports heartbeat freshness separately from its last status and includes the latest accepted heartbeat telemetry. Owner, Admin, and Operator roles can read `GET /api/v1/audit?limit=20`; the endpoint caps results at 50 and returns an allow-list of event fields without actor IDs or arbitrary metadata.
 
 ## Isolated full-stack smoke test
 
@@ -80,7 +80,9 @@ Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail. The scr
 - API liveness, PostgreSQL, Redis, and migration-backed readiness.
 - Owner bootstrap is one-time; password login and authenticated identity work.
 - Failed login attempts are reset by a successful login; the sixth unsuccessful attempt in the same 15-minute identity window is throttled with HTTP 429, including a case/whitespace-normalized identifier. Eight concurrent attempts for a separate identity must yield exactly five HTTP 401 responses and three HTTP 429 responses.
-- Private inventory endpoints reject unauthenticated requests.
+- Private inventory and Audit endpoints reject unauthenticated requests.
+- The Owner can read the allow-listed Audit event feed; event metadata and actor IDs are not returned.
+- The authenticated Console renders live host/Agent telemetry and recent Audit events server-side.
 - An authenticated Owner can issue a one-time Agent token.
 - An Ed25519 Agent enrolls and signs a heartbeat; a one-byte body change invalidates its signature, and an accepted heartbeat updates host freshness and exposes the latest signed telemetry in the Console.
 - Replaying the same heartbeat sequence is rejected.

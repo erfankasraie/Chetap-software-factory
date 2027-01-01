@@ -1,4 +1,8 @@
-use std::{env, fs, path::Path, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{
+    env, fs,
+    path::Path,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use reqwest::{redirect::Policy, Client};
@@ -11,7 +15,9 @@ const MAX_REPOSITORIES: usize = 5_000;
 const MAX_PAGES: usize = MAX_REPOSITORIES / PAGE_SIZE + 1;
 
 fn nonempty(value: Option<String>) -> Option<String> {
-    value.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty())
+    value
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }
 
 fn inventory_within_limit(current: usize, incoming: usize) -> bool {
@@ -36,46 +42,94 @@ impl GitHubAppConfig {
         }
 
         let app_id = app_id
-            .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_APP_ID is required when GitHub integration is configured"))?
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "OPS_GITHUB_APP_ID is required when GitHub integration is configured",
+                )
+            })?
             .parse::<u64>()
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_APP_ID must be a positive integer"))?;
+            .map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "OPS_GITHUB_APP_ID must be a positive integer",
+                )
+            })?;
         let installation_id = installation_id
-            .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_INSTALLATION_ID is required when GitHub integration is configured"))?
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "OPS_GITHUB_INSTALLATION_ID is required when GitHub integration is configured",
+                )
+            })?
             .parse::<u64>()
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_INSTALLATION_ID must be a positive integer"))?;
-        let key_path = key_path
-            .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "OPS_GITHUB_PRIVATE_KEY_PATH is required when GitHub integration is configured"))?;
+            .map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "OPS_GITHUB_INSTALLATION_ID must be a positive integer",
+                )
+            })?;
+        let key_path = key_path.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "OPS_GITHUB_PRIVATE_KEY_PATH is required when GitHub integration is configured",
+            )
+        })?;
 
         if app_id == 0 || installation_id == 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App and installation identifiers must be positive"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "GitHub App and installation identifiers must be positive",
+            ));
         }
 
         let path = Path::new(&key_path);
-        let metadata = fs::symlink_metadata(path)
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file is unavailable"))?;
+        let metadata = fs::symlink_metadata(path).map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "GitHub App private-key file is unavailable",
+            )
+        })?;
         if !metadata.file_type().is_file() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key path must be a regular file, not a symlink"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "GitHub App private-key path must be a regular file, not a symlink",
+            ));
         }
 
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
+
             let mode = metadata.permissions().mode() & 0o777;
             if mode & 0o077 != 0 || mode & 0o400 == 0 {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file must be owner-readable and inaccessible to group/other users (0400 or 0600)"));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "GitHub App private-key file must be owner-readable and inaccessible to group/other users (0400 or 0600)",
+                ));
             }
         }
 
-        let private_key_pem = Zeroizing::new(fs::read_to_string(path)
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file could not be read"))?);
-        if private_key_pem.len() > 16 * 1024 || EncodingKey::from_rsa_pem(private_key_pem.as_bytes()).is_err() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "GitHub App private-key file is not a valid RSA PEM key"));
+        let private_key_pem = Zeroizing::new(fs::read_to_string(path).map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "GitHub App private-key file could not be read",
+            )
+        })?);
+        if private_key_pem.len() > 16 * 1024
+            || EncodingKey::from_rsa_pem(private_key_pem.as_bytes()).is_err()
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "GitHub App private-key file is not a valid RSA PEM key",
+            ));
         }
 
-        Ok(Some(Self { app_id, installation_id, private_key_pem }))
+        Ok(Some(Self {
+            app_id,
+            installation_id,
+            private_key_pem,
+        }))
     }
 }
 
@@ -111,7 +165,7 @@ struct InstallationRepositoriesPage {
     repositories: Vec<InstallationRepository>,
 }
 
-fn app_jwt(config: &GitHubAppConfig) -> Result<String, String> {
+fn app_jwt(config: &GitHubAppConfig) -> Result<Zeroizing<String>, String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "System clock is before the Unix epoch".to_owned())?
@@ -123,8 +177,9 @@ fn app_jwt(config: &GitHubAppConfig) -> Result<String, String> {
     };
     let key = EncodingKey::from_rsa_pem(config.private_key_pem.as_bytes())
         .map_err(|_| "GitHub App private key could not be initialized".to_owned())?;
-    encode(&Header::new(Algorithm::RS256), &claims, &key)
-        .map_err(|_| "GitHub App authentication token could not be created".to_owned())
+    let token = encode(&Header::new(Algorithm::RS256), &claims, &key)
+        .map_err(|_| "GitHub App authentication token could not be created".to_owned())?;
+    Ok(Zeroizing::new(token))
 }
 
 fn github_client() -> Result<Client, String> {
@@ -137,11 +192,17 @@ fn github_client() -> Result<Client, String> {
         .map_err(|_| "GitHub HTTP client could not be initialized".to_owned())
 }
 
-async fn installation_token(client: &Client, config: &GitHubAppConfig) -> Result<String, String> {
+async fn installation_token(
+    client: &Client,
+    config: &GitHubAppConfig,
+) -> Result<Zeroizing<String>, String> {
     let jwt = app_jwt(config)?;
     let response = client
-        .post(format!("{GITHUB_API}/app/installations/{}/access_tokens", config.installation_id))
-        .bearer_auth(jwt)
+        .post(format!(
+            "{GITHUB_API}/app/installations/{}/access_tokens",
+            config.installation_id
+        ))
+        .bearer_auth(jwt.as_str())
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .json(&serde_json::json!({}))
@@ -160,7 +221,7 @@ async fn installation_token(client: &Client, config: &GitHubAppConfig) -> Result
     if payload.token.is_empty() {
         return Err("GitHub returned an empty installation token".to_owned());
     }
-    Ok(payload.token)
+    Ok(Zeroizing::new(payload.token))
 }
 
 pub async fn fetch_installation_repositories(
@@ -173,7 +234,7 @@ pub async fn fetch_installation_repositories(
     for page in 1..=MAX_PAGES {
         let response = client
             .get(format!("{GITHUB_API}/installation/repositories"))
-            .bearer_auth(&token)
+            .bearer_auth(token.as_str())
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .query(&[("per_page", PAGE_SIZE), ("page", page)])
@@ -212,7 +273,6 @@ pub async fn fetch_installation_repositories(
 
     Err("GitHub repository inventory exceeded the pagination safety limit".to_owned())
 }
-
 
 #[cfg(test)]
 mod tests {

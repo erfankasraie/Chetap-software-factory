@@ -302,14 +302,21 @@ export function IntegrationsPanel() {
     setBusy("github");
     setError(null);
     setNotice(null);
+    const popup = window.open("about:blank", "_blank");
+    if (popup) popup.opener = null;
     try {
       const flow = await api<DeviceFlow>("/api/v1/integrations/github/device/start", {
         method: "POST",
       });
       setDeviceFlow(flow);
-      window.open(flow.verification_uri, "_blank", "noopener,noreferrer");
+      if (popup) {
+        popup.location.href = flow.verification_uri;
+      } else {
+        window.location.href = flow.verification_uri;
+      }
       setNotice("کد را در صفحه GitHub وارد و دسترسی‌های درخواستی را تأیید کنید.");
     } catch (cause) {
+      popup?.close();
       setError(cause instanceof Error ? cause.message : "شروع اتصال GitHub ناموفق بود.");
     } finally {
       setBusy(null);

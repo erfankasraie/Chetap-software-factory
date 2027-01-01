@@ -58,7 +58,9 @@ pub(crate) async fn github_device_start(
         flow_id,
         PendingGitHubDeviceFlow {
             authorization,
-            next_poll_at_unix: now.saturating_add(i64::try_from(interval_seconds).unwrap_or(i64::MAX)),
+            next_poll_at_unix: now.saturating_add(
+                i64::try_from(interval_seconds).unwrap_or(i64::MAX),
+            ),
         },
     );
     Ok(Json(response))
@@ -143,7 +145,9 @@ pub(crate) async fn github_device_poll(
 
     match poll {
         DevicePollOutcome::Pending { interval_seconds } => {
-            flow.next_poll_at_unix = now.saturating_add(i64::try_from(interval_seconds).unwrap_or(i64::MAX));
+            flow.next_poll_at_unix = now.saturating_add(
+                i64::try_from(interval_seconds).unwrap_or(i64::MAX),
+            );
             state
                 .pending_github
                 .lock()
@@ -173,7 +177,9 @@ pub(crate) async fn github_device_poll(
 
             let credential_ref = token_set
                 .persist(state.credential_store.as_ref())
-                .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "credential_store_error"))?;
+                .map_err(|_| {
+                    api_error(StatusCode::INTERNAL_SERVER_ERROR, "credential_store_error")
+                })?;
 
             let draft = ProviderConnectionDraft {
                 provider: ProviderKind::GitHub,

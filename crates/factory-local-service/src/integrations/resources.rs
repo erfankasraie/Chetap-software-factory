@@ -327,20 +327,20 @@ pub(crate) async fn integration_disconnect(
             .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "connection_not_found"))?
     };
 
-    if connection.provider == ProviderKind::Cloudflare {
-        if let (Some(client), Ok(tokens)) = (
+    if connection.provider == ProviderKind::Cloudflare
+        && let (Some(client), Ok(tokens)) = (
             state.cloudflare.as_ref(),
             chetap_factory_core::ProviderTokenSet::restore(
                 state.credential_store.as_ref(),
                 connection.credential_reference(),
             ),
-        ) {
-            let token = tokens
-                .refresh_token
-                .as_deref()
-                .unwrap_or(&tokens.access_token);
-            let _ = client.revoke_token(token).await;
-        }
+        )
+    {
+        let token = tokens
+            .refresh_token
+            .as_deref()
+            .unwrap_or(&tokens.access_token);
+        let _ = client.revoke_token(token).await;
     }
 
     // Delete the OS credential before removing its SQLite reference. If the

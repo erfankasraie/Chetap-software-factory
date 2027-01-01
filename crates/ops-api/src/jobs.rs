@@ -428,6 +428,15 @@ async fn cancel_job(
             .execute(&mut *tx)
             .await
             .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_cancel_failed", "Could not cancel the queued job."))?;
+            sqlx::query(
+                "UPDATE ops_job_attempts
+                 SET status = 'cancelled', finished_at = now(), updated_at = now()
+                 WHERE job_id = $1 AND status = 'scheduled'",
+            )
+            .bind(job_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_attempt_cancel_failed", "Could not cancel scheduled attempts."))?;
             "cancelled"
         }
         "running" => {
@@ -483,8 +492,10 @@ async fn retry_job(
         return Err(auth::error(StatusCode::CONFLICT, "job_not_retryable", "Only failed or expired jobs can be retried."));
     }
 
-    let (attempt_count, active_attempts) = sqlx::query_as::<_, (i64, bool)>(
-        "SELECT COUNT(*), COALESCE(BOOL_OR(status IN ('scheduled', 'running')), false)
+    let (attempt_count, active_attempts, has_retryable_attempt) = sqlx::query_as::<_, (i64, bool, bool)>(
+        "SELECT COUNT(*),
+                COALESCE(BOOL_OR(status IN ('scheduled', 'running')), false),
+                COALESCE(BOOL_OR(status IN ('failed', 'expired')), false)
          FROM ops_job_attempts WHERE job_id = $1",
     )
     .bind(job_id)
@@ -492,7 +503,7 @@ async fn retry_job(
     .await
     .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_attempts_unavailable", "Could not verify attempt history."))?;
 
-    if active_attempts || attempt_count == 0 || attempt_count >= i64::from(current.1) {
+    if active_attempts || !has_retryable_attempt || attempt_count == 0 || attempt_count >= i64::from(current.1) {
         return Err(auth::error(StatusCode::CONFLICT, "job_retry_limit_reached", "The job has no retryable failed attempt or has reached its configured attempt limit."));
     }
 

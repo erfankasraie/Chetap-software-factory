@@ -84,6 +84,17 @@ export type OpsGithubIntegration = {
   required_permissions: string[];
 };
 
+export type OpsDeliverySpec = {
+  release_unit: string;
+  artifact_key: string;
+  strategy: string;
+  compose_files: string[];
+  services: string[];
+  compose_profiles: string[];
+  release_paths: string[];
+  rollback_mode: string;
+};
+
 export type OpsComponent = {
   id: string;
   key: string;
@@ -101,6 +112,7 @@ export type OpsComponent = {
   default_branch: string;
   repository_available: boolean;
   dependencies: string[];
+  delivery: OpsDeliverySpec | null;
 };
 
 export type OpsDeclaredRepository = {
@@ -136,6 +148,17 @@ export type OpsImpactComponent = {
   recommended_profile: string;
   manual: boolean;
   manual_gates: string[];
+  delivery: OpsDeliverySpec | null;
+};
+
+export type OpsImpactReleaseUnit = {
+  release_unit: string;
+  artifact_key: string;
+  strategy: string;
+  compose_files: string[];
+  services: string[];
+  compose_profiles: string[];
+  changed_components: string[];
 };
 
 export type OpsComponentImpact = {
@@ -148,6 +171,7 @@ export type OpsComponentImpact = {
   recommended_profile: string;
   affected_components: OpsImpactComponent[];
   required_components: OpsImpactComponent[];
+  release_units: OpsImpactReleaseUnit[];
   manual_gates: string[];
 };
 

@@ -47,7 +47,7 @@ After the API has restarted, sign in to Chetap Ops and open **مخازن**. An O
 4. Marks repositories no longer visible to this installation as unavailable without deleting their records.
 5. Writes an Audit event; the installation token is never returned to the Console or persisted.
 
-The inventory is limited to 5,000 repositories per installation in this first version. A provider error or malformed/incomplete response applies no partial inventory changes. The UI shows no demo repositories when the App is disconnected.
+The inventory is limited to 5,000 repositories per installation in this first version. Sync attempts are limited to one per five minutes. A provider error or malformed/incomplete response applies no partial inventory changes; the failure state and Audit event are committed together. The UI shows no demo repositories when the App is disconnected.
 
 ## API
 

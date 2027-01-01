@@ -51,13 +51,13 @@ pub(crate) async fn github_device_start(
 
     let mut pending = state.pending_github.lock().await;
     let now = unix_now()?;
-    pending.retain(|_, flow| flow.expires_at_unix > now);
+    pending.retain(|_, flow| flow.authorization.expires_at_unix > now);
     let interval_seconds = authorization.interval_seconds;
     pending.insert(
         flow_id,
         PendingGitHubDeviceFlow {
             authorization,
-            next_poll_at_unix: now + i64::try_from(interval_seconds).unwrap_or(5),
+            next_poll_at_unix: now.saturating_add(i64::try_from(interval_seconds).unwrap_or(i64::MAX)),
         },
     );
     Ok(Json(response))
@@ -142,7 +142,7 @@ pub(crate) async fn github_device_poll(
 
     match poll {
         DevicePollOutcome::Pending { interval_seconds } => {
-            flow.next_poll_at_unix = now + i64::try_from(interval_seconds).unwrap_or(5);
+            flow.next_poll_at_unix = now.saturating_add(i64::try_from(interval_seconds).unwrap_or(i64::MAX));
             state
                 .pending_github
                 .lock()

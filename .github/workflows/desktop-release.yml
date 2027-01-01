@@ -75,7 +75,7 @@ jobs:
               }
             }
           };
-          fs.writeFileSync(releaseConfigPath, JSON.stringify(releaseConfig, null, 2) + "\\n", { mode: 0o600 });
+          fs.writeFileSync(releaseConfigPath, JSON.stringify(releaseConfig, null, 2) + "\n", { mode: 0o600 });
           NODE
 
       - name: Install Linux desktop build dependencies

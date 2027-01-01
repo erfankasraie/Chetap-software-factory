@@ -24,7 +24,8 @@
 - Enrollment tokens are high-entropy, short-lived (15 minutes), single-use credentials stored only as SHA-256 digests.
 - Bind each enrollment token to one expected host inventory name.
 - Agent private keys are generated and retained on the host; only the Ed25519 public key is registered.
-- Store the private key as a raw 32-byte seed with owner-only file permissions; require the state directory to be owner-only and reject symlinks or broadly accessible existing directories.
+- Store the private key as a raw 32-byte seed with exact mode `0600`; create the state directory with exact mode `0700` and reject existing directories with any other permission bits.
+- Reject symlinks (including dangling symlinks) for the Agent key, state, and lock paths; open the process lock without truncating it.
 - Zeroize temporary private-key seed buffers and the in-process enrollment-token string after use; never include enrollment tokens in command-line arguments or logs.
 - Use an exclusive per-state-directory process lock so two Agent processes cannot race persistent heartbeat sequence numbers.
 - Require HTTPS for remote API URLs, allow plain HTTP only for localhost/loopback development, and disable HTTP redirects for enrollment and heartbeat requests.

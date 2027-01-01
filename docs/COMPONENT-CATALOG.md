@@ -8,7 +8,7 @@ The source of truth is:
 
 - \`manifests/chetap-print.components.json\`
 - Schema version: \`1\`
-- Manifest version: \`2027.01.01.1\`
+- Manifest version: \`2027.01.01.2\`
 
 The manifest is versioned with the Ops code. API startup does not execute its commands. An Owner, Admin or Operator can synchronize its validated metadata into PostgreSQL using the Component Catalog page.
 

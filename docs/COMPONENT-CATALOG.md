@@ -2,107 +2,77 @@
 
 ## Purpose
 
-The component catalog is Chetap Ops' declarative map of the Chetap Print Server and Device Client repositories. It records component ownership, source-path triggers, dependency edges, build targets, test profiles and manual acceptance gates.
+The catalog is the reviewed, versioned map of Chetap Print Server and Device Client components. It serves two distinct decisions:
 
-The source of truth is:
+1. **Validation impact:** what must be tested because a source file or contract changed.
+2. **Release impact:** which production runtime unit is directly eligible to be promoted or rolled back.
 
+These sets are intentionally different. A change to the API may require Portal and Worker contract tests, but it does not automatically redeploy those services.
+
+Source of truth:
 - `manifests/chetap-print.components.json`
-- Schema version: `1`
-- Manifest version: `2027.01.01.5`
+- Schema version: `2`
+- Manifest version: `2027.01.01.6`
 
-The manifest is versioned with the Ops code. API startup does not execute its commands. An Owner, Admin or Operator can synchronize its validated metadata into PostgreSQL using the Component Catalog page.
+The API persists the complete component specification JSON; this schema change does not require a database migration.
 
-## Catalog scope
+## Component and runtime mapping
 
-### Chetap Print Server
+| Component | Runtime release unit | Compose target | Artifact |
+|---|---|---|---|
+| `server-api` | `server-api-runtime` | `api` | `server-api-image` |
+| `server-admin-ui` | `server-api-runtime` (embedded) | `api` | `server-api-image` |
+| `server-customer-portal` | `customer-portal-runtime` | `customer-portal` | `customer-portal-image` |
+| `server-conversion-worker` | `conversion-worker-runtime` | `conversion-worker` | `server-conversion-image` |
+| `server-mqtt-worker` | `mqtt-worker-runtime` | `mqtt-worker` | `server-api-image` (shared) |
+| `server-release-builder` | `release-builder-runtime` | `release-builder` | `release-builder-image` |
+| `server-release-signer` | `release-signer-runtime` | `release-signer` | `release-signer-image` |
+| `server-physical-harness` | none | test tool only | none |
+| Client libraries and hardware acceptance | none in Compose | no runtime service | none |
 
-| Component | Scope | Current operational note |
-|---|---|---|
-| `server-api` | Root FastAPI application, migrations, tests, wheelhouse and API image | Existing API service; repository's Rust-first migration policy remains in effect for new product code |
-| `server-admin-ui` | React/Vite admin application | Built into the API image by the root Dockerfile |
-| `server-customer-portal` | Next.js customer portal | Separate service in production Compose |
-| `server-conversion-worker` | Document conversion image | Separate Dockerfile exists; not declared as a service in the inspected production Compose file |
-| `server-release-builder` | Release builder image and tests | API references a builder URL; deployment wiring is not declared in the inspected production Compose file |
-| `server-release-signer` | Release signing image and tests | Deployment/invocation relationship is not verified in the inspected production Compose file |
-| `server-physical-harness` | Rust offline physical-test harness | Test tool only; its own documentation describes no production consumers or remote hardware entry point |
+The Admin UI is compiled into the API image, so it shares the API release unit. The MQTT Worker runs as a separate Compose service but uses the same source image as the API; rebuilding that artifact does not mean restarting the API service. Conversion Worker, MQTT Worker, Release Builder and Release Signer require their declared Compose overlays/profiles. Their runtime enablement and environment prerequisites must be checked before promotion.
 
-### Chetap Print Client
+## Manifest semantics
 
-| Component | Scope | Current operational note |
-|---|---|---|
-| `client-legacy-runtime` | Existing device runtime, installers and compatibility tests | Temporary broad compatibility boundary during incremental Rust migration |
-| `client-rust-protocol` | Rust protocol crate | Preserves shared protocol contracts |
-| `client-rust-store` | Rust client persistence crate | SQLite-backed local state |
-| `client-hardware-acceptance` | Physical printer/scanner acceptance | Manual operator gate; never a generic CI command |
+Each component may define:
+- `trigger_paths`: path patterns that select validation/test impact.
+- `exclude_paths`: explicit exclusions from a broad test trigger.
+- `depends_on`: dependency graph. A change propagates downstream for validation impact; upstream dependencies are reported as build/test prerequisites.
+- `profiles`: reviewed test command sets such as Quick and Full.
+- `delivery`: optional production release metadata:
+  - `release_unit`: independently promoted/rolled-back runtime unit.
+  - `artifact_key`: immutable artifact identity; multiple runtime units may consume the same image.
+  - `compose_files`, `services`, `compose_profiles`: exact Compose deployment target.
+  - `release_paths`: paths that make this component eligible for a release, distinct from test triggers.
+  - `rollback_mode`: currently `image_digest`.
 
-The Server and Client repositories each retain their own engineering rules. Chetap Ops does not add application source code to either product repository.
+The API validates component keys, paths, dependency edges, cycles, profile command grammar and consistency of metadata shared by components in the same release unit.
 
-## Path matching and impact analysis
+## Impact algorithm
 
-The API accepts a repository name and up to 500 changed paths at `POST /api/v1/components/impact`. It validates relative paths, finds direct component triggers, then follows dependency edges to include downstream consumers. The response separates source-affected components from upstream build/test prerequisites: `affected_components` contains the changed components and their consumers, while `required_components` contains dependencies needed to build or test them, in topological order.
+- Changed paths matching component test triggers populate `matched_components`.
+- Downstream dependency expansion populates `affected_components`; these are validation consumers, not automatic deployment targets.
+- Upstream dependencies populate `required_components` in topological order.
+- A release unit is included only when a directly matched component has a `delivery.release_paths` match.
+- Components sharing a release unit are grouped into one target. Components sharing an artifact but using separate Compose services remain separate release units.
+- Unknown paths and broad compatibility fallbacks still expand validation conservatively; they do not invent a production target.
+- Manual hardware gates remain manual and are never dispatched as unattended commands.
 
-- Exact file paths match only that file.
-- Directory prefixes include descendants.
-- The Client legacy-compatibility component deliberately uses a broad wildcard while migration coverage remains coarse.
-- Any unmatched path or broad fallback forces Full validation for the repository rather than silently under-selecting tests.
-- A change to a dependency includes its downstream consumers. For example, Server API changes include the Customer Portal, declared support components, the Client compatibility suite, and the Rust protocol crate because they depend on the shared API contract.
-- Manual hardware gates are returned as manual requirements and are never converted into unattended CI jobs.
+## Resource-aware local execution direction
 
-Impact analysis is rejected with HTTP 409 until the database catalog version and SHA-256 digest match the built-in manifest. Synchronize the catalog after changing its manifest.
+Execution is planned for the Chetap Ops host, using one bounded local executor and a single active heavy job by default. It is not a full sandbox, Kubernetes, VM-per-PR or nested Docker environment.
 
-## Declarative command policy
+The executor is expected to:
+- checkout only a selected repository/PR and pin the exact head SHA;
+- detect tests from the manifest and run only selected component profiles plus required dependencies;
+- reuse local Cargo/npm/Python/BuildKit caches and a persistent Git object mirror;
+- enforce CPU, memory, process, disk and wall-clock limits through systemd/cgroups;
+- serialize memory-intensive builds and report queue/cache/download metrics;
+- never receive production application secrets in a PR test process;
+- use a restricted OS identity and a narrow typed execution interface, not a browser shell.
 
-Build and profile entries are data, not an execution API. The validator rejects unsafe paths, unknown component keys, duplicate dependencies, dependency cycles, unsupported executable names, shell evaluation flags, Docker socket references, privileged Docker flags, excessive argument counts, and unbounded timeouts.
-
-The current executable allow-list is deliberately narrow: `cargo`, `docker build`, `npm`, `python3`, `ruff`, and the reviewed Client local-test script through `bash`. Unknown subcommands and arbitrary scripts are rejected. This is a manifest validation boundary, not a sandbox. Before any runner can consume these entries, a later milestone must enforce:
-
-- Commit-pinned checkout and trusted repository identity.
-- Isolated ephemeral workspaces, credentials and network egress.
-- CPU, memory, disk, PID, concurrency and runtime limits.
-- A separate policy for untrusted PRs and forks.
-- Cancellation, retries, durable job transitions and append-only audit.
-- No production credentials or host Docker socket in untrusted jobs.
-
-Do not invoke these command arrays from the API or Console. No job dispatch, runner polling, Docker execution, GitHub Check writing, deployment, or host mutation is implemented by this milestone.
-
-## Synchronization and persistence
-
-`POST /api/v1/components/sync` is limited to Owner, Admin and Operator. It validates the built-in manifest before writing, obtains a PostgreSQL advisory transaction lock, and persists repositories, components, dependency edges, manifest version and digest, plus an Audit event in one transaction.
-
-Repeated synchronization is idempotent. Stale catalog-managed components are disabled; historical rows are retained. The API does not delete product repositories or source data.
-
-The authenticated `GET /api/v1/components` returns the persisted catalog and dependency edges. It does not expose executable command arguments to ordinary readers.
+The current API and Console still do not execute manifest command arrays. Manifest commands remain reviewed policy data until the local executor is separately implemented and validated.
 
 ## Verification
 
-The isolated Compose smoke script covers:
-
-- Authentication on component read and sync routes.
-- Initial unsynchronized state and the impact-analysis 409 gate.
-- Initial manifest synchronization and expected repository/component counts.
-- Persisted dependencies and manual hardware classification.
-- Quick impact propagation, unmatched-path Full fallback, and physical hardware Manual Gate output.
-- Path traversal rejection.
-- Repeat synchronization without duplicate repositories/components/dependency edges.
-
-The current branch's expanded Component Catalog smoke and Rust/Console build still need to run on redlab before this milestone is considered validated. A software smoke result never substitutes for physical printer/scanner acceptance.
-
-
-## Durable validation requests
-
-The Job API consumes the current synchronized manifest and persists an impact-derived request pinned to a repository and commit SHA. It stores component keys and manual gates only; executable command arrays remain private declarative policy and are not returned by Job endpoints.
-
-- `POST /api/v1/jobs` creates a request; pass a unique `Idempotency-Key` header.
-- `GET /api/v1/jobs` lists visible requests; users without Operator/Admin/Owner role see only their own.
-- `GET /api/v1/jobs/{job_id}` returns an allow-listed request summary and attempt history.
-- `POST /api/v1/jobs/{job_id}/cancel` cancels queued work or records a cancellation request for running work.
-- `POST /api/v1/jobs/{job_id}/retry` requeues a failed/expired job only when a terminal attempt exists and the bounded attempt limit is not exhausted.
-
-The Job API persists and governs requests; newly created Jobs remain `execution_enabled: false` and Provider verification pending. The separate Runner protocol now provides Ed25519 identity enrollment, signed heartbeat, atomic claim, bounded per-Runner concurrency, short lease renewal/completion, expiry recovery and revocation. Claim returns a metadata-only validation plan and refuses normal Jobs until both execution gates are explicitly approved. No Runner process or command execution is part of this milestone.
-
-
-## Runner protocol boundary
-
-Runner inventory and enrollment are managed separately from the Host Agent. The Runner API uses an independent Ed25519 identity and exact-body sequence-protected signatures. Claim is atomic and returns only a commit/manifest validation plan and short lease; it never returns a command array.
-
-See [RUNNER-PROTOCOL.md](RUNNER-PROTOCOL.md). The isolated smoke fixture explicitly marks only temporary test Jobs as provider-verified and execution-enabled to exercise claim/lease transitions. Normal Job creation never sets either flag.
+The Rust unit tests cover direct component matching, excluded paths, conservative fallbacks, downstream test propagation, upstream prerequisites, release-unit grouping and the distinction between validation impact and release impact. The host deployment script is available at `scripts/deploy.sh`; it deploys Chetap Ops itself, not the Chetap Print product stack.

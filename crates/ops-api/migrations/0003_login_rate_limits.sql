@@ -10,8 +10,12 @@ CREATE TABLE ops_login_rate_limits (
 CREATE INDEX ops_login_rate_limits_updated_idx
     ON ops_login_rate_limits(updated_at);
 
--- Supports bounded cleanup of expired and revoked sessions without scanning
--- every session row when a maintenance task is introduced.
+-- Supports bounded cleanup of expired active sessions and revoked sessions
+-- without scanning the complete session table.
 CREATE INDEX ops_sessions_expired_active_idx
     ON ops_sessions(expires_at)
     WHERE revoked_at IS NULL;
+
+CREATE INDEX ops_sessions_revoked_cleanup_idx
+    ON ops_sessions(revoked_at)
+    WHERE revoked_at IS NOT NULL;

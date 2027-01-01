@@ -107,17 +107,72 @@ type PageResult<T> = {
   total_pages?: number;
 };
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+type SessionBootstrap = {
+  session_token: string;
+};
+
+// Kept only in this JavaScript module's memory. A service restart invalidates it.
+let localSessionToken: string | null = null;
+let localSessionPromise: Promise<string> | null = null;
+
+async function getLocalSessionToken(): Promise<string> {
+  if (localSessionToken) return localSessionToken;
+  if (!localSessionPromise) {
+    localSessionPromise = (async () => {
+      const response = await fetch(API_BASE + "/api/v1/session/bootstrap", {
+        method: "GET",
+        cache: "no-store",
+        credentials: "omit",
+        headers: { accept: "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("اتصال امن به سرویس محلی برقرار نشد (" + response.status + ").");
+      }
+      const payload = (await response.json()) as SessionBootstrap;
+      if (
+        typeof payload.session_token !== "string" ||
+        payload.session_token.length < 32 ||
+        payload.session_token.length > 128
+      ) {
+        throw new Error("پاسخ راه‌اندازی نشست محلی معتبر نیست.");
+      }
+      localSessionToken = payload.session_token;
+      return payload.session_token;
+    })();
+  }
+
+  try {
+    return await localSessionPromise;
+  } finally {
+    if (!localSessionToken) localSessionPromise = null;
+  }
+}
+
+async function api<T>(
+  path: string,
+  init?: RequestInit,
+  retryAfterSessionReset = true,
+): Promise<T> {
+  const sessionToken = await getLocalSessionToken();
   const response = await fetch(API_BASE + path, {
     ...init,
     cache: "no-store",
     credentials: "omit",
     headers: {
       accept: "application/json",
+      "x-chetap-session": sessionToken,
       ...(init?.body ? { "content-type": "application/json" } : {}),
       ...init?.headers,
     },
   });
+
+  // A service restart rotates its in-memory secret. Bootstrap once and retry
+  // the original request; provider-level 401 responses remain 401 afterwards.
+  if (response.status === 401 && retryAfterSessionReset) {
+    localSessionToken = null;
+    localSessionPromise = null;
+    return api<T>(path, init, false);
+  }
 
   if (!response.ok) {
     let message = "درخواست ناموفق بود (" + response.status + ")";

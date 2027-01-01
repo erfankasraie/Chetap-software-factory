@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use axum::{
     extract::{Query, State},
     http::{HeaderMap, StatusCode},
@@ -9,6 +10,13 @@ use serde_json::{json, Value};
 use sqlx::types::Json as SqlJson;
 
 use crate::{auth, github, AppState};
+
+fn parse_github_timestamp(value: Option<&str>) -> Result<Option<DateTime<Utc>>, ()> {
+    value.map(|value| DateTime::parse_from_rfc3339(value)
+        .map(|timestamp| timestamp.with_timezone(&Utc))
+        .map_err(|_| ()))
+        .transpose()
+}
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -105,7 +113,7 @@ async fn github_status(
         "last_attempt_at": last_attempt_at,
         "last_success_at": last_success_at,
         "last_error_code": last_error_code,
-        "permissions": ["metadata:read"]
+        "required_permissions": ["metadata:read"]
     })))
 }
 
@@ -163,6 +171,10 @@ async fn sync_github_repositories(
             _ => "public",
         };
         let default_branch = repository.default_branch.as_deref().unwrap_or("—");
+        let pushed_at = parse_github_timestamp(repository.pushed_at.as_deref())
+            .map_err(|_| auth::error(StatusCode::BAD_GATEWAY, "github_invalid_metadata", "GitHub returned an invalid repository timestamp; no inventory changes were applied."))?;
+        let provider_updated_at = parse_github_timestamp(repository.updated_at.as_deref())
+            .map_err(|_| auth::error(StatusCode::BAD_GATEWAY, "github_invalid_metadata", "GitHub returned an invalid repository timestamp; no inventory changes were applied."))?;
         let html_url = repository.html_url.as_deref()
             .filter(|value| value.starts_with("https://github.com/") && !value.contains('@'));
         let clone_url = repository.clone_url.as_deref()
@@ -201,8 +213,8 @@ async fn sync_github_repositories(
         .bind(repository.fork)
         .bind(html_url)
         .bind(clone_url)
-        .bind(repository.pushed_at.as_deref())
-        .bind(repository.updated_at.as_deref())
+        .bind(pushed_at)
+        .bind(provider_updated_at)
         .execute(&mut *transaction)
         .await
         .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_persistence_failed", "The repository inventory could not be saved; the previous inventory was preserved."))?;

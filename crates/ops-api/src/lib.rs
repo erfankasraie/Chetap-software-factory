@@ -2,14 +2,15 @@ mod agents;
 mod auth;
 
 use axum::{
-    extract::{DefaultBodyLimit, State},
+    extract::{DefaultBodyLimit, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::get,
     Json, Router,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::PgPool;
+use sqlx::{types::Json as SqlJson, PgPool};
 use tower_http::{set_header::SetResponseHeaderLayer, trace::TraceLayer};
 
 #[derive(Clone)]
@@ -23,6 +24,7 @@ pub fn app(pool: PgPool, bootstrap_token: Option<String>) -> Router {
         .route("/healthz", get(health))
         .route("/readyz", get(readiness))
         .route("/api/v1/system", get(system_overview))
+        .route("/api/v1/audit", get(list_audit_events))
         .merge(auth::routes())
         .merge(agents::routes())
         .with_state(AppState { pool, bootstrap_token })
@@ -115,6 +117,47 @@ async fn system_overview(
             "host_mutations": false
         }
     })))
+}
+
+#[derive(Deserialize)]
+struct AuditQuery {
+    limit: Option<i64>,
+}
+
+async fn list_audit_events(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AuditQuery>,
+) -> auth::ApiResult<Json<Value>> {
+    let _viewer = auth::authenticate(&headers, &state.pool).await?;
+    let limit = query.limit.unwrap_or(20).clamp(1, 50);
+
+    let events = sqlx::query_scalar::<_, SqlJson<Value>>(
+        "SELECT COALESCE(
+            json_agg(json_build_object(
+                'id', event.id,
+                'actor_type', event.actor_type,
+                'action', event.action,
+                'target_type', event.target_type,
+                'target_id', event.target_id,
+                'outcome', event.outcome,
+                'occurred_at', event.occurred_at
+            ) ORDER BY event.id DESC),
+            '[]'::json
+        )
+        FROM (
+            SELECT id, actor_type, action, target_type, target_id, outcome, occurred_at
+            FROM ops_audit_events
+            ORDER BY id DESC
+            LIMIT $1
+        ) event",
+    )
+    .bind(limit)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable", "Could not read the operational audit log."))?;
+
+    Ok(Json(json!({ "events": events.0 })))
 }
 
 fn inventory_count_statement(table: &str) -> Option<&'static str> {

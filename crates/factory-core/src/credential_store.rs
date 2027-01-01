@@ -15,7 +15,7 @@ const KEYRING_SERVICE: &str = "ir.chetap.software-factory";
 pub struct CredentialRef(String);
 
 impl CredentialRef {
-    fn generate() -> Self {
+    pub(crate) fn generate() -> Self {
         Self(Uuid::new_v4().to_string())
     }
 

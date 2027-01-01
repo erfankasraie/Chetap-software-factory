@@ -122,6 +122,10 @@ async fn list_components(
 
     Ok(Json(json!({
         "catalog": catalog,
+        "source_manifest": {
+            "version": manifest.manifest_version,
+            "sha256": components::builtin_manifest_digest()
+        },
         "components": components.0,
         "declared_repositories": declared_repositories
     })))

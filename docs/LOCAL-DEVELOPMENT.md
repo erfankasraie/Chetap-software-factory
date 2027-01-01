@@ -63,7 +63,7 @@ For `POST /api/v1/agents/heartbeat`, send:
 - `x-ops-signature`: Base64 Ed25519 signature.
 - Request body: JSON containing a positive, strictly increasing `sequence`, optional `agent_version`, and `metrics`.
 
-The Ed25519 signature covers a domain-separated message consisting of `chetap-ops-agent-heartbeat-v1`, the Agent UUID, and the exact raw HTTP request body bytes. This binds the signature to one Agent identity. A repeated or lower sequence number is rejected. The request body is limited to 64 KiB. Authenticated operators can inspect `GET /api/v1/hosts`; each host reports heartbeat freshness separately from its last status and includes the latest accepted heartbeat telemetry. Owner, Admin, and Operator roles can read `GET /api/v1/audit?limit=20`; the endpoint caps results at 50 and returns an allow-list of event fields without actor IDs or arbitrary metadata.
+The Ed25519 signature covers a domain-separated message consisting of `chetap-ops-agent-heartbeat-v1`, the Agent UUID, and the exact raw HTTP request body bytes. This binds the signature to one Agent identity. A repeated or lower sequence number is rejected. The request body is limited to 64 KiB. Authenticated operators can inspect `GET /api/v1/hosts`; each host reports heartbeat freshness separately from its last status and includes the latest accepted heartbeat telemetry. Owner, Admin, and Operator roles can read `GET /api/v1/audit?limit=20`; the endpoint caps results at 50 and returns an allow-list of event fields without actor IDs or arbitrary metadata; target IDs are exposed only for host-targeted events.
 
 ## Isolated full-stack smoke test
 

@@ -7,6 +7,7 @@ import { logoutAction } from "@/app/actions";
 
 const navigation = [
   { href: "/", label: "نمای کلی", icon: "◫" },
+  { href: "/repositories", label: "مخازن", icon: "⌁" },
   { href: "/previews", label: "پیش‌نمایش PR", icon: "◈" },
   { href: "/releases", label: "انتشارها", icon: "⇧" },
   { href: "/infrastructure", label: "زیرساخت", icon: "⌘" },

@@ -34,7 +34,7 @@ Start optional Redis with:
 docker compose --profile cache up --build -d
 ```
 
-PostgreSQL and Redis are local development dependencies only; the bootstrap API does not connect to them yet. The API's `/readyz` endpoint intentionally returns HTTP 503 until identity, database, and durable job-store integration is complete. The console still uses clearly labelled demo data.
+PostgreSQL is now connected to the Rust API. On startup, the API applies versioned SQLx migrations; `/readyz` returns HTTP 200 only after the core schema is present. Redis remains an optional local coordination/cache dependency and is not yet consumed by the API. The console still uses clearly labelled demo data.
 
 See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
 
@@ -76,10 +76,10 @@ This is the initial foundation, not a production operations system.
 
 - The console currently uses clearly labelled demonstration data.
 - No GitHub App, host agent, runner, database connection, Cloudflare account, or production server is connected.
-- PostgreSQL and optional Redis are available in local Compose, but the API does not consume them yet.
-- The API exposes liveness and bootstrap integration state only. Readiness intentionally stays unavailable until runtime dependencies are configured.
+- PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
+- The API has persistence foundations for identity, sessions, hosts, agents, repositories, components, jobs, attempts, and audit events. Operator authentication and agent enrolment are the next implementation steps.
 - No deploy, merge, rollback, host-shell, or destructive action is exposed by this foundation.
-- The manual quality workflow and isolated smoke-test script are in place, but neither has yet completed its first runtime validation.
+- The isolated Compose smoke test verifies PostgreSQL migrations and database-backed API readiness. The updated test still needs to run on the target host and in GitHub Actions.
 - npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

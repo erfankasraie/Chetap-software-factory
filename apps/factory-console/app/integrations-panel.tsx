@@ -606,7 +606,7 @@ export function IntegrationsPanel() {
             <div className="provider-symbol cloudflare-symbol" aria-hidden="true">CF</div>
             <div className="provider-heading">
               <h2>Cloudflare</h2>
-              <p>Workers، Pages، DNS و Zoneها</p>
+              <p>Account و Zone discovery</p>
             </div>
             <span className={snapshot?.providers.cloudflare_configured ? "config-state ready" : "config-state"}>
               {snapshot?.providers.cloudflare_configured ? "آماده اتصال" : "نیازمند OAuth Client"}
@@ -629,10 +629,6 @@ export function IntegrationsPanel() {
             <label className="scope-option">
               <input type="checkbox" checked={cloudflareScopes.includes("zone.read")} onChange={(event) => addScope("zone.read", event.target.checked)} />
               <span><strong>zone.read</strong><small>مشاهده Zoneها</small></span>
-            </label>
-            <label className="scope-option">
-              <input type="checkbox" checked={cloudflareScopes.includes("workers-scripts.write")} onChange={(event) => addScope("workers-scripts.write", event.target.checked)} />
-              <span><strong>workers-scripts.write</strong><small>انتشار Worker؛ عملیات انتشار همچنان تأیید جدا می‌خواهد</small></span>
             </label>
           </div>
           {cloudflareAuthorizationUrl && cloudflareWaitingSince === null && (

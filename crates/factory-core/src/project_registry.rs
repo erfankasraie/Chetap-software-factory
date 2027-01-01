@@ -7,7 +7,24 @@ use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 use uuid::Uuid;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
+const PROVIDER_CONNECTIONS_SCHEMA: &str = "CREATE TABLE factory_provider_connections (
+    id TEXT PRIMARY KEY NOT NULL,
+    provider TEXT NOT NULL CHECK (provider IN ('github', 'cloudflare')),
+    external_account_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    granted_scopes_json TEXT NOT NULL,
+    capabilities_json TEXT NOT NULL,
+    resources_json TEXT NOT NULL,
+    credential_ref TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL CHECK (status IN ('pending_verification', 'connected', 'needs_attention')),
+    connected_at_unix INTEGER NOT NULL,
+    last_verified_at_unix INTEGER,
+    expires_at_unix INTEGER,
+    UNIQUE(provider, external_account_id)
+);
+CREATE INDEX idx_factory_provider_connections_provider
+    ON factory_provider_connections(provider, status);";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectRecord {
@@ -33,10 +50,14 @@ pub enum FactoryCoreError {
     InvalidSystemTime,
     #[error("database schema version {0} is newer than this Factory supports")]
     UnsupportedSchemaVersion(i64),
+    #[error("provider connection metadata is invalid")]
+    InvalidProviderMetadata,
+    #[error("provider metadata serialization error: {0}")]
+    Json(#[from] serde_json::Error),
 }
 
 pub struct LocalStore {
-    connection: Connection,
+    pub(crate) connection: Connection,
 }
 
 impl LocalStore {
@@ -177,6 +198,12 @@ impl LocalStore {
                 CREATE INDEX idx_factory_projects_name
                     ON factory_projects(name COLLATE NOCASE);",
             )?;
+            transaction.execute_batch(PROVIDER_CONNECTIONS_SCHEMA)?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            transaction.commit()?;
+        } else if version == 1 {
+            let transaction = self.connection.transaction()?;
+            transaction.execute_batch(PROVIDER_CONNECTIONS_SCHEMA)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }

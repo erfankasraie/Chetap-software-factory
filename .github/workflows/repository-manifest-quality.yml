@@ -2,7 +2,7 @@ name: Repository Manifest Integration Quality
 
 on:
   pull_request:
-    branches: [feat/ops-factory-manifest-engine]
+    branches: [main, feat/ops-factory-manifest-engine]
     paths:
       - ".github/workflows/repository-manifest-quality.yml"
       - "Cargo.toml"

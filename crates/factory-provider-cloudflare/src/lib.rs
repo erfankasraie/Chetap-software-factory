@@ -1,6 +1,8 @@
 use std::{collections::HashSet, fmt};
 
-use chetap_factory_core::{OAuthTransaction, OAuthTransactionError, ProviderTokenSet};
+use chetap_factory_core::{
+    OAuthTransaction, OAuthTransactionError, ProviderCapability, ProviderTokenSet,
+};
 use reqwest::{Client, Url, header};
 use serde::Deserialize;
 use thiserror::Error;
@@ -70,6 +72,7 @@ impl CloudflareOAuthClient {
             if scope.trim().is_empty()
                 || scope.len() > 256
                 || scope.chars().any(char::is_control)
+                || scope.contains(':')
                 || !unique_scopes.insert(scope)
             {
                 return Err(CloudflareProviderError::InvalidConfiguration);
@@ -87,6 +90,34 @@ impl CloudflareOAuthClient {
             available_scopes,
             http,
         })
+    }
+
+    /// Map the exact scope identifiers returned by Cloudflare consent to
+    /// Factory capabilities. Unknown scopes never enable a capability.
+    pub fn capabilities_for_scopes(
+        scopes: &[String],
+    ) -> Vec<ProviderCapability> {
+        let mut capabilities = Vec::new();
+        for scope in scopes {
+            let capability = match scope.as_str() {
+                "account.read" => Some(ProviderCapability::CloudflareReadAccounts),
+                "zone.read" => Some(ProviderCapability::CloudflareReadZones),
+                "workers-scripts.write" => {
+                    Some(ProviderCapability::CloudflareDeployWorkers)
+                }
+                "cloudflare-pages.write" => {
+                    Some(ProviderCapability::CloudflareDeployPages)
+                }
+                "dns.write" => Some(ProviderCapability::CloudflareManageDns),
+                _ => None,
+            };
+            if let Some(capability) = capability {
+                if !capabilities.contains(&capability) {
+                    capabilities.push(capability);
+                }
+            }
+        }
+        capabilities
     }
 
     /// Construct the browser authorization URL. The transaction is generated
@@ -555,7 +586,7 @@ mod tests {
         let client = CloudflareOAuthClient::new(
             "public-client-id",
             "http://127.0.0.1:43821/oauth/cloudflare/callback",
-            vec!["account:read".to_owned(), "zone:read".to_owned()],
+            vec!["account.read".to_owned(), "zone.read".to_owned()],
         )
         .expect("client configuration");
         let transaction =
@@ -564,7 +595,7 @@ mod tests {
         let url = client
             .authorization_url(
                 &transaction,
-                &["account:read".to_owned(), "zone:read".to_owned()],
+                &["account.read".to_owned(), "zone.read".to_owned()],
             )
             .expect("authorization URL");
         let query = url.query_pairs().into_owned().collect::<HashMap<_, _>>();

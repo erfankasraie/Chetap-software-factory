@@ -738,4 +738,26 @@ mod tests {
 
         fs::remove_dir_all(directory).expect("remove test state directory");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn unsafe_existing_state_directory_is_rejected_without_chmod() {
+        use super::ensure_state_dir;
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let directory = std::env::temp_dir().join(format!("chetap-agent-unsafe-{}", Uuid::new_v4()));
+        fs::create_dir(&directory).expect("create test directory");
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755))
+            .expect("set broad test permissions");
+
+        assert!(ensure_state_dir(&directory).is_err());
+        let mode = fs::metadata(&directory)
+            .expect("read directory metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o755);
+
+        fs::remove_dir_all(directory).expect("remove test directory");
+    }
 }

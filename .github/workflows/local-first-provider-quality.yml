@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   rust:
-    name: Rust core and provider adapters
+    name: Rust core, manifest, executor, and provider adapters
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -43,6 +43,7 @@ jobs:
           -p chetap-factory-provider-cloudflare
           -p chetap-factory-local-service
           -p chetap-factory-executor
+          -p chetap-factory-manifest
 
       - name: Run Clippy
         run: >
@@ -53,6 +54,7 @@ jobs:
           -p chetap-factory-provider-cloudflare
           -p chetap-factory-local-service
           -p chetap-factory-executor
+          -p chetap-factory-manifest
           --all-targets
           -- -D warnings
 

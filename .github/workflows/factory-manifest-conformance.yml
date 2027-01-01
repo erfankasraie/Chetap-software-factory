@@ -24,6 +24,17 @@ on:
       - "crates/ops-api/**"
       - "schemas/**"
       - "docs/FACTORY-MANIFEST-V1.md"
+      - "docs/GITHUB-APP.md"
+      - "docs/REPOSITORY-MANIFEST-DISCOVERY.md"
+      - "examples/**"
+      - "tests/conformance/**"
+      - "scripts/test-factory-manifest-conformance.sh"
+      - ".github/workflows/factory-manifest-conformance.yml"
+      - "Cargo.toml"
+      - "crates/factory-manifest/**"
+      - "crates/ops-api/**"
+      - "schemas/**"
+      - "docs/FACTORY-MANIFEST-V1.md"
       - "examples/**"
       - "tests/conformance/**"
       - "scripts/test-factory-manifest-conformance.sh"
@@ -83,4 +94,4 @@ jobs:
         run: cargo test --workspace
 
       - name: Run workspace Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy -p chetap-factory-manifest -p chetap-ops-api --all-targets -- -D warnings

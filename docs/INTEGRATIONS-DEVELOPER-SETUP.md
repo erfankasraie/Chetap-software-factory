@@ -14,11 +14,11 @@ CHETAP_GITHUB_APP_CLIENT_ID="<github-app-client-id>" \
 CHETAP_GITHUB_APP_SLUG="<github-app-slug>" \
 CHETAP_CLOUDFLARE_OAUTH_CLIENT_ID="<cloudflare-public-client-id>" \
 CHETAP_CLOUDFLARE_REDIRECT_URI="http://127.0.0.1:43821/oauth/cloudflare/callback" \
-CHETAP_CLOUDFLARE_OAUTH_SCOPES="user-details.read account-settings.read zone.read workers-scripts.write" \
+CHETAP_CLOUDFLARE_OAUTH_SCOPES="user-details.read account-settings.read zone.read" \
 cargo run -p chetap-factory-local-service
 ```
 
-The required profile scope is `user-details.read`; listing accounts requires `account-settings.read`; zone discovery uses `zone.read`. The adapter also recognizes `workers-scripts.write` for a future explicit Worker deployment workflow. DNS writes remain disabled until the exact permission identifier is confirmed from the live catalogue. Confirm every selected ID against Cloudflare's live `GET https://api.cloudflare.com/client/v4/oauth/scopes` catalogue before registering the OAuth client. The app reads the profile through `GET /client/v4/user`, not the OIDC UserInfo endpoint. The `refresh_token` grant type enables refresh tokens and Cloudflare adds `offline_access` as a protocol scope where applicable.
+The required profile scope is `user-details.read`; listing accounts requires `account-settings.read`; zone discovery uses `zone.read`. Write scopes are intentionally not requested while remote write workflows are not implemented. DNS writes remain disabled until the exact permission identifier is confirmed from the live catalogue. Confirm every selected ID against Cloudflare's live `GET https://api.cloudflare.com/client/v4/oauth/scopes` catalogue before registering the OAuth client. The app reads the profile through `GET /client/v4/user`, not the OIDC UserInfo endpoint. The `refresh_token` grant type enables refresh tokens and Cloudflare adds `offline_access` as a protocol scope where applicable.
 
 Run the UI in another terminal:
 
@@ -50,7 +50,7 @@ Create one Cloudflare OAuth client under the Chetap account that owns the produc
 2. Set grant types to `authorization_code` and `refresh_token` so the adapter can rotate access/refresh tokens.
 3. Set token endpoint authentication method to `none` for the public PKCE client.
 4. Register the exact callback URI used by the local service: `http://127.0.0.1:43821/oauth/cloudflare/callback`. If the local service port changes, register the matching URI and set `CHETAP_CLOUDFLARE_REDIRECT_URI` accordingly.
-5. Fetch scope IDs from Cloudflare's OAuth scope catalogue. The current identity/resource flow requires `user-details.read` and `account-settings.read`, while `zone.read` is needed for Zone discovery. Worker-script write permission is optional for future explicit write workflows. DNS write is not exposed until its exact scope identifier is confirmed. Configure only IDs returned by Cloudflare and used by the product.
+5. Fetch scope IDs from Cloudflare's OAuth scope catalogue. The current read-only identity/resource flow uses `user-details.read`, `account-settings.read`, and optionally `zone.read` for Zone discovery. Do not configure write scopes until a corresponding explicit write workflow exists and has passed its authorization tests. Configure only IDs returned by Cloudflare and used by the product.
 6. The OAuth client is private by default. For a public product that must authorize arbitrary Cloudflare users, fill in the client name, logo, Client URL, and scopes, complete Client URL domain ownership verification, then promote the client to public. Cloudflare states that public visibility is permanent and cannot be reverted to private.
 7. Put only the public Client ID in `CHETAP_CLOUDFLARE_OAUTH_CLIENT_ID`. Never put a client secret into the desktop binary, repository, console, environment passed to build jobs, or diagnostics.
 

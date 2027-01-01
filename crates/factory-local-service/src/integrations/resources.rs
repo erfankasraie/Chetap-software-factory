@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AppState,
     integrations::{
-        ApiError, api_error, get_connection, unix_now,
+        ApiError, api_error, get_connection,
         cloudflare::load_cloudflare_tokens,
         github::load_github_tokens,
     },
@@ -356,7 +356,3 @@ fn cloudflare_error(
     }
 }
 
-#[allow(dead_code)]
-fn _unix_now_for_audit() -> Result<i64, (StatusCode, Json<ApiError>)> {
-    unix_now()
-}

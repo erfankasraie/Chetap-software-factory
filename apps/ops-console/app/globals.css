@@ -406,3 +406,8 @@ button:disabled { cursor: not-allowed; opacity: .62; }
   .job-form-footer .component-primary-button { width: 100%; }
   .job-section-heading { align-items: flex-start; flex-direction: column; }
 }
+
+@media(max-width:600px) {
+  .mobile-nav { display: flex; justify-content: flex-start; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; }
+  .mobile-nav-item { flex: 0 0 72px; }
+}

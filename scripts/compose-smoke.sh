@@ -153,6 +153,7 @@ grep -Eq '"status"[[:space:]]*:[[:space:]]*"ready"' "$temp_dir/ready.json" || {
 
 # Private endpoints must reject requests without a session.
 expect_status 401 "$api_url/api/v1/system" "$temp_dir/unauthorized.json"
+expect_status 401 "$api_url/api/v1/audit" "$temp_dir/unauthorized-audit.json"
 
 bootstrap_payload="$(printf '{"bootstrap_token":"%s","email":"smoke-owner@example.invalid","display_name":"Smoke Owner","password":"Smoke-Owner-Password-2027!"}' "$OPS_BOOTSTRAP_TOKEN")"
 expect_status 200 "$api_url/api/v1/auth/bootstrap" "$temp_dir/bootstrap.json" \
@@ -373,6 +374,27 @@ grep -q "Load average" "$temp_dir/console-infrastructure.html" || {
 }
 
 curl --connect-timeout 2 --max-time 10 --fail --silent \
+  -H "$auth_header" "$api_url/api/v1/audit?limit=50" -o "$temp_dir/audit.json"
+python3 - "$temp_dir/audit.json" <<'PY'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+events = payload["events"]
+actions = {event["action"] for event in events}
+assert {"auth.bootstrap", "auth.login", "agent.enrollment_token.create", "agent.enroll"} <= actions, actions
+for event in events:
+    assert "actor_id" not in event, event
+    assert "metadata" not in event, event
+PY
+
+curl --connect-timeout 2 --max-time 15 --fail --silent \
+  -H "Cookie: chetap_ops_session=$access_token" \
+  "$console_url/" -o "$temp_dir/console-with-audit.html"
+grep -q "Host Agent ثبت شد" "$temp_dir/console-with-audit.html" || {
+  echo "Console overview did not render recent Agent audit events." >&2
+  exit 1
+}
+
+curl --connect-timeout 2 --max-time 10 --fail --silent \
   -H "$auth_header" "$api_url/api/v1/system" -o "$temp_dir/system.json"
 python3 - "$temp_dir/system.json" <<'PY'
 import json, sys
@@ -427,6 +449,6 @@ assert statuses.count("401") == 5, statuses
 assert statuses.count("429") == 3, statuses
 PY
 
-echo "Compose smoke test passed: Console login and protected SSR, authenticated live inventory rendering, API/PostgreSQL, Owner bootstrap/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent key storage/locking/sequence/SIGTERM, Redis, and disabled privileged capabilities."
+echo "Compose smoke test passed: Console login/protected SSR/live host and audit rendering, authenticated read-only audit API, API/PostgreSQL, Owner bootstrap/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent key storage/locking/sequence/SIGTERM, Redis, and disabled privileged capabilities."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

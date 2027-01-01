@@ -16,8 +16,7 @@ use zeroize::Zeroize;
 use crate::{
     AppState, PendingGitHubDeviceFlow,
     integrations::{
-        ApiError, ConnectionSummary, api_error, get_connection, preserve_refresh_token,
-        unix_now,
+        ApiError, ConnectionSummary, api_error, get_connection, preserve_refresh_token, unix_now,
     },
 };
 
@@ -33,9 +32,10 @@ pub(crate) struct DeviceStartResponse {
 pub(crate) async fn github_device_start(
     State(state): State<AppState>,
 ) -> Result<Json<DeviceStartResponse>, (StatusCode, Json<ApiError>)> {
-    let client = state.github.as_ref().ok_or_else(|| {
-        api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured")
-    })?;
+    let client = state
+        .github
+        .as_ref()
+        .ok_or_else(|| api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured"))?;
     let authorization = client
         .begin_device_authorization()
         .await
@@ -58,9 +58,8 @@ pub(crate) async fn github_device_start(
         flow_id,
         PendingGitHubDeviceFlow {
             authorization,
-            next_poll_at_unix: now.saturating_add(
-                i64::try_from(interval_seconds).unwrap_or(i64::MAX),
-            ),
+            next_poll_at_unix: now
+                .saturating_add(i64::try_from(interval_seconds).unwrap_or(i64::MAX)),
         },
     );
     Ok(Json(response))
@@ -69,7 +68,9 @@ pub(crate) async fn github_device_start(
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(crate) enum DevicePollResponse {
-    Pending { interval_seconds: u64 },
+    Pending {
+        interval_seconds: u64,
+    },
     Expired,
     Denied,
     Connected {
@@ -113,9 +114,10 @@ pub(crate) async fn github_device_poll(
     State(state): State<AppState>,
     Path(flow_id): Path<String>,
 ) -> Result<Json<DevicePollResponse>, (StatusCode, Json<ApiError>)> {
-    let client = state.github.as_ref().ok_or_else(|| {
-        api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured")
-    })?;
+    let client = state
+        .github
+        .as_ref()
+        .ok_or_else(|| api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured"))?;
 
     let mut flow = state
         .pending_github
@@ -145,14 +147,9 @@ pub(crate) async fn github_device_poll(
 
     match poll {
         DevicePollOutcome::Pending { interval_seconds } => {
-            flow.next_poll_at_unix = now.saturating_add(
-                i64::try_from(interval_seconds).unwrap_or(i64::MAX),
-            );
-            state
-                .pending_github
-                .lock()
-                .await
-                .insert(flow_id, flow);
+            flow.next_poll_at_unix =
+                now.saturating_add(i64::try_from(interval_seconds).unwrap_or(i64::MAX));
+            state.pending_github.lock().await.insert(flow_id, flow);
             Ok(Json(DevicePollResponse::Pending { interval_seconds }))
         }
         DevicePollOutcome::Expired => Ok(Json(DevicePollResponse::Expired)),
@@ -175,11 +172,12 @@ pub(crate) async fn github_device_poll(
                 .await
                 .map_err(github_error)?;
 
-            let credential_ref = token_set
-                .persist(state.credential_store.as_ref())
-                .map_err(|_| {
-                    api_error(StatusCode::INTERNAL_SERVER_ERROR, "credential_store_error")
-                })?;
+            let credential_ref =
+                token_set
+                    .persist(state.credential_store.as_ref())
+                    .map_err(|_| {
+                        api_error(StatusCode::INTERNAL_SERVER_ERROR, "credential_store_error")
+                    })?;
 
             let draft = ProviderConnectionDraft {
                 provider: ProviderKind::GitHub,
@@ -210,18 +208,16 @@ pub(crate) async fn github_device_poll(
                         saved
                     }
                     Err(_) => {
-                        let _ = state
-                            .credential_store
-                            .delete_secret(&credential_ref);
-                        return Err(api_error(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            "store_error",
-                        ));
+                        let _ = state.credential_store.delete_secret(&credential_ref);
+                        return Err(api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"));
                     }
                 }
             };
 
-            if saved.cleanup_replaced_credential(state.credential_store.as_ref()).is_err() {
+            if saved
+                .cleanup_replaced_credential(state.credential_store.as_ref())
+                .is_err()
+            {
                 // The newly committed credential is valid. A stale old keychain
                 // item is harmless but is surfaced in diagnostics in later versions.
             }
@@ -262,9 +258,10 @@ pub(crate) async fn github_installations(
     Path(connection_id): Path<String>,
     Query(query): Query<PageQuery>,
 ) -> Result<Json<InstallationsResponse>, (StatusCode, Json<ApiError>)> {
-    let client = state.github.as_ref().ok_or_else(|| {
-        api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured")
-    })?;
+    let client = state
+        .github
+        .as_ref()
+        .ok_or_else(|| api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured"))?;
     let connection = get_connection(&state.store, &connection_id, ProviderKind::GitHub).await?;
     let tokens = load_github_tokens(&state, client, &connection).await?;
     let page = query.page.unwrap_or(1).clamp(1, 10_000);
@@ -295,9 +292,10 @@ pub(crate) async fn github_repositories(
     Path((connection_id, installation_id)): Path<(String, u64)>,
     Query(query): Query<PageQuery>,
 ) -> Result<Json<RepositoriesResponse>, (StatusCode, Json<ApiError>)> {
-    let client = state.github.as_ref().ok_or_else(|| {
-        api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured")
-    })?;
+    let client = state
+        .github
+        .as_ref()
+        .ok_or_else(|| api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured"))?;
     let connection = get_connection(&state.store, &connection_id, ProviderKind::GitHub).await?;
     let tokens = load_github_tokens(&state, client, &connection).await?;
 
@@ -346,7 +344,10 @@ pub(crate) async fn load_github_tokens(
     .map_err(|_| api_error(StatusCode::UNAUTHORIZED, "credential_unavailable"))?;
 
     let now = unix_now()?;
-    if tokens.expires_at_unix.is_none_or(|expiry| expiry > now + 60) {
+    if tokens
+        .expires_at_unix
+        .is_none_or(|expiry| expiry > now + 60)
+    {
         return Ok(tokens);
     }
 
@@ -383,9 +384,7 @@ pub(crate) async fn load_github_tokens(
         }
         Err(error) => return Err(github_error(error)),
     };
-    let mut refreshed_tokens = refreshed
-        .into_core_token_set(now)
-        .map_err(github_error)?;
+    let mut refreshed_tokens = refreshed.into_core_token_set(now).map_err(github_error)?;
 
     preserve_refresh_token(&mut tokens, &mut refreshed_tokens);
     let access_expiry = refreshed_tokens.expires_at_unix;
@@ -410,44 +409,33 @@ pub(crate) async fn load_github_tokens(
             refresh_expiry,
         ) {
             Ok(Some(old)) => {
-                let _ = store.mark_provider_connection_verified(
-                    &connection.id,
-                    now,
-                    access_expiry,
-                );
+                let _ = store.mark_provider_connection_verified(&connection.id, now, access_expiry);
                 old
             }
             _ => {
-                let _ = state
-                    .credential_store
-                    .delete_secret(&new_reference);
+                let _ = state.credential_store.delete_secret(&new_reference);
                 return Err(api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"));
             }
         }
     };
-    let _ = state
-        .credential_store
-        .delete_secret(&old_reference);
+    let _ = state.credential_store.delete_secret(&old_reference);
     tokens = refreshed_tokens;
     Ok(tokens)
 }
 
-fn github_error(
-    error: GitHubProviderError,
-) -> (StatusCode, Json<ApiError>) {
+fn github_error(error: GitHubProviderError) -> (StatusCode, Json<ApiError>) {
     match error {
-        GitHubProviderError::DeviceFlowDisabled => {
-            api_error(StatusCode::SERVICE_UNAVAILABLE, "github_device_flow_disabled")
-        }
+        GitHubProviderError::DeviceFlowDisabled => api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "github_device_flow_disabled",
+        ),
         GitHubProviderError::HttpStatus(401) => {
             api_error(StatusCode::UNAUTHORIZED, "github_authorization_expired")
         }
         GitHubProviderError::HttpStatus(403) => {
             api_error(StatusCode::FORBIDDEN, "github_permission_denied")
         }
-        GitHubProviderError::Transport => {
-            api_error(StatusCode::BAD_GATEWAY, "github_unreachable")
-        }
+        GitHubProviderError::Transport => api_error(StatusCode::BAD_GATEWAY, "github_unreachable"),
         GitHubProviderError::InvalidClientId => {
             api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured")
         }

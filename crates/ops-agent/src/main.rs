@@ -638,4 +638,36 @@ mod tests {
         assert!(validate_server_base_url("https://user:pass@ops.example.com").is_err());
         assert!(validate_server_base_url("https://ops.example.com?token=secret").is_err());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_key_is_persisted_with_owner_only_permissions_and_reused() {
+        use super::{ensure_state_dir, read_or_create_signing_key};
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let directory = std::env::temp_dir().join(format!("chetap-agent-test-{}", Uuid::new_v4()));
+        ensure_state_dir(&directory).expect("create private state directory");
+
+        let first = read_or_create_signing_key(&directory).expect("create signing key");
+        let second = read_or_create_signing_key(&directory).expect("reload signing key");
+        assert_eq!(
+            first.verifying_key().to_bytes(),
+            second.verifying_key().to_bytes()
+        );
+
+        let directory_mode = fs::metadata(&directory)
+            .expect("read directory metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        let key_mode = fs::metadata(directory.join("agent-key.bin"))
+            .expect("read key metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(directory_mode, 0o700);
+        assert_eq!(key_mode, 0o600);
+
+        fs::remove_dir_all(directory).expect("remove test state directory");
+    }
 }

@@ -192,3 +192,94 @@ export async function analyzeComponentImpactAction(
     return { ok: false, message: "اتصال به سرویس تحلیل اثر تغییرات برقرار نشد." };
   }
 }
+
+
+export async function syncComponentCatalogAction(): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/components/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/components?sync=unavailable");
+  }
+
+  if (response.status === 403) redirect("/components?sync=forbidden");
+  if (!response.ok) redirect("/components?sync=failed");
+
+  let payload: { component_count?: unknown; manifest_version?: unknown };
+  try {
+    payload = await response.json();
+  } catch {
+    redirect("/components?sync=failed");
+  }
+
+  const count = typeof payload.component_count === "number"
+    ? Math.max(0, Math.min(Math.floor(payload.component_count), 500))
+    : 0;
+  redirect("/components?sync=success&count=" + count);
+}
+
+export async function analyzeComponentImpactAction(
+  formData: FormData,
+): Promise<import("@/lib/ops-api").ComponentImpactActionResult> {
+  const token = await getSessionToken();
+  if (!token) return { ok: false, error: "نشست معتبر نیست؛ دوباره وارد شو." };
+
+  const repositoryFullName = String(formData.get("repository_full_name") ?? "").trim();
+  const rawPaths = String(formData.get("changed_paths") ?? "");
+  const changedPaths = rawPaths
+    .split(/\r?\n/)
+    .map((path) => path.trim())
+    .filter(Boolean);
+
+  if (!repositoryFullName || repositoryFullName.length > 255) {
+    return { ok: false, error: "مخزن معتبری انتخاب نشده است." };
+  }
+  if (changedPaths.length === 0 || changedPaths.length > 500) {
+    return { ok: false, error: "بین ۱ تا ۵۰۰ مسیر تغییر‌یافته وارد کن." };
+  }
+  if (changedPaths.some((path) => path.length > 1_024)) {
+    return { ok: false, error: "طول یکی از مسیرها بیش از حد مجاز است." };
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/components/impact", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        repository_full_name: repositoryFullName,
+        changed_paths: changedPaths,
+      }),
+      cache: "no-store",
+    });
+  } catch {
+    return { ok: false, error: "ارتباط با Ops API برقرار نشد." };
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return { ok: false, error: "پاسخ API قابل‌خواندن نیست." };
+  }
+
+  if (!response.ok) {
+    const message = (payload as { error?: { message?: unknown } })?.error?.message;
+    return {
+      ok: false,
+      error: typeof message === "string" ? message : "تحلیل اثر تغییرات انجام نشد.",
+    };
+  }
+
+  return { ok: true, plan: payload as import("@/lib/ops-api").OpsImpactPlan };
+}

@@ -1021,6 +1021,34 @@ components:
 
     #[cfg(unix)]
     #[test]
+    fn stops_background_descendants_after_the_tool_leader_exits() {
+        let temp = tempfile::tempdir().expect("working directory");
+        let marker = temp.path().join("descendant-finished.txt");
+        let step = PlannedStep {
+            id: "orphan-cleanup".to_owned(),
+            tool: chetap_factory_manifest::ToolKind::RustCargo,
+            program: "sh".to_owned(),
+            arguments: vec![
+                OsString::from("-c"),
+                OsString::from("(sleep 1; touch \"$1\") & exit 0"),
+                OsString::from("executor-test"),
+                marker.as_os_str().to_owned(),
+            ],
+            working_directory: PathBuf::from(temp.path()),
+            timeout_seconds: 5,
+        };
+
+        let result = run_step(&step, 1024).expect("leader exits successfully");
+        assert_eq!(result.outcome, StepOutcome::Passed);
+        std::thread::sleep(Duration::from_millis(1_100));
+        assert!(
+            !marker.exists(),
+            "a background descendant outlived its process group"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn timeout_terminates_the_process_group() {
         let temp = tempfile::tempdir().expect("working directory");
         let step = PlannedStep {

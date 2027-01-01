@@ -69,7 +69,7 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
           <article className="panel repository-summary">
             <span className="page-kicker">وضعیت اتصال</span>
             <strong>{integration.configured ? "GitHub App پیکربندی شده" : "GitHub App متصل نیست"}</strong>
-            <small>{integration.permissions.join(" · ") || "بدون مجوز"}</small>
+            <small>{integration.required_permissions.join(" · ") || "بدون مجوز"}</small>
           </article>
           <article className="panel repository-summary">
             <span className="page-kicker">مخازن در دسترس</span>

@@ -1336,7 +1336,7 @@ async fn complete_job(
     .execute(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode.SERVICE_UNAVAILABLE, "runner_state_update_failed", "Could not update Runner state after completion.")
+        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_state_update_failed", "Could not update Runner state after completion.")
     })?;
 
     sqlx::query(

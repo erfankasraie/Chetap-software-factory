@@ -18,7 +18,8 @@ GitHub remains the source of truth for source code, branches, and pull requests.
 
 ```sh
 cp .env.example .env
-# Change OPS_POSTGRES_PASSWORD in .env before sharing this environment.
+# Set a strong database password and a one-time bootstrap secret before first startup.
+openssl rand -hex 32
 docker compose up --build -d
 docker compose ps
 ```
@@ -34,7 +35,7 @@ Start optional Redis with:
 docker compose --profile cache up --build -d
 ```
 
-PostgreSQL is now connected to the Rust API. On startup, the API applies versioned SQLx migrations; `/readyz` returns HTTP 200 only after the core schema is present. Redis remains an optional local coordination/cache dependency and is not yet consumed by the API. The console still uses clearly labelled demo data.
+PostgreSQL is connected to the Rust API. Startup applies SQLx migrations; readiness requires the schema. The API now supports one-time Owner bootstrap, password login, hashed 12-hour Bearer sessions, RBAC checks, one-time Agent enrollment, Ed25519-signed heartbeats with sequence-based replay protection, and authenticated host inventory. Redis is provisioned but not yet consumed. The Console still uses clearly labelled demo data.
 
 See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-volume warnings.
 
@@ -44,7 +45,7 @@ See [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md) for details and data-
 bash scripts/compose-smoke.sh
 ```
 
-The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Compose, curl, and Python 3.
+The script builds and starts an isolated Compose project, verifies the Console, API, PostgreSQL, Redis, and bootstrap safety invariants, then removes only that project's containers and temporary volumes. It uses temporary loopback ports so it does not take over the standard development ports. Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail.
 
 ## Manual quality workflow
 
@@ -77,9 +78,9 @@ This is the initial foundation, not a production operations system.
 - The console currently uses clearly labelled demonstration data.
 - No GitHub App, active Host Agent, runner, Cloudflare account, or production server is connected.
 - PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
-- The API has persistence foundations for identity, sessions, hosts, agents, repositories, components, jobs, attempts, and audit events. Operator authentication and agent enrolment are the next implementation steps.
-- No deploy, merge, rollback, host-shell, or destructive action is exposed by this foundation.
-- The isolated Compose smoke test verifies PostgreSQL migrations and database-backed API readiness. The updated test still needs to run on the target host and in GitHub Actions.
+- The API has persistence, password-based operator authentication, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, and host inventory endpoints.
+- No deploy, merge, rollback, host-shell, arbitrary command execution, or destructive action is exposed by this foundation.
+- The expanded isolated Compose smoke test verifies Owner bootstrap/login, RBAC-protected inventory, one-time Agent enrollment, valid signed heartbeat acceptance, replay rejection, and disabled privileged capabilities.
 - npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

@@ -13,7 +13,7 @@
 - Store password hashes with Argon2id; never persist plaintext passwords.
 - Session credentials are random opaque Bearer tokens; persist only SHA-256 digests.
 - Sessions expire after 12 hours and can be revoked immediately.
-- Persist failed-login counters by a SHA-256 digest of the normalized email identifier; after five failures in 15 minutes, reject further login attempts for that identifier until the window rolls over.
+- Persist login-attempt counters by a SHA-256 digest of the normalized email identifier; allow at most five unsuccessful attempts in a 15-minute window beginning with the first attempt, then reject further attempts until the window expires. A successful login clears the counter.
 - Use the same credential error for unknown users and incorrect passwords; perform password-hashing work for unknown users to reduce account-enumeration timing signals.
 - Do not trust client-supplied forwarding headers for IP-based throttling until trusted proxy boundaries are explicitly configured.
 - Require an authenticated session for inventory and system data.

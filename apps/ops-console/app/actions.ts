@@ -127,6 +127,86 @@ export async function syncGitHubRepositoriesAction(): Promise<void> {
   redirect("/repositories?sync=success&count=" + count);
 }
 
+
+
+function repositoryManifestPath(repositoryId: string, action: string, result: string): never {
+  redirect(
+    "/repositories/" + encodeURIComponent(repositoryId) + "/manifest?action="
+      + encodeURIComponent(action) + "&result=" + encodeURIComponent(result),
+  );
+}
+
+export async function discoverRepositoryManifestAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+
+  const repositoryId = String(formData.get("repository_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(repositoryId)) redirect("/repositories?manifest=invalid");
+
+  let response: Response;
+  try {
+    response = await fetch(
+      apiBaseUrl() + "/api/v1/repositories/" + encodeURIComponent(repositoryId) + "/manifest/discover",
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        cache: "no-store",
+      },
+    );
+  } catch {
+    repositoryManifestPath(repositoryId, "discover", "unavailable");
+  }
+
+  if (response.ok) {
+    const payload = await response.json().catch(() => ({})) as { status?: unknown };
+    const status = typeof payload.status === "string" ? payload.status : "unknown";
+    repositoryManifestPath(repositoryId, "discover", status);
+  }
+
+  if (response.status === 403) repositoryManifestPath(repositoryId, "discover", "forbidden");
+  if (response.status === 404) repositoryManifestPath(repositoryId, "discover", "repository");
+  if (response.status === 412) repositoryManifestPath(repositoryId, "discover", "contents-permission");
+  if (response.status === 429) repositoryManifestPath(repositoryId, "discover", "rate-limited");
+  if (response.status === 503) repositoryManifestPath(repositoryId, "discover", "not-configured");
+
+  const payload = await response.json().catch(() => ({})) as { error?: { code?: unknown } };
+  const code = typeof payload.error?.code === "string" ? payload.error.code : "failed";
+  repositoryManifestPath(repositoryId, "discover", code);
+}
+
+export async function approveRepositoryManifestAction(formData: FormData): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+
+  const repositoryId = String(formData.get("repository_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(repositoryId)) redirect("/repositories?manifest=invalid");
+
+  let response: Response;
+  try {
+    response = await fetch(
+      apiBaseUrl() + "/api/v1/repositories/" + encodeURIComponent(repositoryId) + "/manifest/approve",
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        cache: "no-store",
+      },
+    );
+  } catch {
+    repositoryManifestPath(repositoryId, "approve", "unavailable");
+  }
+
+  if (response.ok) repositoryManifestPath(repositoryId, "approve", "success");
+  if (response.status === 403) repositoryManifestPath(repositoryId, "approve", "forbidden");
+  if (response.status === 409) repositoryManifestPath(repositoryId, "approve", "stale-or-not-pending");
+  if (response.status === 412) repositoryManifestPath(repositoryId, "approve", "contents-permission");
+  if (response.status === 422) repositoryManifestPath(repositoryId, "approve", "contracts-invalid");
+  if (response.status === 429) repositoryManifestPath(repositoryId, "approve", "rate-limited");
+
+  const payload = await response.json().catch(() => ({})) as { error?: { code?: unknown } };
+  const code = typeof payload.error?.code === "string" ? payload.error.code : "failed";
+  repositoryManifestPath(repositoryId, "approve", code);
+}
+
 export async function syncComponentCatalogAction(): Promise<void> {
   const token = await getSessionToken();
   if (!token) redirect("/login?error=session");

@@ -92,7 +92,7 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
         <section className="panel">
           <EmptyState
             title="اتصال GitHub هنوز آماده نیست"
-            description="برای فعال‌سازی، GitHub App را با مجوز Metadata: Read-only نصب کن و App ID، Installation ID و مسیر فایل کلید خصوصی را در API تنظیم کن. تا آن زمان لیست خالی می‌ماند و داده ساختگی نشان داده نمی‌شود."
+            description="برای فعال‌سازی، GitHub App را با مجوزهای Metadata: Read-only و Contents: Read-only نصب کن و App ID، Installation ID و مسیر فایل کلید خصوصی را در API تنظیم کن. تا آن زمان لیست خالی می‌ماند و داده ساختگی نشان داده نمی‌شود."
           />
         </section>
       ) : repositories === null ? (
@@ -103,7 +103,7 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
         <section className="panel repository-table-panel">
           <div className="repository-table-heading">
             <div><span className="page-kicker">Installed repositories</span><h2>فهرست مخازن</h2></div>
-            <span className="subtle-tag">Metadata only · {new Intl.NumberFormat("fa-IR").format(repositories.total)} مورد</span>
+            <span className="subtle-tag">Repository metadata · {new Intl.NumberFormat("fa-IR").format(repositories.total)} مورد</span>
           </div>
           <div className="repository-list">
             {repositories.repositories.map((repository) => (
@@ -118,7 +118,10 @@ export default async function RepositoriesPage({ searchParams }: PageProps) {
                   </div>
                   <small>شاخه پیش‌فرض: <bdi dir="ltr">{repository.default_branch}</bdi> · به‌روزرسانی: {formatTimestamp(repository.provider_updated_at)}</small>
                 </div>
-                <span className={"repository-visibility " + repository.visibility}>{visibilityLabel(repository.visibility)}</span>
+                <div className="repository-row-actions">
+                  <span className={"repository-visibility " + repository.visibility}>{visibilityLabel(repository.visibility)}</span>
+                  <Link className="subtle-tag" href={"/repositories/" + repository.id + "/manifest"}>Manifest و اجزا</Link>
+                </div>
               </article>
             ))}
           </div>

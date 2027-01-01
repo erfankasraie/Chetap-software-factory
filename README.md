@@ -66,6 +66,7 @@ Manifest      Runtime             |
 - `docs/SECURITY-BOUNDARIES.md` — security requirements.
 - `docs/PROVIDER-CONNECTIONS.md` — accepted integration architecture and credential model.
 - `docs/INTEGRATIONS-DEVELOPER-SETUP.md` — provider app registration and local development setup.
+- `docs/LOCAL-EXECUTION.md` — supported local tools, process limits, and the native execution trust boundary.
 - `docs/LOCAL-FIRST-FACTORY-ARCHITECTURE.md` — accepted architectural direction and migration decisions.
 
 ## License
@@ -129,4 +130,4 @@ The standalone local console and API are available as an implementation slice. F
 
 Existing foundation workflows and Compose instructions are documented in [docs/LOCAL-DEVELOPMENT.md](docs/LOCAL-DEVELOPMENT.md). These are transitional development tools, not runtime prerequisites for end users.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the next implementation steps.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the next implementation steps and [docs/LOCAL-EXECUTION.md](docs/LOCAL-EXECUTION.md) for the native process execution boundary.

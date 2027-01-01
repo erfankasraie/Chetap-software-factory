@@ -104,6 +104,9 @@ jobs:
       - name: Install Tauri CLI
         run: npm --prefix apps/factory-desktop install --no-audit --no-fund --no-package-lock
 
+      - name: Generate platform app icons
+        run: npm --prefix apps/factory-desktop run tauri -- icon ./app-icon.svg
+
       - name: Check Tauri Rust formatting
         run: cargo fmt --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all -- --check
 

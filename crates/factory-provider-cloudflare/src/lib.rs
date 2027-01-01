@@ -101,9 +101,6 @@ impl CloudflareOAuthClient {
             let capability = match scope.as_str() {
                 "account-settings.read" => Some(ProviderCapability::CloudflareReadAccounts),
                 "zone.read" => Some(ProviderCapability::CloudflareReadZones),
-                "workers-scripts.write" => {
-                    Some(ProviderCapability::CloudflareDeployWorkers)
-                }
                 _ => None,
             };
             if let Some(capability) = capability {
@@ -600,7 +597,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_current_profile_account_zone_and_write_scopes_to_capabilities() {
+    fn maps_only_read_scopes_and_ignores_unimplemented_write_scopes() {
         use chetap_factory_core::ProviderCapability;
 
         let scopes = vec![
@@ -614,7 +611,6 @@ mod tests {
             vec![
                 ProviderCapability::CloudflareReadAccounts,
                 ProviderCapability::CloudflareReadZones,
-                ProviderCapability::CloudflareDeployWorkers,
             ]
         );
     }

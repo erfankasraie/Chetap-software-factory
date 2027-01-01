@@ -859,7 +859,7 @@ assert system["inventory"]["hosts"] == 2, system
 assert system["inventory"]["agents"] == 2, system
 assert system["inventory"]["jobs"] == 3, system
 assert system["inventory"]["runners"] == 0, system
-assert system["inventory"]["components"] == 11, system
+assert system["inventory"]["components"] == 12, system
 for capability, enabled in system["capabilities"].items():
     assert enabled is False, (capability, enabled)
 PY

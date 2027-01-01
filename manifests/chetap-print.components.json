@@ -474,7 +474,19 @@
             "app/db/",
             "app/models/",
             "pyproject.toml",
-            "wheelhouse/"
+            "wheelhouse/",
+            "tests/test_mqtt_acl.py",
+            "tests/test_mqtt_authorization.py",
+            "tests/test_mqtt_certificate_crl.py",
+            "tests/test_mqtt_certificate_issuer.py",
+            "tests/test_mqtt_command_flow.py",
+            "tests/test_mqtt_inbound_consumer.py",
+            "tests/test_mqtt_kickout_worker.py",
+            "tests/test_mqtt_outbox_worker.py",
+            "tests/test_mqtt_postgres_integration.py",
+            "tests/test_mqtt_runtime.py",
+            "tests/test_mqtt_service_ack.py",
+            "tests/test_mqtt_topics.py"
           ],
           "exclude_paths": [],
           "depends_on": [

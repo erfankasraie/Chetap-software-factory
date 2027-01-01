@@ -757,7 +757,7 @@ export function IntegrationsPanel() {
             Factory را انتخاب کن و هر زمان خواستی اتصال را لغو کن.
           </p>
         </div>
-        <button className="button button-quiet" onClick={() => void refresh(true)} disabled={loading}>
+        <button className="button button-quiet" onClick={() => { void refresh(true); void loadProjects(); }} disabled={loading || projectsLoading}>
           <span aria-hidden="true">↻</span> تازه‌سازی وضعیت
         </button>
       </header>
@@ -861,6 +861,206 @@ export function IntegrationsPanel() {
             <span className="security-note">OAuth 2.0 · PKCE S256</span>
           </div>
         </article>
+      </section>
+
+      <section className="execution-section">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">LOCAL NATIVE EXECUTION</span>
+            <h2>Build و Test محلی</h2>
+          </div>
+          <button
+            className="button button-quiet"
+            onClick={() => void loadProjects()}
+            disabled={projectsLoading}
+          >
+            {projectsLoading ? "در حال دریافت…" : "تازه‌سازی پروژه‌ها"}
+          </button>
+        </div>
+
+        <div className="execution-disclaimer">
+          اجرای Native با دسترسی‌های کاربر فعلی سیستم انجام می‌شود و Sandbox نیست.
+          فقط کد پروژه‌ای را اجرا کن که به آن اعتماد داری.
+        </div>
+
+        <div className="execution-controls">
+          <label>
+            <span>پروژه محلی</span>
+            <select
+              value={selectedProjectId}
+              onChange={(event) => {
+                setSelectedProjectId(event.target.value);
+                setSelectedComponentKey("");
+                setExecutionPlan(null);
+                setExecutionResult(null);
+                setExecutionConfirmed(false);
+              }}
+              disabled={projectsLoading || projects.length === 0}
+            >
+              {projects.length === 0 && <option value="">پروژه‌ای ثبت نشده</option>}
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            <span>Component</span>
+            <select
+              value={selectedComponent?.key ?? ""}
+              onChange={(event) => {
+                setSelectedComponentKey(event.target.value);
+                setExecutionPlan(null);
+                setExecutionResult(null);
+                setExecutionConfirmed(false);
+              }}
+              disabled={!selectedProject || selectedProject.components.length === 0}
+            >
+              {(selectedProject?.components ?? []).map((component) => (
+                <option key={component.key} value={component.key}>
+                  {component.name} · {component.key}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            <span>Profile</span>
+            <select
+              value={selectedExecutionProfile}
+              onChange={(event) => {
+                setSelectedExecutionProfile(event.target.value as ExecutionProfile);
+                setExecutionPlan(null);
+                setExecutionConfirmed(false);
+              }}
+            >
+              <option value="build">Build</option>
+              <option value="quick">Quick tests</option>
+              <option value="full">Full tests</option>
+              <option value="lint">Lint</option>
+              <option value="integration">Integration</option>
+            </select>
+          </label>
+
+          <button
+            className="button button-primary"
+            onClick={() => void createExecutionPlan()}
+            disabled={
+              executionBusy !== null ||
+              !selectedProject ||
+              !selectedComponent ||
+              selectedProject.manifest_status !== "ready"
+            }
+          >
+            {executionBusy === "plan" ? "در حال ساخت Plan…" : "ساخت Plan"}
+          </button>
+        </div>
+
+        {projects.length === 0 && (
+          <div className="execution-empty">
+            هنوز پروژه‌ای در Factory ثبت نشده است. ابتدا از CLI یک Git working tree را ثبت کن:
+            <code>chetap-factory project add /path/to/repository</code>
+          </div>
+        )}
+
+        {selectedProject && selectedProject.manifest_status !== "ready" && (
+          <div className="execution-empty">
+            Manifest معتبر برای این پروژه در دسترس نیست. فایل
+            <code>.chetap/factory.yaml</code>
+            را در ریشه پروژه اضافه و اعتبارسنجی کن.
+          </div>
+        )}
+
+        {executionPlan && (
+          <div className="execution-plan">
+            <div className="execution-plan-heading">
+              <div>
+                <strong>{executionPlan.component_name} · {executionPlan.profile}</strong>
+                <small>پروژه: {executionPlan.project_name}</small>
+              </div>
+              <span>مهلت Plan: {formatDate(executionPlan.expires_at_unix)}</span>
+            </div>
+            <div className="execution-digest">
+              <span>Manifest SHA-256</span>
+              <code>{executionPlan.manifest_digest}</code>
+            </div>
+            <ol className="execution-step-list">
+              {executionPlan.steps.map((step) => (
+                <li key={step.id}>
+                  <div className="execution-step-title">
+                    <strong>{step.id}</strong>
+                    <small>{step.tool} · {step.timeout_seconds}s</small>
+                  </div>
+                  <code className="execution-command">
+                    {step.program} {JSON.stringify(step.arguments)}
+                  </code>
+                  <small className="execution-cwd">Working directory: {step.working_directory}</small>
+                </li>
+              ))}
+            </ol>
+            <label className="execution-confirm">
+              <input
+                type="checkbox"
+                checked={executionConfirmed}
+                onChange={(event) => setExecutionConfirmed(event.target.checked)}
+              />
+              <span>
+                فرمان‌ها و مسیرهای بالا را بررسی کرده‌ام و می‌پذیرم این کد با مجوزهای کاربر فعلی اجرا شود.
+              </span>
+            </label>
+            <div className="execution-actions">
+              <button
+                className="button button-quiet"
+                onClick={() => {
+                  setExecutionPlan(null);
+                  setExecutionConfirmed(false);
+                }}
+                disabled={executionBusy !== null}
+              >
+                لغو Plan
+              </button>
+              <button
+                className="button button-primary"
+                onClick={() => void runExecutionPlan()}
+                disabled={
+                  !executionConfirmed ||
+                  executionBusy !== null ||
+                  Date.now() >= executionPlan.expires_at_unix * 1000
+                }
+              >
+                {executionBusy === "run" ? "در حال اجرا…" : "تأیید و اجرای محلی"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {executionResult && (
+          <div className="execution-result">
+            <div className="execution-plan-heading">
+              <div>
+                <strong>{executionResult.successful ? "اجرای موفق" : "اجرای ناموفق"}</strong>
+                <small>{executionResult.component_key} · {executionResult.profile} · {executionResult.total_steps} مرحله</small>
+              </div>
+              <span>{executionResult.manifest_digest.slice(0, 18)}…</span>
+            </div>
+            {executionResult.steps.map((step) => (
+              <article className="execution-result-step" key={step.id}>
+                <div className="execution-step-title">
+                  <strong>{step.id}</strong>
+                  <span className={"execution-outcome " + step.outcome}>
+                    {step.outcome === "passed" ? "موفق" : step.outcome === "timed_out" ? "Timeout" : "ناموفق"}
+                  </span>
+                  <small>{step.elapsed_ms}ms · exit {step.exit_code ?? "—"}</small>
+                </div>
+                {step.stdout && <pre className="execution-log">{step.stdout}</pre>}
+                {step.stderr && <pre className="execution-log execution-stderr">{step.stderr}</pre>}
+                {step.output_truncated && <small className="execution-cwd">خروجی برای جلوگیری از پاسخ بیش‌ازحد بزرگ محدود شده است.</small>}
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="connections-section">

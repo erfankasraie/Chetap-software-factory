@@ -113,6 +113,10 @@ pub(crate) fn digest(value: &str) -> Vec<u8> {
     Sha256::digest(value.as_bytes()).to_vec()
 }
 
+fn normalize_email(value: &str) -> String {
+    value.trim().to_lowercase()
+}
+
 pub(crate) fn new_secret() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
@@ -186,7 +190,7 @@ async fn bootstrap(
         return Err(error(StatusCode::UNAUTHORIZED, "invalid_bootstrap_token", "The bootstrap credential is invalid."));
     }
 
-    let email = input.email.trim().to_lowercase();
+    let email = normalize_email(&input.email);
     let display_name = input.display_name.trim();
     if email.len() > 254 || !email.contains('@') || display_name.is_empty() || display_name.len() > 120 {
         return Err(error(StatusCode::BAD_REQUEST, "invalid_identity", "A valid email and display name are required."));
@@ -279,7 +283,7 @@ async fn login(
     State(state): State<AppState>,
     Json(input): Json<LoginRequest>,
 ) -> ApiResult<Json<Value>> {
-    let email = input.email.trim().to_lowercase();
+    let email = normalize_email(&input.email);
     if email.is_empty() || email.len() > 254 || input.password.is_empty() || input.password.len() > 256 {
         return Err(error(StatusCode::UNAUTHORIZED, "invalid_credentials", "Email or password is incorrect."));
     }
@@ -411,4 +415,17 @@ async fn logout(
         .map_err(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "transaction_failed", "Could not commit logout."))?;
 
     Ok(Json(json!({ "status": "signed_out" })))
+}
+#[cfg(test)]
+mod tests {
+    use super::{digest, normalize_email};
+
+    #[test]
+    fn email_identity_is_normalized_before_rate_limit_hashing() {
+        let first = normalize_email("  Smoke-Owner@Example.Invalid ");
+        let second = normalize_email("smoke-owner@example.invalid");
+
+        assert_eq!(first, second);
+        assert_eq!(digest(&first), digest(&second));
+    }
 }

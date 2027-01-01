@@ -250,6 +250,11 @@ expect_status 409 "$api_url/api/v1/components/impact" "$temp_dir/components-impa
 expect_status 200 "$api_url/api/v1/components/sync" "$temp_dir/components-sync.json" \
   -X POST -H "$auth_header"
 expect_status 200 "$api_url/api/v1/components" "$temp_dir/components.json" -H "$auth_header"
+curl --connect-timeout 2 --max-time 15 --fail --silent \
+  -H "Cookie: chetap_ops_session=$access_token" \
+  "$console_url/components" -o "$temp_dir/console-components-synced.html"
+grep -q "کاتالوگ اجزا و وابستگی‌ها" "$temp_dir/console-components-synced.html"
+grep -q "server-api" "$temp_dir/console-components-synced.html"
 python3 - "$temp_dir/components-sync.json" "$temp_dir/components.json" <<'PY'
 import json, sys
 sync = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -265,6 +270,10 @@ assert components["server-api"]["repository"] == "erfankasraie/Chetap-print-serv
 assert "server-admin-ui" in components["server-api"]["dependencies"]
 assert "server-api" in components["server-customer-portal"]["dependencies"]
 assert components["client-hardware-acceptance"]["kind"] == "manual_acceptance"
+assert len(components["client-hardware-acceptance"]["manual_gates"]) == 4
+assert "quick" not in components["client-hardware-acceptance"]["profiles"]
+assert components["server-api"]["build_step_count"] == 1
+assert "server-api" in components["server-customer-portal"]["dependencies"]
 assert components["server-api"]["repository_available"] is False
 PY
 

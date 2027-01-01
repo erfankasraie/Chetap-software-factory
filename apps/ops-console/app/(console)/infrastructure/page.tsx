@@ -8,6 +8,7 @@ import {
   getMemoryUsage,
   getOpsHosts,
   getOpsSystem,
+  getUptimeSeconds,
 } from "@/lib/ops-api";
 
 export const metadata = { title: "زیرساخت" };
@@ -47,8 +48,7 @@ export default async function InfrastructurePage() {
             const freshness = freshnessPresentation(host.freshness);
             const memory = getMemoryUsage(host);
             const load = getLoadAverage(host);
-            const uptime = host.last_heartbeat ? Number((host.last_heartbeat.metrics as Record<string, unknown>).uptime_seconds) : Number.NaN;
-            const validUptime = Number.isFinite(uptime) && uptime >= 0;
+            const uptime = getUptimeSeconds(host);
 
             return (
               <article className="panel host-card" key={host.id}>
@@ -72,7 +72,7 @@ export default async function InfrastructurePage() {
                 </div>
                 <div className="host-telemetry">
                   <div><small>Load average · ۱ / ۵ / ۱۵ دقیقه</small><strong dir="ltr">{load ? load.map((value) => value.toFixed(2)).join(" / ") : "—"}</strong></div>
-                  <div><small>Uptime</small><strong>{validUptime ? formatDuration(uptime) : "—"}</strong></div>
+                  <div><small>Uptime</small><strong>{uptime !== null ? formatDuration(uptime) : "—"}</strong></div>
                 </div>
                 <div className="host-card-footer"><span>منبع: Agent امضاشده</span><span>دریافت: {formatTimestamp(host.last_heartbeat?.received_at ?? null)}</span></div>
               </article>

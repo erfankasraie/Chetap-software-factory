@@ -18,7 +18,7 @@
 - [x] Connect the Console to authenticated API sessions and live host inventory; keep GitHub/Preview/Release data explicitly disconnected.
 - [x] Expose a role-gated, read-only Audit API and render allow-listed recent events in the authenticated Console.
 - [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
-- [ ] Validate the Host Agent smoke test and manual hosted quality workflow on redlab/GitHub Actions before marking this foundation complete.
+- [ ] Run the expanded GitHub-inventory + Host Agent Compose smoke test on redlab and run the manual hosted quality workflow for the exact branch head.
 - [x] Implement optional GitHub App authentication, bounded read-only installation repository sync, PostgreSQL inventory reconciliation, Audit event, and authenticated Console inventory page.
 - [ ] Install/configure the GitHub App with Metadata: Read-only and validate a real installation sync.
 

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 export const OPS_SESSION_COOKIE = "chetap_ops_session";
 
@@ -59,7 +60,7 @@ export async function getSessionToken(): Promise<string | null> {
   return store.get(OPS_SESSION_COOKIE)?.value ?? null;
 }
 
-async function authenticatedGet<T>(path: string): Promise<T | null> {
+async function authenticatedGet<T>(path: string, redirectOnUnauthorized = false): Promise<T | null> {
   const token = await getSessionToken();
   if (!token) return null;
 
@@ -70,6 +71,7 @@ async function authenticatedGet<T>(path: string): Promise<T | null> {
       cache: "no-store",
     });
 
+    if (response.status === 401 && redirectOnUnauthorized) redirect("/login?error=session");
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {
@@ -84,13 +86,13 @@ export async function getOpsUser(): Promise<OpsUser | null> {
 }
 
 export async function getOpsSystem(): Promise<OpsSystem | null> {
-  const system = await authenticatedGet<OpsSystem>("/api/v1/system");
+  const system = await authenticatedGet<OpsSystem>("/api/v1/system", true);
   if (!system || !system.inventory || typeof system.inventory.hosts !== "number") return null;
   return system;
 }
 
 export async function getOpsHosts(): Promise<OpsHost[] | null> {
-  const hosts = await authenticatedGet<OpsHost[]>("/api/v1/hosts");
+  const hosts = await authenticatedGet<OpsHost[]>("/api/v1/hosts", true);
   if (!Array.isArray(hosts)) return null;
   return hosts;
 }

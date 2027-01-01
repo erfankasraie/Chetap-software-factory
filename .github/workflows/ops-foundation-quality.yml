@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 concurrency:
   group: ops-foundation-quality
@@ -63,33 +64,77 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Commit rustfmt changes and dispatch clean verification
+        id: commit-format
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$SOURCE_REPOSITORY" != "$GITHUB_REPOSITORY" ]]; then
+            echo "Refusing to write formatting changes to a fork branch."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --quiet -- '*.rs'; then
+            echo "No Rust formatting changes required."
+            echo "updated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- '*.rs'
+          git commit -m "style: format Rust workspace"
+          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 --wrap=0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_header}" \
+            push origin "HEAD:refs/heads/${SOURCE_REF}"
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+          payload="$(printf '{"ref":"%s"}' "$SOURCE_REF")"
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/ops-foundation-quality.yml/dispatches" \
+            -d "$payload"
+
       - name: Check Rust formatting
+        if: steps.commit-format.outputs.updated != 'true'
         run: cargo fmt --all -- --check
 
       - name: Run Rust tests
+        if: steps.commit-format.outputs.updated != 'true'
         run: cargo test --workspace
 
       - name: Run Clippy
+        if: steps.commit-format.outputs.updated != 'true'
         run: cargo clippy --workspace --all-targets
 
       - name: Build Rust release binaries
+        if: steps.commit-format.outputs.updated != 'true'
         run: cargo build --workspace --release
 
       - name: Set up Node.js
+        if: steps.commit-format.outputs.updated != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Install Console dependencies
+        if: steps.commit-format.outputs.updated != 'true'
         working-directory: apps/ops-console
         run: npm install --no-audit --no-fund --no-package-lock
 
       - name: Build Console
+        if: steps.commit-format.outputs.updated != 'true'
         working-directory: apps/ops-console
         run: npm run build
 
       - name: Verify Docker Compose
+        if: steps.commit-format.outputs.updated != 'true'
         run: docker compose version
 
       - name: Run isolated full-stack smoke test
+        if: steps.commit-format.outputs.updated != 'true'
         run: bash scripts/compose-smoke.sh

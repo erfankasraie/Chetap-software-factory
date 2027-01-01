@@ -106,6 +106,9 @@ async fn system_overview(
     let repositories = count_rows(&state.pool, "ops_repositories")
         .await
         .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read repository inventory."))?;
+    let components = count_rows(&state.pool, "ops_components")
+        .await
+        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read component inventory."))?;
     let jobs = count_rows(&state.pool, "ops_jobs")
         .await
         .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read job inventory."))?;
@@ -123,6 +126,7 @@ async fn system_overview(
             "hosts": hosts,
             "agents": agents,
             "repositories": repositories,
+            "components": components,
             "jobs": jobs
         },
         "capabilities": {

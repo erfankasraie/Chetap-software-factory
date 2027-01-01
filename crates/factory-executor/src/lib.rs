@@ -358,7 +358,7 @@ impl LocalExecutor {
             .as_deref()
             .unwrap_or(component_root);
         let working_directory = resolve_workspace_match(workspace_root, working_directory)
-            .map_err(|message| ExecutorError::InvalidWorkspace(message))?;
+            .map_err(ExecutorError::InvalidWorkspace)?;
         if !working_directory.is_dir() {
             return Err(ExecutorError::InvalidWorkspace(format!(
                 "working directory for step '{}' is not a directory",
@@ -733,7 +733,7 @@ fn run_step(
     let stdout_reader = thread::spawn(move || capture_stream(stdout, output_limit_bytes));
     let stderr_reader = thread::spawn(move || capture_stream(stderr, output_limit_bytes));
 
-    let timeout = Duration::from_secs(step.timeout_seconds as u64);
+    let timeout = Duration::from_secs(u64::from(step.timeout_seconds));
     let mut timed_out = false;
     let status = loop {
         match child.try_wait() {

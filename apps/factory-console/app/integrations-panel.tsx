@@ -615,8 +615,8 @@ export function IntegrationsPanel() {
               <span><strong>openid</strong><small>شناسایی حساب متصل</small></span>
             </label>
             <label className="scope-option">
-              <input type="checkbox" checked={cloudflareScopes.includes("account.read")} onChange={(event) => addScope("account.read", event.target.checked)} />
-              <span><strong>account.read</strong><small>مشاهده حساب‌های Cloudflare</small></span>
+              <input type="checkbox" checked disabled />
+              <span><strong>account.read</strong><small>برای فهرست حساب‌ها و انتخاب Zone لازم است</small></span>
             </label>
             <label className="scope-option">
               <input type="checkbox" checked={cloudflareScopes.includes("zone.read")} onChange={(event) => addScope("zone.read", event.target.checked)} />

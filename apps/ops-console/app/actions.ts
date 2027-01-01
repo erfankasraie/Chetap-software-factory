@@ -2,7 +2,12 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { OPS_SESSION_COOKIE, getSessionToken, type OpsComponentImpact } from "@/lib/ops-api";
+import {
+  OPS_SESSION_COOKIE,
+  getSessionToken,
+  type ComponentImpactActionResult,
+  type OpsComponentImpact,
+} from "@/lib/ops-api";
 
 function apiBaseUrl(): string {
   return (process.env.OPS_API_BASE_URL || "http://127.0.0.1:18080").replace(/\/+$/, "");
@@ -18,7 +23,7 @@ export async function loginAction(formData: FormData): Promise<void> {
 
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl()}/api/v1/auth/login`, {
+    response = await fetch(apiBaseUrl() + "/api/v1/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email, password }),
@@ -45,7 +50,6 @@ export async function loginAction(formData: FormData): Promise<void> {
   const maxAge = typeof payload.expires_in === "number"
     ? Math.max(60, Math.min(payload.expires_in, 43_200))
     : 43_200;
-
   const secureCookie = process.env.OPS_COOKIE_SECURE
     ? process.env.OPS_COOKIE_SECURE === "true"
     : process.env.NODE_ENV === "production";
@@ -66,13 +70,13 @@ export async function logoutAction(): Promise<void> {
   const token = await getSessionToken();
   if (token) {
     try {
-      await fetch(`${apiBaseUrl()}/api/v1/auth/logout`, {
+      await fetch(apiBaseUrl() + "/api/v1/auth/logout", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: "Bearer " + token },
         cache: "no-store",
       });
     } catch {
-      // The browser session is still removed even when the API is unavailable.
+      // Remove the browser session even if the API is temporarily unavailable.
     }
   }
 
@@ -109,7 +113,7 @@ export async function syncGitHubRepositoriesAction(): Promise<void> {
   }
 
   const count = typeof payload.repositories_synced === "number"
-    ? Math.max(0, Math.min(Math.floor(payload.repositories_synced), 5000))
+    ? Math.max(0, Math.min(Math.floor(payload.repositories_synced), 5_000))
     : 0;
   redirect("/repositories?sync=success&count=" + count);
 }
@@ -132,7 +136,7 @@ export async function syncComponentCatalogAction(): Promise<void> {
   if (response.status === 403) redirect("/components?sync=forbidden");
   if (!response.ok) redirect("/components?sync=failed");
 
-  let payload: { component_count?: unknown; manifest_version?: unknown };
+  let payload: { component_count?: unknown };
   try {
     payload = await response.json();
   } catch {
@@ -145,10 +149,6 @@ export async function syncComponentCatalogAction(): Promise<void> {
   redirect("/components?sync=success&count=" + count);
 }
 
-export type ComponentImpactActionResult =
-  | { ok: true; plan: OpsComponentImpact }
-  | { ok: false; message: string };
-
 export async function analyzeComponentImpactAction(
   formData: FormData,
 ): Promise<ComponentImpactActionResult> {
@@ -158,94 +158,17 @@ export async function analyzeComponentImpactAction(
   const repositoryFullName = String(formData.get("repository_full_name") ?? "").trim();
   const rawPaths = String(formData.get("changed_paths") ?? "");
   const changedPaths = Array.from(new Set(
-    rawPaths.split(/\\r?\\n/).map((path) => path.trim()).filter(Boolean),
+    rawPaths.split(/\r?\n/).map((path) => path.trim()).filter(Boolean),
   ));
 
-  if (!repositoryFullName || repositoryFullName.length > 255 || changedPaths.length === 0 || changedPaths.length > 500) {
-    return { ok: false, message: "یک مخزن و حداقل یک مسیر تغییر‌یافته وارد کن؛ سقف مسیرها ۵۰۰ مورد است." };
-  }
-  if (changedPaths.some((path) => path.length > 1024)) {
-    return { ok: false, message: "طول یکی از مسیرها بیش از حد مجاز است." };
-  }
-
-  try {
-    const response = await fetch(apiBaseUrl() + "/api/v1/components/impact", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + token,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        repository_full_name: repositoryFullName,
-        changed_paths: changedPaths,
-      }),
-      cache: "no-store",
-    });
-
-    if (response.status === 401) return { ok: false, message: "نشست منقضی شده است؛ دوباره وارد شو." };
-    if (response.status === 400) return { ok: false, message: "مخزن یا یکی از مسیرها معتبر نیست." };
-    if (!response.ok) return { ok: false, message: "تحلیل اثر تغییرات در API ناموفق بود." };
-
-    const plan = await response.json() as OpsComponentImpact;
-    return { ok: true, plan };
-  } catch {
-    return { ok: false, message: "اتصال به سرویس تحلیل اثر تغییرات برقرار نشد." };
-  }
-}
-
-
-export async function syncComponentCatalogAction(): Promise<void> {
-  const token = await getSessionToken();
-  if (!token) redirect("/login?error=session");
-
-  let response: Response;
-  try {
-    response = await fetch(apiBaseUrl() + "/api/v1/components/sync", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + token },
-      cache: "no-store",
-    });
-  } catch {
-    redirect("/components?sync=unavailable");
-  }
-
-  if (response.status === 403) redirect("/components?sync=forbidden");
-  if (!response.ok) redirect("/components?sync=failed");
-
-  let payload: { component_count?: unknown; manifest_version?: unknown };
-  try {
-    payload = await response.json();
-  } catch {
-    redirect("/components?sync=failed");
-  }
-
-  const count = typeof payload.component_count === "number"
-    ? Math.max(0, Math.min(Math.floor(payload.component_count), 500))
-    : 0;
-  redirect("/components?sync=success&count=" + count);
-}
-
-export async function analyzeComponentImpactAction(
-  formData: FormData,
-): Promise<import("@/lib/ops-api").ComponentImpactActionResult> {
-  const token = await getSessionToken();
-  if (!token) return { ok: false, error: "نشست معتبر نیست؛ دوباره وارد شو." };
-
-  const repositoryFullName = String(formData.get("repository_full_name") ?? "").trim();
-  const rawPaths = String(formData.get("changed_paths") ?? "");
-  const changedPaths = rawPaths
-    .split(/\r?\n/)
-    .map((path) => path.trim())
-    .filter(Boolean);
-
   if (!repositoryFullName || repositoryFullName.length > 255) {
-    return { ok: false, error: "مخزن معتبری انتخاب نشده است." };
+    return { ok: false, message: "مخزن معتبری انتخاب نشده است." };
   }
   if (changedPaths.length === 0 || changedPaths.length > 500) {
-    return { ok: false, error: "بین ۱ تا ۵۰۰ مسیر تغییر‌یافته وارد کن." };
+    return { ok: false, message: "بین ۱ تا ۵۰۰ مسیر تغییر‌یافته وارد کن." };
   }
   if (changedPaths.some((path) => path.length > 1_024)) {
-    return { ok: false, error: "طول یکی از مسیرها بیش از حد مجاز است." };
+    return { ok: false, message: "طول یکی از مسیرها بیش از حد مجاز است." };
   }
 
   let response: Response;
@@ -263,23 +186,23 @@ export async function analyzeComponentImpactAction(
       cache: "no-store",
     });
   } catch {
-    return { ok: false, error: "ارتباط با Ops API برقرار نشد." };
+    return { ok: false, message: "ارتباط با Ops API برقرار نشد." };
   }
 
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
-    return { ok: false, error: "پاسخ API قابل‌خواندن نیست." };
+    return { ok: false, message: "پاسخ API قابل‌خواندن نیست." };
   }
 
   if (!response.ok) {
     const message = (payload as { error?: { message?: unknown } })?.error?.message;
     return {
       ok: false,
-      error: typeof message === "string" ? message : "تحلیل اثر تغییرات انجام نشد.",
+      message: typeof message === "string" ? message : "تحلیل اثر تغییرات انجام نشد.",
     };
   }
 
-  return { ok: true, plan: payload as import("@/lib/ops-api").OpsImpactPlan };
+  return { ok: true, plan: payload as OpsComponentImpact };
 }

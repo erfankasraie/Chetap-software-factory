@@ -11,6 +11,8 @@ tauri-build = { version = "2" }
 chetap-factory-local-service = { path = "../../../crates/factory-local-service" }
 tauri = { version = "2" }
 tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [workspace]

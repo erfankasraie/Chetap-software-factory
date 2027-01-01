@@ -47,6 +47,16 @@
 - Apply a small request-body limit and do not offer shell, Docker, or arbitrary command endpoints.
 - Heartbeat telemetry is data, not executable instructions; treat it as untrusted input.
 
+## Component catalog and future CI plans
+
+- Treat component manifests as reviewed, versioned policy inputs. Validate schema, repository identity, path patterns, dependency references, dependency cycles, command count, timeout bounds and executable allow-lists before persistence.
+- Component impact is read-only. Unknown changed paths or broad migration fallbacks must expand to Full validation rather than under-selecting coverage.
+- Require the persisted catalog version and digest to match the current built-in manifest before returning an impact plan.
+- Build/test command arrays are declarative metadata only. The current API and Console must never execute these arrays or create a Job from an Impact request.
+- Keep printer/scanner acceptance as an explicit operator-confirmed Manual Gate; never replay an uncertain physical print/scan attempt.
+- Before a Runner consumes manifest commands, require per-job isolated workspaces, commit-pinned checkouts, trust classification for fork PRs, strict tool/command allow-lists, no production secrets, network egress controls, CPU/memory/disk/PID/runtime/concurrency limits, cancellation and audit.
+- Static image tags in the initial manifest are descriptive placeholders; a future isolated runner must generate per-job artifact names/digests before any image build is enabled.
+
 ## PR and preview isolation
 - Treat fork PRs and arbitrary PR code as untrusted.
 - Never inject production secrets, production database credentials, or host credentials into PR runners.

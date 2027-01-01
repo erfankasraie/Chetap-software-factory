@@ -57,7 +57,7 @@ export function OpsShell({ children, user }: { children: ReactNode; user: ShellU
         <header className="topbar">
           <div className="topbar-heading"><span className="topbar-kicker">کنسول عملیات</span><strong>{active.label}</strong></div>
           <div className="topbar-actions">
-            <span className="environment-chip"><i /> اتصال امن</span>
+            <span className="environment-chip"><i /> نشست معتبر</span>
             <div className="user-summary"><strong>{user.display_name}</strong><small>{user.email}</small></div>
             <span className="avatar" aria-hidden="true">{initial}</span>
             <form action={logoutAction}><button className="logout-button" type="submit">خروج</button></form>

@@ -164,8 +164,10 @@ fn rejects_unsafe_paths_and_invalid_globs() {
     let traversal_trigger = MULTI_COMPONENT.replace("- customer-portal/**", "- ../outside/**");
     assert!(Manifest::parse_yaml(&traversal_trigger).is_err());
 
-    let traversal_workdir =
-        MULTI_COMPONENT.replace("working_directory: .", "working_directory: ../../tmp");
+    let traversal_workdir = MULTI_COMPONENT.replace(
+        "working_directory: customer-portal",
+        "working_directory: ../../tmp",
+    );
     assert!(Manifest::parse_yaml(&traversal_workdir).is_err());
 }
 

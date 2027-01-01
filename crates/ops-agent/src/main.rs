@@ -230,7 +230,7 @@ fn acquire_agent_lock(state_dir: &Path) -> AgentResult<File> {
     }
 
     let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
+    options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;

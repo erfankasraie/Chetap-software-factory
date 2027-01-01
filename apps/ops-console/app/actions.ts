@@ -84,6 +84,13 @@ export async function logoutAction(): Promise<void> {
 
   const store = await cookies();
   store.delete(OPS_SESSION_COOKIE);
+  store.set(OPS_RUNNER_ENROLLMENT_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.OPS_COOKIE_SECURE === "true",
+    path: "/runners",
+    maxAge: 0,
+  });
   redirect("/login?loggedOut=1");
 }
 

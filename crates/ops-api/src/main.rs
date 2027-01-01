@@ -22,6 +22,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Err(error) => tracing::error!(%error, "Ops database migration failed; API will remain unready"),
     }
 
+    let github_app = chetap_ops_api::GitHubAppConfig::from_env()?;
+    if github_app.is_none() {
+        tracing::info!("GitHub App is not configured; repository synchronization is disabled");
+    }
+
     let port = env::var("OPS_API_PORT")
         .ok()
         .and_then(|value| value.parse::<u16>().ok())
@@ -36,6 +41,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tracing::warn!("OPS_BOOTSTRAP_TOKEN is not configured; initial Owner bootstrap is disabled");
     }
 
-    axum::serve(listener, chetap_ops_api::app(pool, bootstrap_token)).await?;
+    axum::serve(listener, chetap_ops_api::app_with_github(pool, bootstrap_token, github_app)).await?;
     Ok(())
 }

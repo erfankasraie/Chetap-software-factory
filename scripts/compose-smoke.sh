@@ -4,7 +4,7 @@ set -Eeuo pipefail
 root_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root_dir"
 
-for command_name in docker curl python3 openssl base64 tail; do
+for command_name in docker curl python3 openssl base64 tail id uname; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Required command not found: $command_name" >&2
     exit 1

@@ -1,58 +1,79 @@
-# Chetap Ops — Implementation Roadmap
+# Chetap Software Factory — Implementation Roadmap
 
-## Foundation — validation pending
-- [x] Establish product scope and architecture boundaries.
-- [x] Create the first RTL operations console shell.
-- [x] Add demo views for overview, previews, releases, and infrastructure.
-- [x] Bootstrap a Rust API with explicit liveness, readiness, and disconnected integration state.
-- [x] Add a manual quality workflow for format, test, lint, type-check, and build validation.
-- [x] Add local Compose topology for console, API, PostgreSQL, and optional Redis.
-- [x] Add an isolated Compose smoke-test script for Console, API, PostgreSQL, Redis, and bootstrap safety invariants.
-- [ ] Commit and review npm and Cargo lockfiles for repeatable dependency resolution.
-- [ ] Execute the first manual quality workflow and local Compose smoke test.
+The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARCHITECTURE.md). The user's computer is the default execution environment. Hosted runners and a central Chetap service are not prerequisites.
 
-## Milestone 1 — identity and inventory
-- GitHub App installation and repository inventory.
-- User identity, RBAC, session security, and audit foundation.
-- Host and Agent registration with one-time enrolment credentials.
-- Signed heartbeats and telemetry freshness.
-- Read-only service/container inventory; no deploy or host mutation privileges yet.
+## Milestone 0 — Architecture and repository transition
+- [x] Approve Local-First, Desktop + CLI + local web console product direction.
+- [x] Define shared Rust Core and optional provider adapters.
+- [x] Preserve the existing Factory Manifest and dependency-aware component model.
+- [ ] Audit the current workspace and identify reusable versus transitional Ops code.
+- [ ] Establish the Apache-2.0 licensing and third-party attribution review.
+- [ ] Define supported OS and minimum runtime requirements.
+- [ ] Add architecture decision records for persistence, execution, packaging, and remote deployment.
 
-## Milestone 2 — CI execution plane
-- Component manifest and dependency graph.
-- Durable job lifecycle, cancellation, retries, and concurrency limits.
-- Isolated runner provisioning with CPU, memory, storage, and network quotas.
-- Quick/Full/Integration test profiles.
-- GitHub Check Runs and commit-pinned result reporting.
-- Local OCI registry, BuildKit cache, dependency cache, and bandwidth reporting.
+## Milestone 1 — Local Core Foundation
+- [ ] Introduce a shared Rust Core crate and stable application service interfaces.
+- [ ] Introduce SQLite migrations and a platform-appropriate local data directory.
+- [ ] Add project/repository registration and local Git status discovery.
+- [ ] Integrate the existing Manifest crate with exact-commit and working-tree validation.
+- [ ] Add a CLI backed by the shared Core.
+- [ ] Provide structured events, logs, cancellation, and operation history.
+- [ ] Prove offline project discovery and manifest validation.
 
-## Milestone 3 — Preview & Review Center
-- PR discovery and immutable SHA pinning.
-- Component impact analysis and combined-preview decision.
-- Isolated runtime and test-only data.
-- Cloudflare Tunnel route, DNS, Access application, and policy lifecycle.
-- Logs, build evidence, resource usage, expiry, sleep, and cleanup.
-- Rebuild on commit update and approval invalidation.
-- Mobile review, visual regression, and review notes.
+## Milestone 2 — Native Local Execution
+- [ ] Implement process-based build/test/lint profiles without Docker.
+- [ ] Add safe argument-vector command execution and explicit user approval.
+- [ ] Add timeout, cancellation, output bounds, and concurrency controls.
+- [ ] Add component impact analysis and conservative fallback behavior.
+- [ ] Add dependency/build cache accounting and cleanup.
+- [ ] Add optional Docker/Podman execution backend.
 
-## Milestone 4 — release management
-- Immutable artifact registry and provenance.
-- Release manifest and environment promotion.
-- Preflight approvals and post-deploy smoke tests.
-- Safe rollback for application artifacts/configuration.
-- Migration compatibility and backup safeguards.
+## Milestone 3 — Desktop and Local Web Console
+- [ ] Add Tauri desktop shell for Windows, Linux, and macOS.
+- [ ] Convert existing Next.js Console into a loopback local-service client.
+- [ ] Add project dashboard, execution history, logs, and settings.
+- [ ] Add secure local credential references and integration connection status.
+- [ ] Ensure all clients use shared Rust Core contracts.
 
-## Milestone 5 — operations maturity
-- Backup inventory and restore drills.
-- Host maintenance and workload draining.
-- Notifications and scheduled maintenance.
-- Dependency-aware service health and incident timeline.
-- Capacity planning, cache policies, and bandwidth budgets.
+## Milestone 4 — Preview and Git Collaboration
+- [ ] Implement local preview lifecycle and port management.
+- [ ] Add branch/worktree and exact-commit preview metadata.
+- [ ] Add GitHub integration for repository, branch, PR, and commit metadata.
+- [ ] Add explicit push and PR creation actions.
+- [ ] Add optional authenticated preview sharing through Cloudflare Tunnel/Access.
+- [ ] Ensure preview credentials and data are isolated from production.
+
+## Milestone 5 — Immutable Artifacts and Releases
+- [ ] Add content-addressed local artifact storage.
+- [ ] Add release manifests with source SHA, artifact digest, component versions, config references, and validation evidence.
+- [ ] Add optional Ed25519 signing and verification.
+- [ ] Add artifact retention and rollback-target protection.
+- [ ] Add reproducibility and tamper-detection tests.
+
+## Milestone 6 — Local and Remote Deployment
+- [ ] Add local process, systemd, Docker Compose, and Podman Compose target adapters.
+- [ ] Add SSH target registration and connectivity preflight.
+- [ ] Define constrained remote deployment protocol or broker.
+- [ ] Transfer and verify immutable artifacts.
+- [ ] Add staged activation, health checks, promotion, and application rollback.
+- [ ] Keep database migration recovery separate and explicit.
+- [ ] Add audit records and human approval for production changes.
+
+## Milestone 7 — Ecosystem and Distribution
+- [ ] Add Windows, Linux, and macOS packaging and update channels.
+- [ ] Publish CLI installation packages.
+- [ ] Document plugin/provider adapter SDK.
+- [ ] Add GitLab and additional provider adapters.
+- [ ] Publish contributor, security, governance, and release policies.
+- [ ] Establish community issue templates and reproducible bug-report bundles.
 
 ## Release gates
-- Never ship live-looking fake telemetry.
-- No preview without enforced Access and network isolation.
-- No production deployment from an untrusted fork PR.
-- No privileged host action without typed authorization and audit.
-- No release without immutable artifact references and rollback assessment.
-- A green health endpoint is not proof that the system is operational.
+
+- No mandatory hosted runner, cloud account, or VPS.
+- No public listener by default.
+- No manifest-driven arbitrary shell execution.
+- No deployment without digest verification.
+- No implicit rebuild during promotion.
+- No production mutation without explicit approval, preflight, and audit.
+- No claim of rollback safety without retained artifacts and compatibility evidence.
+- No fake live telemetry or demo values presented as real.

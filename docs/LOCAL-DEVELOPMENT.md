@@ -116,7 +116,7 @@ The connected routes are authenticated:
 - GET /api/v1/repositories?limit=100&offset=0 — paginated metadata inventory.
 - POST /api/v1/integrations/github/sync — Owner/Admin/Operator only.
 
-The sync fetches the complete bounded installation inventory before opening a database transaction. A failed or incomplete provider response does not change the previous inventory. Repositories removed from the App installation are marked unavailable, not deleted. The API does not fetch repository contents, PRs, checks, Actions, or make GitHub writes.
+The sync is limited to one attempt every five minutes. It fetches the complete bounded installation inventory before opening the inventory transaction. A failed or incomplete provider response does not change the previous inventory, and its error state plus Audit event are written transactionally. Repositories removed from the App installation are marked unavailable, not deleted. The API does not fetch repository contents, PRs, checks, Actions, or make GitHub writes.
 
 ## Current integration boundary
 

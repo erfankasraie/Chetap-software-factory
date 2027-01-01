@@ -67,6 +67,7 @@ Manifest      Runtime             |
 - `docs/SECURITY-BOUNDARIES.md` — security requirements.
 - `docs/PROVIDER-CONNECTIONS.md` — accepted integration architecture and credential model.
 - `docs/INTEGRATIONS-DEVELOPER-SETUP.md` — provider app registration and local development setup.
+- `docs/DESKTOP-RELEASES.md` — updater key custody, signed release workflow, bootstrap update compatibility, and platform signing requirements.
 - `docs/LOCAL-EXECUTION.md` — supported local tools, process limits, and the native execution trust boundary.
 - `docs/LOCAL-FIRST-FACTORY-ARCHITECTURE.md` — accepted architectural direction and migration decisions.
 

@@ -39,7 +39,13 @@ The cross-platform GitHub Actions matrix builds native installers on native runn
 
 Linux packages are built on Ubuntu 22.04 to keep the glibc baseline compatible with a wider range of distributions. Debian/RPM packages still depend on the host's supported WebKitGTK 4.1 runtime libraries; AppImage is the portable Linux option.
 
-Successful CI runs upload unsigned installers as separate GitHub Actions artifacts named `chetap-factory-<platform>-<commit-sha>`. Artifacts are retained for 14 days. These are CI artifacts, not a signed public release. Windows Authenticode signing and macOS Developer ID signing/notarization require release credentials and remain separate release steps.
+Successful CI runs upload unsigned installers as separate GitHub Actions artifacts named `chetap-factory-<platform>-<commit-sha>`. Artifacts are retained for 14 days. These are CI artifacts, not a signed public release.
+
+Version tags trigger the separate [Signed Desktop Release workflow](../../.github/workflows/desktop-release.yml). It requires the repository Actions variable `TAURI_UPDATER_PUBLIC_KEY` and secrets `TAURI_SIGNING_PRIVATE_KEY` plus optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. It builds signed updater payloads for all four native targets and creates a draft GitHub Release with Tauri's `latest.json`. A maintainer must review and publish the draft. See [Desktop Releases](../../docs/DESKTOP-RELEASES.md) for key generation, custody, bootstrap compatibility, and release steps.
+
+The desktop Console checks for updates on startup in updater-enabled release builds. It verifies Tauri's signed payload and asks the user before downloading/installing; it never silently applies an update. Linux in-app updates use AppImage, while `.deb` and `.rpm` remain manual-install formats. Windows and macOS use their Tauri updater payload formats.
+
+Tauri updater signing is separate from Windows Authenticode signing and macOS Developer ID signing/notarization. Until platform certificates are configured, releases remain drafts and must not be described as platform-signed or notarized.
 
 The desktop shell deliberately exposes no generic filesystem, shell, or process-spawn command to the webview. Build/test execution continues through the authenticated local API's one-time, Manifest-derived approval flow.
 

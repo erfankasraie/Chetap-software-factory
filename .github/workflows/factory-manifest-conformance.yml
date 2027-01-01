@@ -2,18 +2,22 @@ name: Factory Manifest Conformance
 
 on:
   pull_request:
-    branches: [main, feat/ops-docker-release-control]
+    branches: [main, feat/ops-docker-release-control, feat/ops-factory-manifest-v1]
     paths:
       - ".github/workflows/factory-manifest-conformance.yml"
+      - "Cargo.toml"
+      - "crates/factory-manifest/**"
       - "schemas/**"
       - "docs/FACTORY-MANIFEST-V1.md"
       - "examples/**"
       - "tests/conformance/**"
       - "scripts/test-factory-manifest-conformance.sh"
   push:
-    branches: [feat/ops-factory-manifest-v1]
+    branches: [feat/ops-factory-manifest-v1, feat/ops-factory-manifest-engine]
     paths:
       - ".github/workflows/factory-manifest-conformance.yml"
+      - "Cargo.toml"
+      - "crates/factory-manifest/**"
       - "schemas/**"
       - "docs/FACTORY-MANIFEST-V1.md"
       - "examples/**"
@@ -62,3 +66,17 @@ jobs:
 
       - name: Run positive and negative fixtures
         run: bash scripts/test-factory-manifest-conformance.sh
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Test Manifest engine
+        run: cargo test -p chetap-factory-manifest
+
+      - name: Run Manifest engine Clippy
+        run: cargo clippy -p chetap-factory-manifest --all-targets -- -D warnings

@@ -70,7 +70,7 @@ components:
     build:
       - id: portal-build
         tool: node.npm_script
-        working_directory: .
+        working_directory: customer-portal
         inputs:
           script: build
           package_manager: npm

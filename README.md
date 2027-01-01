@@ -9,6 +9,7 @@ GitHub remains the source of truth for source code, branches, and pull requests.
 - apps/ops-console — Persian, RTL Next.js operations console.
 - crates/ops-api — Rust API, PostgreSQL persistence, operator auth, and Host Agent trust API.
 - crates/ops-agent — unprivileged Rust Host Agent for one-time enrollment, local Ed25519 identity, and signed heartbeats.
+- crates/factory-manifest — safe parser, semantic validator, dependency graph, contract registry, workspace path checks and canonical digest for repository-owned `.chetap/factory.yaml` manifests.
 - docs/PRODUCT-SCOPE.md — product scope and workflows.
 - docs/ARCHITECTURE.md — system architecture and trust boundaries.
 - docs/ROADMAP.md — staged implementation plan.

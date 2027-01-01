@@ -31,6 +31,8 @@ pub enum FactoryCoreError {
     InvalidProjectName,
     #[error("system clock is before the Unix epoch")]
     InvalidSystemTime,
+    #[error("database schema version {0} is newer than this Factory supports")]
+    UnsupportedSchemaVersion(i64),
 }
 
 pub struct LocalStore {
@@ -41,7 +43,7 @@ impl LocalStore {
     /// Open or create the local Factory database at the supplied path.
     pub fn open(database_path: impl AsRef<Path>) -> Result<Self, FactoryCoreError> {
         let database_path = database_path.as_ref();
-        if let Some(parent) = database_path.parent() {
+        if let Some(parent) = database_path.parent().filter(|path| !path.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
 
@@ -161,7 +163,7 @@ impl LocalStore {
             .connection
             .pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version > SCHEMA_VERSION {
-            return Err(FactoryCoreError::Sqlite(rusqlite::Error::InvalidQuery));
+            return Err(FactoryCoreError::UnsupportedSchemaVersion(version));
         }
         if version == 0 {
             let transaction = self.connection.transaction()?;

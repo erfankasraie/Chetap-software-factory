@@ -174,13 +174,13 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<DependencyGraph, 
             if dependency == &component.key {
                 issues.push(ValidationIssue::new(
                     "dependency.self_reference",
-                    path,
+                    path.clone(),
                     "a component cannot depend on itself",
                 ));
             } else if !known_keys.contains(dependency.as_str()) {
                 issues.push(ValidationIssue::new(
                     "dependency.unknown_component",
-                    path,
+                    path.clone(),
                     format!("component '{dependency}' does not exist in this Manifest"),
                 ));
             }
@@ -746,7 +746,10 @@ fn validate_contract_list(contracts: &[Contract], path: &str, issues: &mut Vec<V
 }
 
 pub(crate) fn is_contract_id(value: &str) -> bool {
-    if value.is_empty() || value.len() > 160 {
+    if value.is_empty()
+        || value.len() > 160
+        || !value.as_bytes()[0].is_ascii_lowercase()
+    {
         return false;
     }
     let mut previous_separator = true;
@@ -778,21 +781,55 @@ pub(crate) fn is_contract_version(value: &str) -> bool {
 }
 
 fn is_semver(value: &str) -> bool {
-    if value.is_empty() || value.len() > 64 {
+    if value.is_empty() || value.len() > 64 || value.contains(' ') || value.matches('+').count() > 1
+    {
         return false;
     }
-    let without_build = value.split_once('+').map_or(value, |(head, _)| head);
-    let core_and_pre = without_build
-        .split_once('-')
-        .map_or(without_build, |(head, _)| head);
-    if value.matches('+').count() > 1 || value.contains(' ') {
-        return false;
-    }
-    let core: Vec<&str> = core_and_pre.split('.').collect();
-    core.len() == 3
-        && core.iter().all(|part| {
+
+    let (without_build, build) = match value.split_once('+') {
+        Some((head, identifiers)) => {
+            if !valid_semver_identifiers(identifiers, true) {
+                return false;
+            }
+            (head, Some(identifiers))
+        }
+        None => (value, None),
+    };
+    let (core, prerelease) = match without_build.split_once('-') {
+        Some((head, identifiers)) => {
+            if !valid_semver_identifiers(identifiers, false) {
+                return false;
+            }
+            (head, Some(identifiers))
+        }
+        None => (without_build, None),
+    };
+
+    let core_parts: Vec<&str> = core.split('.').collect();
+    let valid_core = core_parts.len() == 3
+        && core_parts.iter().all(|part| {
             !part.is_empty()
                 && part.bytes().all(|byte| byte.is_ascii_digit())
-                && (part == &"0" || !part.starts_with('0'))
-        })
+                && (*part == "0" || !part.starts_with('0'))
+        });
+
+    let _ = (prerelease, build);
+    valid_core
+}
+
+fn valid_semver_identifiers(value: &str, allow_numeric_leading_zero: bool) -> bool {
+    if value.is_empty() {
+        return false;
+    }
+
+    value.split('.').all(|identifier| {
+        !identifier.is_empty()
+            && identifier
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            && (allow_numeric_leading_zero
+                || !identifier.bytes().all(|byte| byte.is_ascii_digit())
+                || identifier == "0"
+                || !identifier.starts_with('0'))
+    })
 }

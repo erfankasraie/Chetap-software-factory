@@ -40,17 +40,14 @@ pub fn validate_workspace(
 
     for component in &manifest.components {
         let component_path = format!("components.{}", component.key);
-        let component_root = match resolve_directory(&canonical_root, &component.root) {
-            Ok(path) => path,
-            Err(message) => {
-                issues.push(ValidationIssue::new(
-                    "workspace.invalid_component_root",
-                    format!("{component_path}.root"),
-                    message,
-                ));
-                continue;
-            }
-        };
+        if let Err(message) = resolve_directory(&canonical_root, &component.root) {
+            issues.push(ValidationIssue::new(
+                "workspace.invalid_component_root",
+                format!("{component_path}.root"),
+                message,
+            ));
+            continue;
+        }
 
         for step in all_steps(component) {
             let working_directory = step
@@ -96,8 +93,6 @@ pub fn validate_workspace(
                 }
             }
         }
-
-        let _ = component_root;
     }
 
     if issues.is_empty() {

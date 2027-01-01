@@ -176,9 +176,6 @@ fn rejects_unknown_dependencies_and_cycles() {
     let error = Manifest::parse_yaml(&unknown).expect_err("unknown dependency must fail");
     assert!(error.to_string().contains("unknown_component"));
 
-    let cyclic = MULTI_COMPONENT
-        .replace("depends_on: []", "depends_on: [customer-portal]")
-        .replace("- server-api\n    build:", "- server-api\n    build:");
     let mut manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("base example");
     manifest.components[0].depends_on = vec!["customer-portal".to_owned()];
     let issues = manifest.validate().expect_err("cycle must fail");
@@ -188,7 +185,6 @@ fn rejects_unknown_dependencies_and_cycles() {
             .iter()
             .any(|issue| issue.code == "dependency.cycle")
     );
-    let _ = cyclic;
 }
 
 #[test]
@@ -318,6 +314,27 @@ fn rejects_null_optional_fields_and_unsupported_versions() {
             .iter()
             .any(|issue| issue.code == "manifest.unsupported_schema_version")
     );
+}
+
+
+#[test]
+fn validates_semver_prerelease_and_build_identifiers() {
+    let manifest = Manifest::parse_yaml(MULTI_COMPONENT).expect("base example");
+    let mut invalid = manifest.clone();
+    invalid.project.version = Some("1.0.0-01".to_owned());
+    assert!(invalid.validate().is_err());
+
+    let mut invalid = manifest.clone();
+    invalid.project.version = Some("1.0.0-".to_owned());
+    assert!(invalid.validate().is_err());
+
+    let mut invalid = manifest.clone();
+    invalid.project.version = Some("1.0.0+".to_owned());
+    assert!(invalid.validate().is_err());
+
+    let mut valid = manifest;
+    valid.project.version = Some("1.0.0-rc.1+build.7".to_owned());
+    assert!(valid.validate().is_ok());
 }
 
 #[cfg(unix)]

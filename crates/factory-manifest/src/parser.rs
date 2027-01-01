@@ -25,7 +25,6 @@ impl Manifest {
             reject_unsupported_tags: true,
             merge_keys: MergeKeyPolicy::Error,
             strict_booleans: true,
-            no_schema: true,
             leading_zero_numbers_as_strings: true,
             allow_numeric_underscores: false,
             budget: serde_saphyr::budget! {
@@ -35,7 +34,6 @@ impl Manifest {
                 max_nodes: 10_000,
                 max_events: 50_000,
                 max_total_scalar_bytes: 192 * 1024,
-                max_total_comment_bytes: 32 * 1024,
                 max_aliases: 0,
                 max_anchors: 0,
                 max_recorded_anchor_events: 0,

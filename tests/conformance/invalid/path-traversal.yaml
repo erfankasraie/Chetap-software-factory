@@ -1,0 +1,20 @@
+schema_version: 1
+
+project:
+  key: path-traversal-example
+  name: Path Traversal Example
+
+components:
+  - key: api
+    name: API
+    type: service
+    root: ../outside
+    triggers:
+      - src/**
+    depends_on: []
+    tests:
+      quick:
+        - id: quick-test
+          tool: rust.cargo
+          inputs:
+            subcommand: test

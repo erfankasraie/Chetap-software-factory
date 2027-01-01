@@ -1,0 +1,48 @@
+name: Factory Manifest Conformance
+
+on:
+  pull_request:
+    branches: [main, feat/ops-docker-release-control]
+    paths:
+      - ".github/workflows/factory-manifest-conformance.yml"
+      - "schemas/**"
+      - "docs/FACTORY-MANIFEST-V1.md"
+      - "examples/**"
+      - "tests/conformance/**"
+      - "scripts/test-factory-manifest-conformance.sh"
+  push:
+    branches: [feat/ops-factory-manifest-v1]
+    paths:
+      - ".github/workflows/factory-manifest-conformance.yml"
+      - "schemas/**"
+      - "docs/FACTORY-MANIFEST-V1.md"
+      - "examples/**"
+      - "tests/conformance/**"
+      - "scripts/test-factory-manifest-conformance.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-manifest-conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  schema-conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install schema validator
+        run: python -m pip install --disable-pip-version-check --no-cache-dir check-jsonschema==0.31.3
+
+      - name: Run positive and negative fixtures
+        run: bash scripts/test-factory-manifest-conformance.sh

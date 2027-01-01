@@ -636,7 +636,7 @@ async fn run_agent(state_dir: &Path, interval_seconds: u64) -> AgentResult<()> {
     let key_path = state_dir.join(KEY_FILE);
     validate_private_file(&key_path)?;
     let mut seed = Zeroizing::new([0_u8; 32]);
-    File::open(&key_path)?.read_exact(&mut seed)?;
+    File::open(&key_path)?.read_exact(&mut seed[..])?;
     let signing_key = SigningKey::from_bytes(&seed);
 
     let client = http_client()?;
@@ -724,7 +724,7 @@ async fn main() -> AgentResult<()> {
     match command.as_str() {
         "enroll" => enroll(&options).await,
         "run" => {
-            ensure_only_options(options, &["--state-dir", "--interval-seconds"])?;
+            ensure_only_options(&options, &["--state-dir", "--interval-seconds"])?;
             let state_dir = configured_state_dir(&options)?;
             let interval_seconds = options
                 .get("--interval-seconds")

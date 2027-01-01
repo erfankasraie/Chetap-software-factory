@@ -1,0 +1,145 @@
+name: Signed Desktop Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Signed release (${{ matrix.platform }})
+    environment: release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux x86_64
+            os: ubuntu-22.04
+          - platform: Windows x86_64
+            os: windows-latest
+          - platform: macOS Apple Silicon
+            os: macos-26
+          - platform: macOS Intel
+            os: macos-26-intel
+    env:
+      TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      NEXT_PUBLIC_FACTORY_UPDATER_ENABLED: "true"
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate release signing configuration and version
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("node:fs");
+          const configPath = "apps/factory-desktop/src-tauri/tauri.conf.json";
+          const releaseConfigPath = "apps/factory-desktop/src-tauri/tauri.release.conf.json";
+          const publicKey = process.env.TAURI_UPDATER_PUBLIC_KEY;
+          const privateKey = process.env.TAURI_SIGNING_PRIVATE_KEY;
+          if (!publicKey || !publicKey.trim()) {
+            throw new Error("Configure the TAURI_UPDATER_PUBLIC_KEY Actions variable before creating a version tag.");
+          }
+          if (!privateKey || !privateKey.trim()) {
+            throw new Error("Configure the TAURI_SIGNING_PRIVATE_KEY Actions secret before creating a version tag.");
+          }
+          const appConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
+          const desktopPackage = JSON.parse(fs.readFileSync("apps/factory-desktop/package.json", "utf8"));
+          const consolePackage = JSON.parse(fs.readFileSync("apps/factory-console/package.json", "utf8"));
+          const cargoManifest = fs.readFileSync("apps/factory-desktop/src-tauri/Cargo.toml", "utf8");
+          const cargoVersion = cargoManifest.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+          const versions = {
+            tauri: appConfig.version,
+            desktopPackage: desktopPackage.version,
+            consolePackage: consolePackage.version,
+            desktopCargo: cargoVersion
+          };
+          const tagVersion = process.env.GITHUB_REF_NAME.replace(/^v/, "");
+          if (Object.values(versions).some((version) => version !== tagVersion)) {
+            throw new Error(`Tag version ${tagVersion} must match every desktop version field: ${JSON.stringify(versions)}.`);
+          }
+          const releaseConfig = {
+            bundle: { createUpdaterArtifacts: true },
+            plugins: {
+              updater: {
+                pubkey: publicKey,
+                endpoints: ["https://github.com/erfankasraie/Chetap-software-factory/releases/latest/download/latest.json"],
+                windows: { installMode: "passive" }
+              }
+            }
+          };
+          fs.writeFileSync(releaseConfigPath, JSON.stringify(releaseConfig, null, 2) + "\n", { mode: 0o600 });
+          NODE
+
+      - name: Install Linux desktop build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            pkg-config libdbus-1-dev libwebkit2gtk-4.1-dev \
+            build-essential curl wget file libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev rpm patchelf libfuse2
+
+      - name: Install Windows NSIS bundler
+        if: runner.os == 'Windows'
+        run: choco install nsis -y --no-progress
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Console dependencies
+        working-directory: apps/factory-console
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Install Desktop dependencies
+        working-directory: apps/factory-desktop
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Generate platform app icons
+        working-directory: apps/factory-desktop
+        run: npm run tauri -- icon ./app-icon.svg
+
+      - name: Build and upload signed updater bundles
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NEXT_PUBLIC_FACTORY_UPDATER_ENABLED: "true"
+        with:
+          projectPath: apps/factory-desktop
+          args: --config src-tauri/tauri.release.conf.json
+          tagName: ${{ github.ref_name }}
+          releaseName: Chetap Software Factory ${{ github.ref_name }}
+          releaseBody: |
+            Chetap Software Factory desktop release.
+
+            Installers and signed updater bundles are attached for Linux x86_64, Windows x86_64, macOS Apple Silicon, and macOS Intel.
+
+            This release was built from the tagged source and is held as a draft for maintainer verification before publication.
+          releaseDraft: true
+          prerelease: false
+          generateReleaseNotes: true
+          uploadUpdaterJson: true
+          uploadUpdaterSignatures: true
+          retryAttempts: 5

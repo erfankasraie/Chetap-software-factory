@@ -14,6 +14,11 @@ use tauri::{Manager, RunEvent};
 const LOCAL_SERVICE_PORT: u16 = 43_821;
 const SERVICE_START_TIMEOUT: Duration = Duration::from_secs(30);
 
+#[tauri::command]
+fn supports_in_app_updates() -> bool {
+    !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
+}
+
 struct DesktopService {
     shutdown: Mutex<Option<Sender<()>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
@@ -131,6 +136,9 @@ fn run_local_service(
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![supports_in_app_updates])
         .setup(|app| {
             let service = start_local_service()?;
             app.manage(service);

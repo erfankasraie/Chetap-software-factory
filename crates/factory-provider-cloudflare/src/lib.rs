@@ -103,10 +103,10 @@ impl CloudflareOAuthClient {
                 "zone.read" => Some(ProviderCapability::CloudflareReadZones),
                 _ => None,
             };
-            if let Some(capability) = capability {
-                if !capabilities.contains(&capability) {
-                    capabilities.push(capability);
-                }
+            if let Some(capability) = capability
+                && !capabilities.contains(&capability)
+            {
+                capabilities.push(capability);
             }
         }
         capabilities

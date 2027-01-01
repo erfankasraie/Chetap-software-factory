@@ -13,6 +13,7 @@ const errors: Record<string, string> = {
   credentials: "ایمیل یا گذرواژه نادرست است.",
   throttled: "تعداد تلاش‌های ورود بیش از حد مجاز است. پس از پایان بازه محدودسازی دوباره تلاش کن.",
   unavailable: "ارتباط با سرویس احراز هویت برقرار نشد. وضعیت API را بررسی کن.",
+  session: "نشست قبلی اعتبار ندارد یا منقضی شده است؛ دوباره وارد شو.",
 };
 
 export default async function LoginPage({

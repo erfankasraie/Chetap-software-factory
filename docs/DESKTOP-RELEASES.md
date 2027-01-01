@@ -33,6 +33,17 @@ In GitHub repository Settings → Secrets and variables → Actions, create:
 
 Do not upload the private key file as a repository artifact or commit it. The workflow deliberately fails closed if either required key is missing.
 
+### Protecting release authorization
+
+Before enabling public releases:
+
+1. Create the GitHub Actions environment named `release`.
+2. Configure required reviewers for that environment and restrict deployment branches/tags to the intended release policy.
+3. Add a repository ruleset for version tags (`v*`) so only trusted maintainers can create or update them. Published version tags must never be moved or reused.
+4. Keep the updater private key as a repository Actions secret (or move it to the protected environment if the workflow is adjusted to read environment secrets). Do not expose it to pull-request workflows.
+
+The release job targets the `release` environment, so configured environment protection rules must be satisfied before signing and uploading.
+
 ## Creating a release
 
 1. Update the Tauri app version in `apps/factory-desktop/src-tauri/tauri.conf.json` and the Rust/npm package versions together when a version bump is required.

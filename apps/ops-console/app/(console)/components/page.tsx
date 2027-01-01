@@ -73,7 +73,7 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
         <div>
           <span className="page-kicker">Component Catalog · CI Execution Plane</span>
           <h1>کاتالوگ اجزا و وابستگی‌ها</h1>
-          <p>تعریف نسخه‌دار componentهای Chetap Print Server و Device Client؛ هنوز هیچ Build یا Jobی از این صفحه اجرا نمی‌شود.</p>
+          <p>تعریف نسخه‌دار componentهای Chetap Print Server و Device Client؛ دامنه تست از Release Unitهای مستقیم جداست و هنوز هیچ Build یا Jobی اجرا نمی‌شود.</p>
         </div>
         {canSync ? (
           <form action={syncComponentCatalogAction}>
@@ -146,6 +146,21 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
                     <div><small>Quick profile</small><strong>{hasQuick ? "فعال" : "ندارد"}</strong></div>
                     <div><small>Full profile</small><strong>{hasFull ? "فعال" : "ندارد"}</strong></div>
                   </div>
+                  {component.delivery ? (
+                    <div className="component-detail-block">
+                      <small>واحد انتشار</small>
+                      <div className="component-chip-list">
+                        <code>{component.delivery.release_unit}</code>
+                        <code>{component.delivery.services.join(", ")}</code>
+                        <code>{component.delivery.artifact_key}</code>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="component-detail-block">
+                      <small>انتشار Production</small>
+                      <span>این جزء Runtime Release مستقل ندارد.</span>
+                    </div>
+                  )}
                   {component.dependencies.length > 0 ? (
                     <div className="component-detail-block">
                       <small>وابستگی‌ها</small>
@@ -192,7 +207,7 @@ export default async function ComponentsPage({ searchParams }: PageProps) {
         <span className="component-safety-mark">i</span>
         <div>
           <strong>مرز اجرای فعلی</strong>
-          <p>این کاتالوگ فقط تعریف، وابستگی و Impact را ثبت/محاسبه می‌کند. ارسال Job، اتصال Runner، Docker/Host execution و GitHub Check Runs هنوز غیرفعال‌اند. Component سخت‌افزاری فقط Manual Gate است.</p>
+          <p>این کاتالوگ تعریف، وابستگی، دامنه تست و Release Unit را ثبت/محاسبه می‌کند. اجرای محلی، Preview و انتشار واقعی هنوز غیرفعال‌اند. Component سخت‌افزاری فقط Manual Gate است.</p>
         </div>
       </section>
     </>

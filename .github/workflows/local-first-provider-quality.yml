@@ -21,7 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        # v6.0.3+ initializes SHA-256 repositories correctly.
+        uses: actions/checkout@v6
         with:
           # Push events may be superseded by a newer commit before a hosted
           # runner starts. Fetch the branch tip for pushes; keep the exact PR
@@ -68,7 +69,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        # v6.0.3+ initializes SHA-256 repositories correctly.
+        uses: actions/checkout@v6
         with:
           # Push events may be superseded by a newer commit before a hosted
           # runner starts. Fetch the branch tip for pushes; keep the exact PR

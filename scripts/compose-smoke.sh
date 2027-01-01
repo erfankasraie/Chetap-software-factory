@@ -202,6 +202,12 @@ openssl pkeyutl -sign -inkey "$temp_dir/agent-private.pem" -rawin \
   -in "$temp_dir/signing-input.bin" -out "$temp_dir/heartbeat.sig"
 signature_base64="$(base64 -w0 "$temp_dir/heartbeat.sig")"
 
+# A signature must not validate if even one byte of the raw request body changes.
+printf '%s' '{"sequence":1,"agent_version":"smoke/0.1.0","metrics":{"cpu_percent":1.6,"memory_used_bytes":1024}}' > "$temp_dir/heartbeat-tampered.json"
+expect_status 401 "$api_url/api/v1/agents/heartbeat" "$temp_dir/heartbeat-tampered-response.json" \
+  -X POST -H 'content-type: application/json' -H "x-ops-agent-id: $agent_id" \
+  -H "x-ops-signature: $signature_base64" --data-binary "@$temp_dir/heartbeat-tampered.json"
+
 expect_status 200 "$api_url/api/v1/agents/heartbeat" "$temp_dir/heartbeat-response.json" \
   -X POST -H 'content-type: application/json' -H "x-ops-agent-id: $agent_id" \
   -H "x-ops-signature: $signature_base64" --data-binary "@$temp_dir/heartbeat.json"

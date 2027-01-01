@@ -1,0 +1,19 @@
+[package]
+name = "chetap-factory-local-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Loopback-only local API for Chetap Software Factory integrations"
+
+[dependencies]
+axum = { version = "0.8", features = ["json", "query"] }
+chetap-factory-core = { path = "../factory-core" }
+chetap-factory-provider-cloudflare = { path = "../factory-provider-cloudflare" }
+chetap-factory-provider-github = { path = "../factory-provider-github" }
+directories = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync"] }
+tower-http = { version = "0.6", features = ["cors"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }

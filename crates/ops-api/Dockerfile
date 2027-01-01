@@ -5,15 +5,12 @@ WORKDIR /workspace
 
 COPY Cargo.toml ./Cargo.toml
 COPY manifests/ ./manifests/
-COPY crates/ops-api/Cargo.toml ./crates/ops-api/Cargo.toml
-COPY crates/ops-api/src ./crates/ops-api/src
-COPY crates/ops-api/migrations ./crates/ops-api/migrations
-COPY crates/factory-manifest/Cargo.toml ./crates/factory-manifest/Cargo.toml
-COPY crates/factory-manifest/src ./crates/factory-manifest/src
-COPY crates/ops-agent/Cargo.toml ./crates/ops-agent/Cargo.toml
-COPY crates/ops-agent/src ./crates/ops-agent/src
-COPY crates/ops-deployer/Cargo.toml ./crates/ops-deployer/Cargo.toml
-COPY crates/ops-deployer/src ./crates/ops-deployer/src
+
+# Cargo loads every workspace member manifest even when building a single
+# package with -p. Keep the Docker build context aligned with the root
+# workspace so adding a new crate cannot make the Ops API image unbuildable.
+# .dockerignore still removes generated targets and Node dependency trees.
+COPY crates/ ./crates/
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/workspace/target \

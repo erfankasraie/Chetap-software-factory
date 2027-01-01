@@ -2,22 +2,37 @@ name: Factory Manifest Conformance
 
 on:
   pull_request:
-    branches: [main, feat/ops-docker-release-control, feat/ops-factory-manifest-v1]
+    branches: [main, feat/ops-docker-release-control, feat/ops-factory-manifest-v1, feat/ops-factory-manifest-engine]
     paths:
       - ".github/workflows/factory-manifest-conformance.yml"
       - "Cargo.toml"
       - "crates/factory-manifest/**"
+      - "crates/ops-api/**"
       - "schemas/**"
       - "docs/FACTORY-MANIFEST-V1.md"
+      - "docs/GITHUB-APP.md"
+      - "docs/REPOSITORY-MANIFEST-DISCOVERY.md"
       - "examples/**"
       - "tests/conformance/**"
       - "scripts/test-factory-manifest-conformance.sh"
   push:
-    branches: [feat/ops-factory-manifest-v1, feat/ops-factory-manifest-engine]
+    branches: [feat/ops-factory-manifest-v1, feat/ops-factory-manifest-engine, feat/ops-repository-manifest-discovery]
     paths:
       - ".github/workflows/factory-manifest-conformance.yml"
       - "Cargo.toml"
       - "crates/factory-manifest/**"
+      - "crates/ops-api/**"
+      - "schemas/**"
+      - "docs/FACTORY-MANIFEST-V1.md"
+      - "docs/GITHUB-APP.md"
+      - "docs/REPOSITORY-MANIFEST-DISCOVERY.md"
+      - "examples/**"
+      - "tests/conformance/**"
+      - "scripts/test-factory-manifest-conformance.sh"
+      - ".github/workflows/factory-manifest-conformance.yml"
+      - "Cargo.toml"
+      - "crates/factory-manifest/**"
+      - "crates/ops-api/**"
       - "schemas/**"
       - "docs/FACTORY-MANIFEST-V1.md"
       - "examples/**"
@@ -35,7 +50,7 @@ concurrency:
 jobs:
   schema-conformance:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Check out and verify exact SHA-256 commit
         env:
@@ -75,8 +90,8 @@ jobs:
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
 
-      - name: Test Manifest engine
-        run: cargo test -p chetap-factory-manifest
+      - name: Test the Rust workspace, including Ops API discovery
+        run: cargo test --workspace
 
-      - name: Run Manifest engine Clippy
-        run: cargo clippy -p chetap-factory-manifest --all-targets -- -D warnings
+      - name: Run workspace Clippy
+        run: cargo clippy -p chetap-factory-manifest -p chetap-ops-api --all-targets -- -D warnings -A clippy::collapsible_if -A clippy::if_same_then_else

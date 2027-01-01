@@ -74,6 +74,99 @@ export type OpsRepositoryPage = {
   offset: number;
 };
 
+export type OpsManifestValidationIssue = {
+  code: string;
+  path: string;
+  message: string;
+};
+
+export type OpsRepositoryManifestSnapshot = {
+  snapshot_id: string;
+  commit_sha: string;
+  git_blob_sha: string | null;
+  canonical_digest: string | null;
+  schema_version: number | null;
+  project: { key: string; name: string; version: string | null } | null;
+  discovery_status: "valid" | "invalid" | "missing" | string;
+  manifest: Record<string, unknown> | null;
+  validation_errors: OpsManifestValidationIssue[];
+  validator_version: string;
+  discovered_at: string;
+};
+
+export type OpsApprovedManifestSnapshot = {
+  snapshot_id: string;
+  commit_sha: string;
+  git_blob_sha: string;
+  canonical_digest: string;
+  schema_version: number;
+  project: { key: string; name: string; version: string | null } | null;
+  discovered_at: string;
+};
+
+export type OpsRepositoryManifestState = {
+  status: "never_discovered" | "valid" | "invalid" | "missing" | "provider_error" | string;
+  approval_state: "none" | "pending" | "approved" | "blocked" | string;
+  approved_at: string | null;
+  approved_by: string | null;
+  last_attempt_at: string | null;
+  last_discovered_at: string | null;
+  last_error_code: string | null;
+  latest: OpsRepositoryManifestSnapshot | null;
+  approved: OpsApprovedManifestSnapshot | null;
+};
+
+export type OpsRepositoryManifestResponse = {
+  repository: {
+    id: string;
+    full_name: string;
+    default_branch: string;
+    available: boolean;
+  };
+  state: OpsRepositoryManifestState | null;
+  history: Array<{
+    snapshot_id: string;
+    commit_sha: string;
+    git_blob_sha: string | null;
+    canonical_digest: string | null;
+    schema_version: number | null;
+    discovery_status: string;
+    discovered_at: string;
+  }>;
+};
+
+export type OpsRepositoryManifestComponent = {
+  repository_id: string;
+  repository: string;
+  default_branch: string;
+  component_key: string;
+  name: string;
+  type: string;
+  root: string;
+  triggers: string[];
+  exclude_paths: string[];
+  depends_on: string[];
+  build: unknown[] | null;
+  tests: Record<string, unknown>;
+  contracts: Record<string, unknown> | null;
+  snapshot_id: string;
+  commit_sha: string;
+  git_blob_sha: string;
+  canonical_digest: string;
+  approved_at: string | null;
+  approved_by: string | null;
+  latest_status: string;
+  approval_state: string;
+  repository_available: boolean;
+  is_current: boolean | null;
+};
+
+export type OpsRepositoryManifestCatalog = {
+  repository_count: number;
+  component_count: number;
+  components: OpsRepositoryManifestComponent[];
+};
+
 export type OpsGithubIntegration = {
   configured: boolean;
   repository_count: number;
@@ -158,6 +251,7 @@ export type OpsImpactReleaseUnit = {
   compose_files: string[];
   services: string[];
   compose_profiles: string[];
+  rollback_mode: string;
   changed_components: string[];
 };
 
@@ -298,6 +392,27 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
 export async function getOpsComponentCatalog(): Promise<OpsComponentCatalog | null> {
   const response = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
   if (!response || !Array.isArray(response.components) || !Array.isArray(response.declared_repositories) || !response.source_manifest?.version || !response.source_manifest?.sha256) return null;
+  return response;
+}
+
+export async function getOpsRepositoryManifest(repositoryId: string): Promise<OpsRepositoryManifestResponse | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(repositoryId)) return null;
+  const response = await authenticatedGet<OpsRepositoryManifestResponse>(
+    "/api/v1/repositories/" + encodeURIComponent(repositoryId) + "/manifest",
+    true,
+  );
+  if (!response || !response.repository?.id || !Array.isArray(response.history)) return null;
+  return response;
+}
+
+export async function getOpsRepositoryManifestCatalog(): Promise<OpsRepositoryManifestCatalog | null> {
+  const response = await authenticatedGet<OpsRepositoryManifestCatalog>(
+    "/api/v1/components/repository-manifests",
+    true,
+  );
+  if (!response || !Array.isArray(response.components)
+      || typeof response.repository_count !== "number"
+      || typeof response.component_count !== "number") return null;
   return response;
 }
 

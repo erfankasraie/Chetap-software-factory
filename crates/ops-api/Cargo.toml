@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 argon2 = "0.5"
+chetap-factory-manifest = { path = "../factory-manifest" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 axum = "0.8"
 base64 = "0.22"

@@ -458,3 +458,82 @@ button:disabled { cursor: not-allowed; opacity: .62; }
 .release-safety-note code { color: #ad693d; }
 @media(max-width:900px) { .release-target-grid { grid-template-columns: 1fr; } }
 @media(max-width:600px) { .release-target-heading { align-items: flex-start; flex-direction: column; } .release-actions form { align-items: stretch; flex-direction: column; } .release-actions button { width: 100%; } .release-review-actions { width: 100%; } .release-section-heading { align-items: flex-start; flex-direction: column; } }
+
+/* Repository-owned Manifest discovery and snapshot catalog */
+.repository-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.repository-manifest-header { margin-bottom: 16px; }
+.repository-manifest-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.repository-manifest-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 14px;
+}
+.repository-manifest-detail {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.repository-manifest-detail .component-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.repository-manifest-detail .component-meta-grid > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #edf0f4;
+  border-radius: 9px;
+  background: #fafbfc;
+}
+.repository-manifest-detail .component-detail-block > code {
+  display: block;
+  max-width: 100%;
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+  border: 1px solid #edf0f4;
+  border-radius: 8px;
+  color: #5b687e;
+  background: #f8f9fb;
+  font-size: 9px;
+  line-height: 1.8;
+  text-align: left;
+}
+.repository-manifest-catalog > .component-catalog-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .repository-row-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .repository-manifest-header .repository-table-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .repository-manifest-badges { justify-content: flex-start; }
+  .repository-manifest-actions,
+  .repository-manifest-actions form { width: 100%; }
+  .repository-manifest-actions button { width: 100%; }
+  .repository-manifest-detail .component-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .repository-manifest-catalog > .component-catalog-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

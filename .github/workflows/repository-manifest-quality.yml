@@ -1,0 +1,82 @@
+name: Repository Manifest Integration Quality
+
+on:
+  pull_request:
+    branches: [feat/ops-factory-manifest-engine]
+    paths:
+      - ".github/workflows/repository-manifest-quality.yml"
+      - "Cargo.toml"
+      - "crates/factory-manifest/**"
+      - "crates/ops-api/**"
+      - "apps/ops-console/**"
+      - "docs/GITHUB-APP.md"
+      - "docs/REPOSITORY-MANIFEST-DISCOVERY.md"
+  push:
+    branches: [feat/ops-repository-manifest-discovery]
+    paths:
+      - ".github/workflows/repository-manifest-quality.yml"
+      - "Cargo.toml"
+      - "crates/factory-manifest/**"
+      - "crates/ops-api/**"
+      - "apps/ops-console/**"
+      - "docs/GITHUB-APP.md"
+      - "docs/REPOSITORY-MANIFEST-DISCOVERY.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-manifest-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out and verify exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+          auth_header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 --wrap=0)"
+          git remote add origin "https://github.com/$SOURCE_REPOSITORY.git"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth_header" \
+            fetch --depth=1 origin "refs/heads/$SOURCE_REF:refs/remotes/origin/repository-manifest-head"
+          git checkout --detach refs/remotes/origin/repository-manifest-head
+          actual_sha="$(git rev-parse HEAD)"
+          test "$actual_sha" = "$EXPECTED_SHA"
+          echo "Validated source head: $actual_sha"
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Test complete Rust workspace
+        run: cargo test --workspace
+
+      - name: Clippy Manifest and Ops API crates
+        run: cargo clippy -p chetap-factory-manifest -p chetap-ops-api --all-targets -- -D warnings -A clippy::collapsible_if -A clippy::if_same_then_else
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Console dependencies
+        working-directory: apps/ops-console
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Build Ops Console
+        working-directory: apps/ops-console
+        run: npm run build

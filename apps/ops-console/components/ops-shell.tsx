@@ -24,7 +24,9 @@ type ShellUser = {
 
 export function OpsShell({ children, user }: { children: ReactNode; user: ShellUser }) {
   const pathname = usePathname();
-  const active = navigation.find((item) => item.href === pathname) ?? navigation[0];
+  const active = navigation.find((item) =>
+    item.href === pathname || (item.href !== "/" && pathname.startsWith(item.href + "/")),
+  ) ?? navigation[0];
   const initial = user.display_name.trim().slice(0, 1) || "C";
 
   return (
@@ -40,7 +42,7 @@ export function OpsShell({ children, user }: { children: ReactNode; user: ShellU
         <div className="workspace-label">فضای کاری</div>
         <nav className="sidebar-nav" aria-label="منوی اصلی">
           {navigation.map((item) => {
-            const selected = item.href === pathname;
+            const selected = item.href === pathname || (item.href !== "/" && pathname.startsWith(item.href + "/"));
             return (
               <Link className={selected ? "nav-item active" : "nav-item"} href={item.href} key={item.href} aria-current={selected ? "page" : undefined}>
                 <span className="nav-icon" aria-hidden="true">{item.icon}</span>
@@ -72,7 +74,7 @@ export function OpsShell({ children, user }: { children: ReactNode; user: ShellU
       </main>
       <nav className="mobile-nav" aria-label="منوی موبایل">
         {navigation.map((item) => {
-          const selected = item.href === pathname;
+          const selected = item.href === pathname || (item.href !== "/" && pathname.startsWith(item.href + "/"));
           return (
             <Link className={selected ? "mobile-nav-item active" : "mobile-nav-item"} href={item.href} key={item.href}>
               <span aria-hidden="true">{item.icon}</span><small>{item.label}</small>

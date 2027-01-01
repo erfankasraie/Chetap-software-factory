@@ -68,28 +68,26 @@ pub fn validate_workspace(
                 let dockerfile = input_string(&step.inputs, "dockerfile");
                 let context = input_string(&step.inputs, "context");
 
-                if let Some(dockerfile) = dockerfile {
-                    if let Err(message) =
+                if let Some(dockerfile) = dockerfile
+                    && let Err(message) =
                         resolve_file(&canonical_root, working_directory, dockerfile)
-                    {
-                        issues.push(ValidationIssue::new(
-                            "workspace.invalid_dockerfile",
-                            format!("{component_path}.step.{}.inputs.dockerfile", step.id),
-                            message,
-                        ));
-                    }
+                {
+                    issues.push(ValidationIssue::new(
+                        "workspace.invalid_dockerfile",
+                        format!("{component_path}.step.{}.inputs.dockerfile", step.id),
+                        message,
+                    ));
                 }
 
-                if let Some(context) = context {
-                    if let Err(message) =
+                if let Some(context) = context
+                    && let Err(message) =
                         resolve_directory_from(&canonical_root, working_directory, context)
-                    {
-                        issues.push(ValidationIssue::new(
-                            "workspace.invalid_build_context",
-                            format!("{component_path}.step.{}.inputs.context", step.id),
-                            message,
-                        ));
-                    }
+                {
+                    issues.push(ValidationIssue::new(
+                        "workspace.invalid_build_context",
+                        format!("{component_path}.step.{}.inputs.context", step.id),
+                        message,
+                    ));
                 }
             }
         }

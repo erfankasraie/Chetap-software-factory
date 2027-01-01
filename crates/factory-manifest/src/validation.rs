@@ -107,14 +107,14 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<DependencyGraph, 
             "must contain 1 to 120 non-whitespace characters",
         ));
     }
-    if let Some(version) = &manifest.project.version {
-        if !is_semver(version) {
-            issues.push(ValidationIssue::new(
-                "project.invalid_version",
-                "project.version",
-                "must be a valid major.minor.patch version",
-            ));
-        }
+    if let Some(version) = &manifest.project.version
+        && !is_semver(version)
+    {
+        issues.push(ValidationIssue::new(
+            "project.invalid_version",
+            "project.version",
+            "must be a valid major.minor.patch version",
+        ));
     }
 
     if let Some(repository) = &manifest.repository {
@@ -129,20 +129,19 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<DependencyGraph, 
                 "v1 supports the github provider only",
             ));
         }
-        if let Some(branch) = &repository.default_branch {
-            if branch.trim().is_empty()
+        if let Some(branch) = &repository.default_branch
+            && (branch.trim().is_empty()
                 || branch.len() > 255
                 || branch.starts_with('/')
                 || branch.contains("..")
                 || branch.contains('\\')
-                || branch.contains(' ')
-            {
-                issues.push(ValidationIssue::new(
-                    "repository.invalid_default_branch",
-                    "repository.default_branch",
-                    "must be a non-empty Git branch hint without traversal or whitespace",
-                ));
-            }
+                || branch.contains(' '))
+        {
+            issues.push(ValidationIssue::new(
+                "repository.invalid_default_branch",
+                "repository.default_branch",
+                "must be a non-empty Git branch hint without traversal or whitespace",
+            ));
         }
     }
 
@@ -402,14 +401,14 @@ fn validate_step(
             format!("timeout must be between 1 and {MAX_TIMEOUT_SECONDS} seconds"),
         ));
     }
-    if let Some(working_directory) = &step.working_directory {
-        if !is_safe_relative_path(working_directory, true) {
-            issues.push(ValidationIssue::new(
-                "path.unsafe_working_directory",
-                format!("{path}.working_directory"),
-                "must be a repository-relative path without traversal",
-            ));
-        }
+    if let Some(working_directory) = &step.working_directory
+        && !is_safe_relative_path(working_directory, true)
+    {
+        issues.push(ValidationIssue::new(
+            "path.unsafe_working_directory",
+            format!("{path}.working_directory"),
+            "must be a repository-relative path without traversal",
+        ));
     }
 
     if !step.inputs.is_object() {
@@ -509,20 +508,20 @@ fn validate_rust_cargo(value: &Value, path: &str, issues: &mut Vec<ValidationIss
         ));
     }
 
-    if let Some(package) = value.get("package") {
-        if !package.as_str().is_some_and(|name| {
+    if let Some(package) = value.get("package")
+        && !package.as_str().is_some_and(|name| {
             !name.is_empty()
                 && name.len() <= 128
                 && name
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-        }) {
-            issues.push(ValidationIssue::new(
-                "tool.invalid_cargo_package",
-                format!("{path}.inputs.package"),
-                "package must be a simple Cargo package name",
-            ));
-        }
+        })
+    {
+        issues.push(ValidationIssue::new(
+            "tool.invalid_cargo_package",
+            format!("{path}.inputs.package"),
+            "package must be a simple Cargo package name",
+        ));
     }
 
     validate_optional_bool(value, "all_targets", path, issues);
@@ -579,35 +578,33 @@ fn validate_rust_cargo(value: &Value, path: &str, issues: &mut Vec<ValidationIss
 
 fn validate_npm_script(value: &Value, path: &str, issues: &mut Vec<ValidationIssue>) {
     object_has_only_keys(value, &["script", "package_manager"], path, issues);
-    if let Some(script) = require_string(value, "script", path, issues) {
-        if script.len() > 64
+    if let Some(script) = require_string(value, "script", path, issues)
+        && (script.len() > 64
             || !script
                 .bytes()
                 .next()
                 .is_some_and(|byte| byte.is_ascii_alphanumeric())
             || !script
                 .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'-'))
-        {
-            issues.push(ValidationIssue::new(
-                "tool.invalid_npm_script",
-                format!("{path}.inputs.script"),
-                "script must be a package-script identifier, not a shell command",
-            ));
-        }
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'-')))
+    {
+        issues.push(ValidationIssue::new(
+            "tool.invalid_npm_script",
+            format!("{path}.inputs.script"),
+            "script must be a package-script identifier, not a shell command",
+        ));
     }
 
-    if let Some(manager) = value.get("package_manager") {
-        if !manager
+    if let Some(manager) = value.get("package_manager")
+        && !manager
             .as_str()
             .is_some_and(|value| ["npm", "pnpm", "yarn"].contains(&value))
-        {
-            issues.push(ValidationIssue::new(
-                "tool.invalid_package_manager",
-                format!("{path}.inputs.package_manager"),
-                "allowed package managers are npm, pnpm and yarn",
-            ));
-        }
+    {
+        issues.push(ValidationIssue::new(
+            "tool.invalid_package_manager",
+            format!("{path}.inputs.package_manager"),
+            "allowed package managers are npm, pnpm and yarn",
+        ));
     }
 }
 
@@ -683,30 +680,30 @@ fn validate_container_build(
 ) {
     object_has_only_keys(value, &["dockerfile", "context", "target"], path, issues);
     for key in ["dockerfile", "context"] {
-        if let Some(path_value) = require_string(value, key, path, issues) {
-            if !is_safe_relative_path(path_value, true) {
-                issues.push(ValidationIssue::new(
-                    "path.unsafe_container_path",
-                    format!("{path}.inputs.{key}"),
-                    "must be a repository-relative path without traversal",
-                ));
-            }
+        if let Some(path_value) = require_string(value, key, path, issues)
+            && !is_safe_relative_path(path_value, true)
+        {
+            issues.push(ValidationIssue::new(
+                "path.unsafe_container_path",
+                format!("{path}.inputs.{key}"),
+                "must be a repository-relative path without traversal",
+            ));
         }
     }
-    if let Some(target) = value.get("target") {
-        if !target.as_str().is_some_and(|target| {
+    if let Some(target) = value.get("target")
+        && !target.as_str().is_some_and(|target| {
             !target.is_empty()
                 && target.len() <= 128
                 && target
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
-        }) {
-            issues.push(ValidationIssue::new(
-                "tool.invalid_container_target",
-                format!("{path}.inputs.target"),
-                "target must be a simple build-stage identifier",
-            ));
-        }
+        })
+    {
+        issues.push(ValidationIssue::new(
+            "tool.invalid_container_target",
+            format!("{path}.inputs.target"),
+            "target must be a simple build-stage identifier",
+        ));
     }
 }
 

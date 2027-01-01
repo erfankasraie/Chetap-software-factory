@@ -37,7 +37,10 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 
 ## Milestone 3 — Desktop and Local Web Console
 - [x] Add the initial Tauri 2 desktop shell and embed the shared local Console/API lifecycle.
-- [ ] Validate packaged builds, signing, updates, and startup behavior on Windows, Linux, and macOS.
+- [x] Validate native packaged builds on Linux x86_64, Windows x86_64, macOS Apple Silicon, and macOS Intel.
+- [x] Integrate Tauri's signed updater plugin, explicit user-approved update installation, and a tag-triggered draft-release pipeline.
+- [ ] Configure and protect the production updater signing key; publish the first updater-enabled bootstrap release.
+- [ ] Add Windows Authenticode signing and macOS Developer ID signing/notarization; validate installation and update behavior on real machines.
 - [x] Convert the Integrations Console into a loopback local-service client with process-local session authentication.
 - [x] Add project discovery, Manifest component/profile selection, dry-run plans, and explicit local execution confirmation.
 - [ ] Add a full project dashboard, persistent execution history, live log streaming, and settings.
@@ -71,7 +74,8 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [ ] Add audit records and human approval for production changes.
 
 ## Milestone 7 — Ecosystem and Distribution
-- [ ] Add Windows, Linux, and macOS packaging and update channels.
+- [x] Add Windows, Linux, and macOS packaging and a GitHub Releases stable update channel.
+- [ ] Complete first signed public release and platform code-signing/notarization.
 - [ ] Publish CLI installation packages.
 - [ ] Document plugin/provider adapter SDK.
 - [ ] Add GitLab and additional provider adapters.

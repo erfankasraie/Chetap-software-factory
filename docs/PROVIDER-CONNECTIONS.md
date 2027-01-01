@@ -1,0 +1,84 @@
+# Provider Connections — GitHub and Cloudflare
+
+## Decision
+
+The Desktop application and loopback Local Web Console provide a first-class **Settings → Integrations** experience. A user can connect GitHub and Cloudflare from the UI, inspect the granted access, choose the resources Factory may use, test the connection, reconnect, and disconnect it.
+
+Connections are optional. The Factory Core, local Git, native build/test, and local previews continue to work without either provider.
+
+## User experience
+
+Each provider has a separate card with:
+- Connect / Connected / Needs attention / Disconnected state.
+- Authenticated account identity and last successful verification time.
+- A concise list of granted permissions and selected accounts, repositories, zones, or projects.
+- Test connection, refresh/reconnect, change resource selection, and disconnect actions.
+- Clear explanation before any operation that writes remotely.
+
+The first connection must not silently publish code, create a repository, change DNS, deploy a Worker, or enable public access. Those are separate, explicit operations with a review step.
+
+## GitHub connection
+
+Use a GitHub App owned and registered for Chetap Software Factory, with the OAuth Device Flow enabled for desktop/CLI-style clients.
+
+1. The local service starts the device authorization flow using the public GitHub App client ID.
+2. The UI displays the one-time user code, expiry, and a button to open GitHub's device verification page.
+3. The local service polls according to GitHub's returned interval and handles pending, slow-down, expiry, and denial responses.
+4. After approval, Factory verifies the authenticated identity and presents available App installations/repositories.
+5. The user selects which installation and repositories Factory may work with.
+
+Use the GitHub App permission model and request only the permissions needed by enabled features. Read-only repository inspection is the initial baseline. Branch push, PR creation, checks, comments, and other write operations require separately justified App permissions and explicit user action. Do not request broad personal-account OAuth scopes as a shortcut.
+
+The GitHub App client ID is public configuration. No App client secret or private key may be embedded in the desktop binary or repository. Any App private key used for server-to-server installation-token minting must remain in a separately operated trusted service; the local app must not assume it has that key.
+
+## Cloudflare connection
+
+Use Cloudflare OAuth 2.0 Authorization Code with PKCE (S256), which supports desktop/mobile/browser-based clients without embedding a client secret.
+
+1. The local service creates a cryptographically random state and PKCE verifier/challenge.
+2. It opens the system browser to Cloudflare's authorization page and uses a short-lived loopback callback listener on an ephemeral port.
+3. The callback validates state, exchanges the authorization code using the verifier, and closes the listener immediately.
+4. The UI displays the authenticated Cloudflare identity and lets the user select the accounts and zones that Factory may use.
+5. Factory records the granted scopes and verifies the connection with a harmless read-only request.
+
+Cloudflare OAuth requires a registered OAuth client for the product. The client ID is public configuration; the client secret must not be shipped in a desktop app. Use only the PKCE public-client flow and the exact redirect URI registered for the application. If the required Chetap OAuth client registration is not yet available, the UI may offer a clearly marked advanced fallback for a user-created, narrowly scoped Cloudflare API token. That token must be verified and stored in the OS credential store; never ask for a Global API Key.
+
+Request scopes incrementally for concrete capabilities (for example, Workers/Pages deployment, DNS management, or Tunnel management). Do not request all account permissions by default. Resource selection is separate from OAuth scopes: users must choose the accounts/zones/projects the Factory should operate on.
+
+## Shared credential and session model
+
+- Provider adapters live outside the domain model; the Core stores provider identity, connection metadata, granted scopes, resource selections, expiry, and a credential reference.
+- Store access/refresh tokens and API tokens in the operating system credential manager/keychain. SQLite stores only opaque credential references and non-secret metadata.
+- Never put credentials in browser local storage, URLs, SQLite plaintext, repository files, environment dumps, process arguments, build/test child-process environments, logs, crash reports, or diagnostic bundles.
+- The local service owns token exchange, refresh, revocation, and provider API calls. The UI receives status and safe metadata, never raw tokens.
+- Use PKCE, state validation, strict callback binding to loopback, short callback lifetime, and one-time authorization transactions.
+- Redact authorization headers and token-shaped values at every logging boundary.
+- Disconnect removes local credentials and metadata; where supported, offer provider-side revocation and explain its result.
+- Handle expired/revoked credentials as Needs attention; never silently downgrade to weaker credentials.
+- A provider outage must not block local Git/build/test/preview workflows.
+
+## Capability and authorization boundaries
+
+Provider capabilities are typed and granular, such as:
+- GitHub: list repositories, read repository metadata, read branches/commits/PRs, push branch, create PR, publish checks/comments.
+- Cloudflare: list accounts/zones/projects, inspect Workers/Pages, deploy Workers/Pages, manage DNS, manage Tunnel/Access.
+
+A feature is available only when both conditions hold:
+1. The connection has a provider grant that permits it.
+2. The user explicitly invokes the operation and confirms consequential writes.
+
+Provider credentials are never passed to untrusted repository build/test processes. Deployment operations use a separate provider adapter path with preflight, target/resource confirmation, audit evidence, and explicit approval.
+
+## Implementation sequence
+
+1. Define provider-neutral connection, credential-reference, capability, and resource-selection types in Rust Core.
+2. Add OS credential-store abstraction and SQLite metadata migrations.
+3. Implement GitHub App Device Flow and identity/repository discovery.
+4. Implement Cloudflare OAuth PKCE, account/zone discovery, and token refresh.
+5. Add the Integrations UI to the local console and Desktop shell.
+6. Add adapter capability tests, callback/state/PKCE tests, secret-redaction tests, and offline regression tests.
+7. Enable provider workflows incrementally; do not couple connection work to deployment activation.
+
+## Operational prerequisites
+
+Chetap must register and maintain the GitHub App and Cloudflare OAuth client, publish privacy/security details and callback configuration, and manage their public client IDs as build-time application configuration. The desktop binary must contain no provider client secret or private signing key.

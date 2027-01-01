@@ -23,7 +23,9 @@ if ! grep -Eq '^OPS_POSTGRES_PASSWORD=.+$' "$env_file"; then
   exit 1
 fi
 
-project_name="chetap-ops-smoke-$$"
+project_name="chetap-ops-smoke-$"
+agent_image="${project_name}-host-agent:smoke"
+agent_container="${project_name}-host-agent"
 compose() {
   docker compose --project-name "$project_name" --env-file "$env_file" "$@"
 }
@@ -32,6 +34,8 @@ compose_started=false
 cleanup() {
   local status=$?
   trap - EXIT
+  docker rm -f "$agent_container" >/dev/null 2>&1 || true
+  docker image rm "$agent_image" >/dev/null 2>&1 || true
   if [[ "$compose_started" == "true" ]]; then
     if [[ "$status" -ne 0 ]]; then
       echo "Compose smoke test failed; collecting service logs." >&2
@@ -233,15 +237,97 @@ expect_status 409 "$api_url/api/v1/agents/heartbeat" "$temp_dir/heartbeat-replay
   -X POST -H 'content-type: application/json' -H "x-ops-agent-id: $agent_id" \
   -H "x-ops-signature: $signature_base64" --data-binary "@$temp_dir/heartbeat.json"
 
+# Build and run the real Rust Host Agent against the same local API.
+docker build --tag "$agent_image" --file crates/ops-agent/Dockerfile .
+agent_enrollment_payload='{"host_name":"ops-smoke-agent-rust"}'
+expect_status 200 "$api_url/api/v1/hosts/enrollment-tokens" "$temp_dir/agent-enrollment-token.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$agent_enrollment_payload"
+agent_enrollment_token="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["enrollment_token"])' "$temp_dir/agent-enrollment-token.json")"
+agent_state_dir="$temp_dir/rust-agent-state"
+mkdir -m 700 "$agent_state_dir"
+
+docker run --rm --network host --user "$(id -u):$(id -g)" \
+  -e "OPS_AGENT_ENROLLMENT_TOKEN=$agent_enrollment_token" \
+  -v "$agent_state_dir:/var/lib/chetap-ops-agent" \
+  "$agent_image" enroll \
+  --server "$api_url" \
+  --host-name "ops-smoke-agent-rust" \
+  --hostname "smoke-host-rust-agent" \
+  --platform "linux" \
+  --architecture "$(uname -m)" \
+  --version "smoke/0.1.0" \
+  --state-dir "/var/lib/chetap-ops-agent"
+agent_enrollment_token=""
+
+agent_binary_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["agent_id"])' "$agent_state_dir/agent-state.json")"
+python3 - "$agent_state_dir" <<'PY'
+import json, os, stat, sys
+from pathlib import Path
+directory = Path(sys.argv[1])
+assert stat.S_IMODE(os.stat(directory).st_mode) == 0o700
+key_path = directory / "agent-key.bin"
+state_path = directory / "agent-state.json"
+assert stat.S_IMODE(os.stat(key_path).st_mode) == 0o600
+assert stat.S_IMODE(os.stat(state_path).st_mode) == 0o600
+assert key_path.stat().st_size == 32
+state = json.loads(state_path.read_text(encoding="utf-8"))
+assert state["agent_id"]
+assert "private_key" not in state
+PY
+
+docker run --detach --name "$agent_container" --network host --user "$(id -u):$(id -g)" \
+  -e OPS_AGENT_STATE_DIR=/var/lib/chetap-ops-agent \
+  -v "$agent_state_dir:/var/lib/chetap-ops-agent" \
+  "$agent_image" run --interval-seconds 5 >/dev/null
+
+agent_seen=false
+for attempt in {1..30}; do
+  if curl --connect-timeout 2 --max-time 5 --fail --silent \
+    -H "$auth_header" "$api_url/api/v1/hosts" -o "$temp_dir/hosts-with-rust-agent.json"; then
+    if python3 - "$temp_dir/hosts-with-rust-agent.json" "$agent_binary_id" <<'PY'
+import json, sys
+hosts = json.load(open(sys.argv[1], encoding="utf-8"))
+raise SystemExit(0 if any(
+    host["name"] == "ops-smoke-agent-rust"
+    and host["freshness"] == "fresh"
+    and host["agent_count"] == 1
+    for host in hosts
+) else 1)
+PY
+    then
+      agent_seen=true
+      break
+    fi
+  fi
+  sleep 1
+done
+if [[ "$agent_seen" != "true" ]]; then
+  docker logs "$agent_container" >&2 || true
+  echo "Rust Host Agent did not publish a fresh heartbeat." >&2
+  exit 1
+fi
+
+docker stop --time 3 "$agent_container" >/dev/null
+agent_logs="$(docker logs "$agent_container" 2>&1)"
+if ! grep -q "Heartbeat accepted: agent=$agent_binary_id sequence=1" <<< "$agent_logs"; then
+  printf '%s\n' "$agent_logs" >&2
+  echo "Rust Host Agent did not report its first accepted heartbeat." >&2
+  exit 1
+fi
+docker rm "$agent_container" >/dev/null
+printf 'Ready: Rust Host Agent enrollment, private-key storage, and signed heartbeat\n'
+
 curl --connect-timeout 2 --max-time 10 --fail --silent \
   -H "$auth_header" "$api_url/api/v1/hosts" -o "$temp_dir/hosts.json"
 python3 - "$temp_dir/hosts.json" <<'PY'
 import json, sys
 hosts = json.load(open(sys.argv[1], encoding="utf-8"))
-assert len(hosts) == 1, hosts
-assert hosts[0]["name"] == "ops-smoke-agent", hosts
-assert hosts[0]["freshness"] == "fresh", hosts
-assert hosts[0]["agent_count"] == 1, hosts
+assert len(hosts) == 2, hosts
+by_name = {host["name"]: host for host in hosts}
+assert set(by_name) == {"ops-smoke-agent", "ops-smoke-agent-rust"}, by_name
+for host in by_name.values():
+    assert host["freshness"] == "fresh", host
+    assert host["agent_count"] == 1, host
 PY
 
 curl --connect-timeout 2 --max-time 10 --fail --silent \
@@ -251,8 +337,8 @@ import json, sys
 system = json.load(open(sys.argv[1], encoding="utf-8"))
 assert system["mode"] == "runtime", system
 assert system["data_source"] == "postgresql", system
-assert system["inventory"]["hosts"] == 1, system
-assert system["inventory"]["agents"] == 1, system
+assert system["inventory"]["hosts"] == 2, system
+assert system["inventory"]["agents"] == 2, system
 for capability, enabled in system["capabilities"].items():
     assert enabled is False, (capability, enabled)
 PY
@@ -299,6 +385,6 @@ assert statuses.count("401") == 5, statuses
 assert statuses.count("429") == 3, statuses
 PY
 
-echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Owner bootstrap/login/RBAC, sequential and concurrent login throttling, one-time Agent enrolment, signed tamper-resistant replay-protected heartbeat, host inventory, Redis, and disabled privileged capabilities."
+echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Owner bootstrap/login/RBAC, sequential and concurrent login throttling, API Agent enrolment, signed/tamper-resistant/replay-protected heartbeat, Rust Host Agent enrollment and key storage, host inventory, Redis, and disabled privileged capabilities."
 echo "Temporary Console URL: $console_url"
 echo "Temporary API URL: $api_url"

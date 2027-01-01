@@ -350,3 +350,23 @@ async fn sync_github_repositories(
         "repositories_synced": repository_count
     })))
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::parse_github_timestamp;
+
+    #[test]
+    fn provider_timestamps_are_parsed_as_utc() {
+        let timestamp = parse_github_timestamp(Some("2027-01-01T08:30:00+03:00"))
+            .expect("valid GitHub timestamp should parse")
+            .expect("timestamp should be present");
+        assert_eq!(timestamp.to_rfc3339(), "2027-01-01T05:30:00+00:00");
+    }
+
+    #[test]
+    fn absent_or_invalid_provider_timestamps_are_distinguished() {
+        assert_eq!(parse_github_timestamp(None).expect("missing value is allowed"), None);
+        assert!(parse_github_timestamp(Some("not-a-timestamp")).is_err());
+    }
+}

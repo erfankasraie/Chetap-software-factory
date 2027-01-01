@@ -9,7 +9,7 @@ use chetap_factory_core::ProjectRecord;
 use chetap_factory_executor::{
     ExecutionPlan, ExecutionPolicy, ExecutionProfile, LocalExecutor, StepResult,
 };
-use chetap_factory_manifest::{MANIFEST_PATH, MAX_MANIFEST_BYTES, Manifest};
+use chetap_factory_manifest::{MANIFEST_PATH, MAX_MANIFEST_BYTES, Manifest, validate_workspace};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -392,17 +392,19 @@ fn load_project_manifest(
         return Err("manifest_too_large");
     }
 
-    let mut source = String::new();
+    let mut source_bytes = Vec::with_capacity(MAX_MANIFEST_BYTES);
     fs::File::open(&manifest_path)
         .map_err(|_| "manifest_unreadable")?
         .take(MAX_MANIFEST_BYTES as u64 + 1)
-        .read_to_string(&mut source)
+        .read_to_end(&mut source_bytes)
         .map_err(|_| "manifest_unreadable")?;
-    if source.len() > MAX_MANIFEST_BYTES {
+    if source_bytes.len() > MAX_MANIFEST_BYTES {
         return Err("manifest_too_large");
     }
+    let source = String::from_utf8(source_bytes).map_err(|_| "manifest_invalid")?;
     let manifest = Manifest::parse_yaml(&source).map_err(|_| "manifest_invalid")?;
     manifest.validate().map_err(|_| "manifest_invalid")?;
+    validate_workspace(&manifest, &workspace_root).map_err(|_| "workspace_invalid")?;
     Ok((workspace_root, manifest))
 }
 

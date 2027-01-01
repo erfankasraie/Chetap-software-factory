@@ -157,6 +157,12 @@ expect_status 409 "$api_url/api/v1/auth/bootstrap" "$temp_dir/bootstrap-again.js
   -X POST -H 'content-type: application/json' --data-binary "$bootstrap_payload"
 
 login_payload='{"email":"smoke-owner@example.invalid","password":"Smoke-Owner-Password-2027!"}'
+wrong_login_payload='{"email":"smoke-owner@example.invalid","password":"Definitely-Wrong-Password-2027!"}'
+# A successful authentication resets earlier failed attempts for that identity.
+for attempt in 1 2; do
+  expect_status 401 "$api_url/api/v1/auth/login" "$temp_dir/login-preflight-failure-$attempt.json" \
+    -X POST -H 'content-type: application/json' --data-binary "$wrong_login_payload"
+done
 expect_status 200 "$api_url/api/v1/auth/login" "$temp_dir/login.json" \
   -X POST -H 'content-type: application/json' --data-binary "$login_payload"
 
@@ -247,15 +253,15 @@ expect_status 200 "$api_url/api/v1/auth/logout" "$temp_dir/logout.json" \
 expect_status 401 "$api_url/api/v1/auth/me" "$temp_dir/revoked-session.json" \
   -H "$auth_header"
 
-# Five failed attempts are allowed in a rolling 15-minute window; the next
-# login is throttled, including a correct password, until the window expires.
-wrong_login_payload='{"email":"smoke-owner@example.invalid","password":"Definitely-Wrong-Password-2027!"}'
+# Five failed attempts are allowed in a fixed 15-minute window beginning
+# with the first attempt; the next login is throttled, even with a valid password.
 for attempt in 1 2 3 4 5; do
   expect_status 401 "$api_url/api/v1/auth/login" "$temp_dir/login-failure-$attempt.json" \
     -X POST -H 'content-type: application/json' --data-binary "$wrong_login_payload"
 done
+normalized_login_payload='{"email":"  SMOKE-OWNER@example.invalid  ","password":"Smoke-Owner-Password-2027!"}'
 expect_status 429 "$api_url/api/v1/auth/login" "$temp_dir/login-rate-limited.json" \
-  -X POST -H 'content-type: application/json' --data-binary "$login_payload"
+  -X POST -H 'content-type: application/json' --data-binary "$normalized_login_payload"
 
 echo "Compose smoke test passed: Console, API, PostgreSQL migrations, Owner bootstrap/login/RBAC, login throttling, one-time Agent enrolment, signed tamper-resistant replay-protected heartbeat, host inventory, Redis, and disabled privileged capabilities."
 echo "Temporary Console URL: $console_url"

@@ -1,15 +1,15 @@
 use axum::{
+    Json, Router,
     extract::{Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post},
-    Json, Router,
 };
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use serde_json::{json, Value};
-use sqlx::{types::Json as SqlJson, PgPool};
+use serde_json::{Value, json};
+use sqlx::{PgPool, types::Json as SqlJson};
 
-use crate::{auth, github, AppState};
+use crate::{AppState, auth, github};
 
 async fn record_sync_failure(
     pool: &PgPool,
@@ -249,8 +249,7 @@ async fn sync_github_repositories(
         .iter()
         .map(|repository| {
             let pushed_at = parse_github_timestamp(repository.pushed_at.as_deref())?;
-            let provider_updated_at =
-                parse_github_timestamp(repository.updated_at.as_deref())?;
+            let provider_updated_at = parse_github_timestamp(repository.updated_at.as_deref())?;
             Ok((pushed_at, provider_updated_at))
         })
         .collect();
@@ -285,7 +284,8 @@ async fn sync_github_repositories(
     })?;
     let mut provider_ids = Vec::with_capacity(repositories.len());
 
-    for (repository, (pushed_at, provider_updated_at)) in repositories.iter().zip(parsed_timestamps) {
+    for (repository, (pushed_at, provider_updated_at)) in repositories.iter().zip(parsed_timestamps)
+    {
         let provider_id = repository.id.to_string();
         provider_ids.push(provider_id.clone());
         let visibility = match repository.visibility.as_deref() {
@@ -417,7 +417,6 @@ async fn sync_github_repositories(
     })))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::parse_github_timestamp;
@@ -432,7 +431,10 @@ mod tests {
 
     #[test]
     fn absent_or_invalid_provider_timestamps_are_distinguished() {
-        assert_eq!(parse_github_timestamp(None).expect("missing value is allowed"), None);
+        assert_eq!(
+            parse_github_timestamp(None).expect("missing value is allowed"),
+            None
+        );
         assert!(parse_github_timestamp(Some("not-a-timestamp")).is_err());
     }
 }

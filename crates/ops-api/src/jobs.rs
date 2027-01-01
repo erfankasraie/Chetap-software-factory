@@ -1,17 +1,21 @@
 use std::collections::HashSet;
 
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::types::Json as SqlJson;
 use uuid::Uuid;
 
-use crate::{auth::{self, AuthContext}, components, AppState};
+use crate::{
+    AppState,
+    auth::{self, AuthContext},
+    components,
+};
 
 const DEFAULT_MAX_ATTEMPTS: i16 = 3;
 
@@ -39,7 +43,10 @@ pub(crate) fn routes() -> Router<AppState> {
 }
 
 fn is_job_operator(context: &AuthContext) -> bool {
-    context.roles.iter().any(|role| matches!(role.as_str(), "owner" | "admin" | "operator"))
+    context
+        .roles
+        .iter()
+        .any(|role| matches!(role.as_str(), "owner" | "admin" | "operator"))
 }
 
 fn valid_commit_sha(value: &str) -> bool {
@@ -48,33 +55,58 @@ fn valid_commit_sha(value: &str) -> bool {
 
 fn valid_idempotency_key(value: &str) -> bool {
     (16..=128).contains(&value.len())
-        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':'))
 }
 
 fn valid_job_status(value: &str) -> bool {
-    matches!(value, "queued" | "scheduled" | "running" | "succeeded" | "failed" | "cancelled" | "expired")
+    matches!(
+        value,
+        "queued" | "scheduled" | "running" | "succeeded" | "failed" | "cancelled" | "expired"
+    )
 }
 
 fn parse_job_id(value: &str) -> auth::ApiResult<Uuid> {
-    Uuid::parse_str(value).map_err(|_| auth::error(StatusCode::BAD_REQUEST, "invalid_job_id", "The job identifier is invalid."))
+    Uuid::parse_str(value).map_err(|_| {
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_job_id",
+            "The job identifier is invalid.",
+        )
+    })
 }
 
 async fn current_manifest(pool: &sqlx::PgPool) -> auth::ApiResult<components::ComponentManifest> {
     let manifest = components::builtin_manifest().map_err(|_| {
-        auth::error(StatusCode::INTERNAL_SERVER_ERROR, "component_manifest_invalid", "The built-in component manifest failed validation.")
+        auth::error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "component_manifest_invalid",
+            "The built-in component manifest failed validation.",
+        )
     })?;
     let persisted = sqlx::query_as::<_, (String, String)>(
         "SELECT manifest_version, manifest_sha256 FROM ops_component_catalog_state WHERE id = 1",
     )
     .fetch_optional(pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "component_catalog_unavailable", "Could not verify the synchronized component catalog."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "component_catalog_unavailable",
+            "Could not verify the synchronized component catalog.",
+        )
+    })?;
     let digest = components::builtin_manifest_digest();
     let matches = persisted.as_ref().is_some_and(|(version, stored_digest)| {
         version == &manifest.manifest_version && stored_digest == &digest
     });
     if !matches {
-        return Err(auth::error(StatusCode::CONFLICT, "component_catalog_not_synced", "Synchronize the current component catalog before requesting a validation job."));
+        return Err(auth::error(
+            StatusCode::CONFLICT,
+            "component_catalog_not_synced",
+            "Synchronize the current component catalog before requesting a validation job.",
+        ));
     }
     Ok(manifest)
 }
@@ -87,11 +119,18 @@ async fn create_job(
     let actor = auth::authenticate(&headers, &state.pool).await?;
     auth::require_any_role(&actor, &["owner", "admin", "operator", "developer"])?;
 
-    let idempotency_key = headers.get("idempotency-key")
+    let idempotency_key = headers
+        .get("idempotency-key")
         .and_then(|value| value.to_str().ok())
         .map(str::trim)
         .filter(|value| valid_idempotency_key(value))
-        .ok_or_else(|| auth::error(StatusCode::BAD_REQUEST, "idempotency_key_required", "A valid Idempotency-Key header is required."))?;
+        .ok_or_else(|| {
+            auth::error(
+                StatusCode::BAD_REQUEST,
+                "idempotency_key_required",
+                "A valid Idempotency-Key header is required.",
+            )
+        })?;
 
     let repository_full_name = input.repository_full_name.trim().to_owned();
     let commit_sha = input.commit_sha.trim().to_ascii_lowercase();
@@ -103,7 +142,11 @@ async fn create_job(
         || input.changed_paths.len() > 500
         || input.changed_paths.iter().any(|path| path.len() > 1_024)
     {
-        return Err(auth::error(StatusCode::BAD_REQUEST, "invalid_job_request", "A repository, complete commit SHA, and 1–500 changed paths are required."));
+        return Err(auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_job_request",
+            "A repository, complete commit SHA, and 1–500 changed paths are required.",
+        ));
     }
 
     let mut changed_paths = Vec::with_capacity(input.changed_paths.len());
@@ -115,12 +158,22 @@ async fn create_job(
         }
     }
     if changed_paths.is_empty() {
-        return Err(auth::error(StatusCode::BAD_REQUEST, "empty_changed_paths", "At least one non-empty changed path is required."));
+        return Err(auth::error(
+            StatusCode::BAD_REQUEST,
+            "empty_changed_paths",
+            "At least one non-empty changed path is required.",
+        ));
     }
 
     let manifest = current_manifest(&state.pool).await?;
     let impact = components::calculate_impact(&manifest, &repository_full_name, &changed_paths)
-        .map_err(|_| auth::error(StatusCode::BAD_REQUEST, "invalid_job_impact", "The changed paths could not be mapped to the synchronized component catalog."))?;
+        .map_err(|_| {
+            auth::error(
+                StatusCode::BAD_REQUEST,
+                "invalid_job_impact",
+                "The changed paths could not be mapped to the synchronized component catalog.",
+            )
+        })?;
 
     let repository = sqlx::query_as::<_, (Uuid, bool, bool)>(
         "SELECT id, archived, available
@@ -130,11 +183,27 @@ async fn create_job(
     .bind(&repository_full_name)
     .fetch_optional(&state.pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "repository_inventory_unavailable", "Could not verify the repository inventory."))?
-    .ok_or_else(|| auth::error(StatusCode::NOT_FOUND, "repository_not_registered", "The repository must be present in the synchronized Ops inventory."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "repository_inventory_unavailable",
+            "Could not verify the repository inventory.",
+        )
+    })?
+    .ok_or_else(|| {
+        auth::error(
+            StatusCode::NOT_FOUND,
+            "repository_not_registered",
+            "The repository must be present in the synchronized Ops inventory.",
+        )
+    })?;
 
     if repository.1 {
-        return Err(auth::error(StatusCode::CONFLICT, "repository_archived", "Validation jobs cannot be requested for an archived repository."));
+        return Err(auth::error(
+            StatusCode::CONFLICT,
+            "repository_archived",
+            "Validation jobs cannot be requested for an archived repository.",
+        ));
     }
 
     // SHA syntax and pinning are enforced here. Provider-level commit verification
@@ -149,11 +218,25 @@ async fn create_job(
         "manifest_version": manifest.manifest_version,
         "manifest_sha256": manifest_digest
     }))
-    .map_err(|_| auth::error(StatusCode::INTERNAL_SERVER_ERROR, "job_fingerprint_failed", "Could not fingerprint the validation request."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "job_fingerprint_failed",
+            "Could not fingerprint the validation request.",
+        )
+    })?;
     let request_fingerprint = auth::digest(&fingerprint);
 
-    let affected = impact.affected_components.iter().map(|item| item.key.clone()).collect::<Vec<_>>();
-    let prerequisites = impact.required_components.iter().map(|item| item.key.clone()).collect::<Vec<_>>();
+    let affected = impact
+        .affected_components
+        .iter()
+        .map(|item| item.key.clone())
+        .collect::<Vec<_>>();
+    let prerequisites = impact
+        .required_components
+        .iter()
+        .map(|item| item.key.clone())
+        .collect::<Vec<_>>();
     let profile = impact.recommended_profile.clone();
     let payload = json!({
         "schema_version": 1,
@@ -170,8 +253,13 @@ async fn create_job(
         "execution_enabled": false
     });
 
-    let mut tx = state.pool.begin().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The durable job database is unavailable."))?;
+    let mut tx = state.pool.begin().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The durable job database is unavailable.",
+        )
+    })?;
 
     let inserted = sqlx::query_as::<_, (Uuid, String, String)>(
         "INSERT INTO ops_jobs (
@@ -192,7 +280,13 @@ async fn create_job(
     .bind(DEFAULT_MAX_ATTEMPTS)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_create_failed", "Could not persist the validation request."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_create_failed",
+            "Could not persist the validation request.",
+        )
+    })?;
 
     let (job_id, status, created_at, created) = if let Some((id, status, created_at)) = inserted {
         sqlx::query(
@@ -220,20 +314,45 @@ async fn create_job(
         .bind(idempotency_key)
         .fetch_optional(&mut *tx)
         .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_idempotency_lookup_failed", "Could not verify the existing request."))?
-        .ok_or_else(|| auth::error(StatusCode::CONFLICT, "job_idempotency_conflict", "The idempotency key is already in use."))?;
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "job_idempotency_lookup_failed",
+                "Could not verify the existing request.",
+            )
+        })?
+        .ok_or_else(|| {
+            auth::error(
+                StatusCode::CONFLICT,
+                "job_idempotency_conflict",
+                "The idempotency key is already in use.",
+            )
+        })?;
 
         if existing.1 != actor.user_id || existing.2 != request_fingerprint {
-            return Err(auth::error(StatusCode::CONFLICT, "job_idempotency_conflict", "The idempotency key was already used for a different request."));
+            return Err(auth::error(
+                StatusCode::CONFLICT,
+                "job_idempotency_conflict",
+                "The idempotency key was already used for a different request.",
+            ));
         }
         (existing.0, existing.3, existing.4, false)
     };
 
-    tx.commit().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_transaction_failed", "Could not commit the validation request."))?;
+    tx.commit().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_transaction_failed",
+            "Could not commit the validation request.",
+        )
+    })?;
 
     Ok((
-        if created { StatusCode::CREATED } else { StatusCode::OK },
+        if created {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        },
         Json(json!({
             "id": job_id,
             "kind": "component_validation",
@@ -254,12 +373,23 @@ async fn list_jobs(
 ) -> auth::ApiResult<Json<Value>> {
     let viewer = auth::authenticate(&headers, &state.pool).await?;
     let status = query.status.map(|value| value.trim().to_ascii_lowercase());
-    if status.as_deref().is_some_and(|value| !valid_job_status(value)) {
-        return Err(auth::error(StatusCode::BAD_REQUEST, "invalid_job_status", "The job status filter is invalid."));
+    if status
+        .as_deref()
+        .is_some_and(|value| !valid_job_status(value))
+    {
+        return Err(auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_job_status",
+            "The job status filter is invalid.",
+        ));
     }
     let limit = query.limit.unwrap_or(50).clamp(1, 100);
     let offset = query.offset.unwrap_or(0).clamp(0, 5_000);
-    let owner_filter = if is_job_operator(&viewer) { None } else { Some(viewer.user_id) };
+    let owner_filter = if is_job_operator(&viewer) {
+        None
+    } else {
+        Some(viewer.user_id)
+    };
 
     let total = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM ops_jobs job
@@ -270,7 +400,13 @@ async fn list_jobs(
     .bind(&status)
     .fetch_one(&state.pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_inventory_unavailable", "Could not read the job queue."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_inventory_unavailable",
+            "Could not read the job queue.",
+        )
+    })?;
 
     let jobs = sqlx::query_scalar::<_, SqlJson<Value>>(
         "SELECT COALESCE(json_agg(row_data ORDER BY created_at DESC), '[]'::json)
@@ -327,7 +463,11 @@ async fn get_job(
 ) -> auth::ApiResult<Json<Value>> {
     let viewer = auth::authenticate(&headers, &state.pool).await?;
     let job_id = parse_job_id(&job_id)?;
-    let owner_filter = if is_job_operator(&viewer) { None } else { Some(viewer.user_id) };
+    let owner_filter = if is_job_operator(&viewer) {
+        None
+    } else {
+        Some(viewer.user_id)
+    };
 
     let job = sqlx::query_scalar::<_, SqlJson<Value>>(
         "SELECT json_build_object(
@@ -387,9 +527,17 @@ async fn get_job(
     .bind(job_id)
     .fetch_one(&state.pool)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_attempts_unavailable", "Could not read job attempt history."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_attempts_unavailable",
+            "Could not read job attempt history.",
+        )
+    })?;
 
-    Ok(Json(json!({ "job": job.0, "attempts": attempts.0, "execution_enabled": false })))
+    Ok(Json(
+        json!({ "job": job.0, "attempts": attempts.0, "execution_enabled": false }),
+    ))
 }
 
 async fn cancel_job(
@@ -399,8 +547,13 @@ async fn cancel_job(
 ) -> auth::ApiResult<Json<Value>> {
     let actor = auth::authenticate(&headers, &state.pool).await?;
     let job_id = parse_job_id(&job_id)?;
-    let mut tx = state.pool.begin().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The job queue database is unavailable."))?;
+    let mut tx = state.pool.begin().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The job queue database is unavailable.",
+        )
+    })?;
 
     let current = sqlx::query_as::<_, (Option<Uuid>, String, Option<String>)>(
         "SELECT requested_by, status, cancel_requested_at::text
@@ -409,11 +562,27 @@ async fn cancel_job(
     .bind(job_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_read_failed", "Could not load the job before cancellation."))?
-    .ok_or_else(|| auth::error(StatusCode::NOT_FOUND, "job_not_found", "The requested job does not exist."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_read_failed",
+            "Could not load the job before cancellation.",
+        )
+    })?
+    .ok_or_else(|| {
+        auth::error(
+            StatusCode::NOT_FOUND,
+            "job_not_found",
+            "The requested job does not exist.",
+        )
+    })?;
 
     if current.0 != Some(actor.user_id) && !is_job_operator(&actor) {
-        return Err(auth::error(StatusCode::FORBIDDEN, "job_cancel_forbidden", "Only the requester or an Ops operator may cancel this job."));
+        return Err(auth::error(
+            StatusCode::FORBIDDEN,
+            "job_cancel_forbidden",
+            "Only the requester or an Ops operator may cancel this job.",
+        ));
     }
 
     let new_status = match current.1.as_str() {
@@ -427,7 +596,13 @@ async fn cancel_job(
             .bind(job_id)
             .execute(&mut *tx)
             .await
-            .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_cancel_failed", "Could not cancel the queued job."))?;
+            .map_err(|_| {
+                auth::error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "job_cancel_failed",
+                    "Could not cancel the queued job.",
+                )
+            })?;
             sqlx::query(
                 "UPDATE ops_job_attempts
                  SET status = 'cancelled', finished_at = now(), updated_at = now()
@@ -436,7 +611,13 @@ async fn cancel_job(
             .bind(job_id)
             .execute(&mut *tx)
             .await
-            .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_attempt_cancel_failed", "Could not cancel scheduled attempts."))?;
+            .map_err(|_| {
+                auth::error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "job_attempt_cancel_failed",
+                    "Could not cancel scheduled attempts.",
+                )
+            })?;
             "cancelled"
         }
         "running" => {
@@ -449,7 +630,13 @@ async fn cancel_job(
             }
             "running"
         }
-        _ => return Err(auth::error(StatusCode::CONFLICT, "job_not_cancellable", "Only queued, scheduled, or running jobs can be cancelled.")),
+        _ => {
+            return Err(auth::error(
+                StatusCode::CONFLICT,
+                "job_not_cancellable",
+                "Only queued, scheduled, or running jobs can be cancelled.",
+            ));
+        }
     };
 
     sqlx::query(
@@ -463,9 +650,16 @@ async fn cancel_job(
     .await
     .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_audit_failed", "Could not record the cancellation event."))?;
 
-    tx.commit().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_transaction_failed", "Could not commit the cancellation request."))?;
-    Ok(Json(json!({ "id": job_id, "status": new_status, "cancel_requested": true })))
+    tx.commit().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_transaction_failed",
+            "Could not commit the cancellation request.",
+        )
+    })?;
+    Ok(Json(
+        json!({ "id": job_id, "status": new_status, "cancel_requested": true }),
+    ))
 }
 
 async fn retry_job(
@@ -476,8 +670,13 @@ async fn retry_job(
     let actor = auth::authenticate(&headers, &state.pool).await?;
     auth::require_any_role(&actor, &["owner", "admin", "operator"])?;
     let job_id = parse_job_id(&job_id)?;
-    let mut tx = state.pool.begin().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The job queue database is unavailable."))?;
+    let mut tx = state.pool.begin().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The job queue database is unavailable.",
+        )
+    })?;
 
     let current = sqlx::query_as::<_, (String, i16, i16)>(
         "SELECT status, max_attempts, retry_count FROM ops_jobs WHERE id = $1 FOR UPDATE",
@@ -485,26 +684,57 @@ async fn retry_job(
     .bind(job_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_read_failed", "Could not load the job before retry."))?
-    .ok_or_else(|| auth::error(StatusCode::NOT_FOUND, "job_not_found", "The requested job does not exist."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_read_failed",
+            "Could not load the job before retry.",
+        )
+    })?
+    .ok_or_else(|| {
+        auth::error(
+            StatusCode::NOT_FOUND,
+            "job_not_found",
+            "The requested job does not exist.",
+        )
+    })?;
 
     if !matches!(current.0.as_str(), "failed" | "expired") {
-        return Err(auth::error(StatusCode::CONFLICT, "job_not_retryable", "Only failed or expired jobs can be retried."));
+        return Err(auth::error(
+            StatusCode::CONFLICT,
+            "job_not_retryable",
+            "Only failed or expired jobs can be retried.",
+        ));
     }
 
-    let (attempt_count, active_attempts, has_retryable_attempt) = sqlx::query_as::<_, (i64, bool, bool)>(
-        "SELECT COUNT(*),
+    let (attempt_count, active_attempts, has_retryable_attempt) =
+        sqlx::query_as::<_, (i64, bool, bool)>(
+            "SELECT COUNT(*),
                 COALESCE(BOOL_OR(status IN ('scheduled', 'running')), false),
                 COALESCE(BOOL_OR(status IN ('failed', 'expired')), false)
          FROM ops_job_attempts WHERE job_id = $1",
-    )
-    .bind(job_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_attempts_unavailable", "Could not verify attempt history."))?;
+        )
+        .bind(job_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "job_attempts_unavailable",
+                "Could not verify attempt history.",
+            )
+        })?;
 
-    if active_attempts || !has_retryable_attempt || attempt_count == 0 || attempt_count >= i64::from(current.1) {
-        return Err(auth::error(StatusCode::CONFLICT, "job_retry_limit_reached", "The job has no retryable failed attempt or has reached its configured attempt limit."));
+    if active_attempts
+        || !has_retryable_attempt
+        || attempt_count == 0
+        || attempt_count >= i64::from(current.1)
+    {
+        return Err(auth::error(
+            StatusCode::CONFLICT,
+            "job_retry_limit_reached",
+            "The job has no retryable failed attempt or has reached its configured attempt limit.",
+        ));
     }
 
     sqlx::query(
@@ -516,7 +746,13 @@ async fn retry_job(
     .bind(job_id)
     .execute(&mut *tx)
     .await
-    .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_retry_failed", "Could not return the failed job to the durable queue."))?;
+    .map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_retry_failed",
+            "Could not return the failed job to the durable queue.",
+        )
+    })?;
 
     sqlx::query(
         "INSERT INTO ops_audit_events (actor_type, actor_id, action, target_type, target_id, outcome, metadata)
@@ -530,8 +766,13 @@ async fn retry_job(
     .await
     .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_audit_failed", "Could not record the retry event."))?;
 
-    tx.commit().await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_transaction_failed", "Could not commit the retry request."))?;
+    tx.commit().await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_transaction_failed",
+            "Could not commit the retry request.",
+        )
+    })?;
     Ok(Json(json!({
         "id": job_id,
         "status": "queued",
@@ -577,7 +818,15 @@ mod tests {
 
     #[test]
     fn status_filter_accepts_only_known_lifecycle_states() {
-        for status in ["queued", "scheduled", "running", "succeeded", "failed", "cancelled", "expired"] {
+        for status in [
+            "queued",
+            "scheduled",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "expired",
+        ] {
             assert!(valid_job_status(status));
         }
         assert!(!valid_job_status("pending"));

@@ -75,8 +75,9 @@ pub struct ImpactPlan {
 }
 
 pub fn builtin_manifest() -> Result<ComponentManifest, String> {
-    let manifest = serde_json::from_str::<ComponentManifest>(MANIFEST_JSON)
-        .map_err(|_| "The built-in component manifest is invalid JSON or has an unsupported field.".to_owned())?;
+    let manifest = serde_json::from_str::<ComponentManifest>(MANIFEST_JSON).map_err(|_| {
+        "The built-in component manifest is invalid JSON or has an unsupported field.".to_owned()
+    })?;
     validate_manifest(&manifest)?;
     Ok(manifest)
 }
@@ -84,7 +85,6 @@ pub fn builtin_manifest() -> Result<ComponentManifest, String> {
 pub fn builtin_manifest_digest() -> String {
     format!("{:x}", Sha256::digest(MANIFEST_JSON.as_bytes()))
 }
-
 
 fn valid_repository_full_name(value: &str) -> bool {
     let Some((owner, name)) = value.split_once('/') else {
@@ -134,7 +134,9 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
     let mut total_command_definitions = 0usize;
 
     for repository in &manifest.repositories {
-        let id = repository.repository_id.parse::<u64>()
+        let id = repository
+            .repository_id
+            .parse::<u64>()
             .map_err(|_| "GitHub repository ID must be a positive numeric string.".to_owned())?;
         if id == 0
             || repository.full_name.len() > 255
@@ -147,7 +149,9 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
             || repository.components.is_empty()
             || repository.components.len() > 100
         {
-            return Err("Repository identity or component list is invalid or duplicated.".to_owned());
+            return Err(
+                "Repository identity or component list is invalid or duplicated.".to_owned(),
+            );
         }
 
         for component in &repository.components {
@@ -155,7 +159,10 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
                 .saturating_add(component.build.len())
                 .saturating_add(component.profiles.values().map(Vec::len).sum::<usize>());
             if total_command_definitions > 5_000 {
-                return Err("Component manifest exceeds the 5,000 command-definition safety limit.".to_owned());
+                return Err(
+                    "Component manifest exceeds the 5,000 command-definition safety limit."
+                        .to_owned(),
+                );
             }
             if components.len() >= 200 {
                 return Err("Component manifest exceeds the 200-component safety limit.".to_owned());
@@ -169,32 +176,57 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
                 || component.operational_status.trim().is_empty()
                 || component.trigger_paths.is_empty()
                 || component.trigger_paths.len() > 200
-                || component.trigger_paths.iter().any(|pattern| !valid_trigger_pattern(pattern))
+                || component
+                    .trigger_paths
+                    .iter()
+                    .any(|pattern| !valid_trigger_pattern(pattern))
                 || component.depends_on.len() > 30
                 || component.build.len() > 20
                 || component.profiles.len() > 8
                 || component.manual_gates.len() > 20
-                || component.manual_gates.iter().any(|gate| gate.trim().is_empty() || gate.len() > 500)
-                || components.insert(component.key.clone(), component).is_some()
+                || component
+                    .manual_gates
+                    .iter()
+                    .any(|gate| gate.trim().is_empty() || gate.len() > 500)
+                || components
+                    .insert(component.key.clone(), component)
+                    .is_some()
             {
-                return Err(format!("Component '{}' has invalid metadata or a duplicate key.", component.key));
+                return Err(format!(
+                    "Component '{}' has invalid metadata or a duplicate key.",
+                    component.key
+                ));
             }
 
             let manual = component.kind == "manual_acceptance";
             if manual {
-                if !component.build.is_empty() || !component.profiles.is_empty() || component.manual_gates.is_empty() {
-                    return Err(format!("Manual component '{}' must have manual gates and no executable commands.", component.key));
+                if !component.build.is_empty()
+                    || !component.profiles.is_empty()
+                    || component.manual_gates.is_empty()
+                {
+                    return Err(format!(
+                        "Manual component '{}' must have manual gates and no executable commands.",
+                        component.key
+                    ));
                 }
             } else if component.profiles.is_empty() {
-                return Err(format!("Automated component '{}' must define at least one test profile.", component.key));
+                return Err(format!(
+                    "Automated component '{}' must define at least one test profile.",
+                    component.key
+                ));
             }
 
             for (profile, commands) in &component.profiles {
-                if !matches!(profile.as_str(), "quick" | "full" | "lint" | "integration" | "release")
-                    || commands.is_empty()
+                if !matches!(
+                    profile.as_str(),
+                    "quick" | "full" | "lint" | "integration" | "release"
+                ) || commands.is_empty()
                     || commands.len() > 30
                 {
-                    return Err(format!("Component '{}' has an unsupported or empty profile.", component.key));
+                    return Err(format!(
+                        "Component '{}' has an unsupported or empty profile.",
+                        component.key
+                    ));
                 }
                 for command in commands {
                     validate_command(&component.key, command)?;
@@ -214,7 +246,10 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
                 || dependency == &component.key
                 || !unique_dependencies.insert(dependency)
             {
-                return Err(format!("Component '{}' references an unknown, duplicate or self dependency.", component.key));
+                return Err(format!(
+                    "Component '{}' references an unknown, duplicate or self dependency.",
+                    component.key
+                ));
             }
         }
         graph.insert(component.key.clone(), component.depends_on.clone());
@@ -238,12 +273,23 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
                 || argument.contains("--privileged")
         })
     {
-        return Err(format!("Component '{}' contains an unsafe command definition.", component_key));
+        return Err(format!(
+            "Component '{}' contains an unsafe command definition.",
+            component_key
+        ));
     }
 
     let argv = command.argv.iter().map(String::as_str).collect::<Vec<_>>();
     let allowed = match argv.as_slice() {
-        ["docker", "build", "--file", dockerfile, "--tag", image_tag, context] => {
+        [
+            "docker",
+            "build",
+            "--file",
+            dockerfile,
+            "--tag",
+            image_tag,
+            context,
+        ] => {
             let tag_name = image_tag.strip_suffix(":ci").unwrap_or_default();
             safe_relative_path(dockerfile)
                 && safe_relative_path(context)
@@ -258,11 +304,27 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
         ["cargo", "build", "--locked", "--all-targets"]
         | ["cargo", "test", "--locked", "--all-targets"]
         | ["cargo", "test", "--locked", "--workspace"]
-        | ["cargo", "clippy", "--locked", "--all-targets", "--", "-D", "warnings"]
-        | ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"] => true,
+        | [
+            "cargo",
+            "clippy",
+            "--locked",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ]
+        | [
+            "cargo",
+            "clippy",
+            "--locked",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ] => true,
         ["cargo", operation, "--locked", "-p", package] => {
-            matches!(*operation, "build" | "test")
-                && valid_package_name(package)
+            matches!(*operation, "build" | "test") && valid_package_name(package)
         }
         ["npm", "ci", "--no-audit", "--no-fund"]
         | ["npm", "run", "admin:build"]
@@ -401,12 +463,20 @@ pub fn calculate_impact(
     }
     for path in changed_paths {
         if !safe_relative_path(path) || path == "." {
-            return Err("A changed path is absolute, empty or contains an unsafe path segment.".to_owned());
+            return Err(
+                "A changed path is absolute, empty or contains an unsafe path segment.".to_owned(),
+            );
         }
     }
 
-    let repository = manifest.repositories.iter()
-        .find(|repository| repository.full_name.eq_ignore_ascii_case(repository_full_name))
+    let repository = manifest
+        .repositories
+        .iter()
+        .find(|repository| {
+            repository
+                .full_name
+                .eq_ignore_ascii_case(repository_full_name)
+        })
         .ok_or_else(|| "Repository is not registered in the component catalog.".to_owned())?;
 
     let mut direct = HashSet::new();
@@ -437,22 +507,35 @@ pub fn calculate_impact(
     let mut matched_components = direct.iter().cloned().collect::<Vec<_>>();
     matched_components.sort();
 
-    let all_components = manifest.repositories.iter()
+    let all_components = manifest
+        .repositories
+        .iter()
         .flat_map(|repository| repository.components.iter())
         .map(|component| (component.key.clone(), component))
         .collect::<HashMap<_, _>>();
-    let graph = all_components.iter()
+    let graph = all_components
+        .iter()
         .map(|(key, component)| (key.clone(), component.depends_on.clone()))
         .collect::<HashMap<_, _>>();
-    let owners = manifest.repositories.iter().flat_map(|repository| {
-        repository.components.iter().map(move |component| {
-            (component.key.clone(), repository.full_name.clone())
+    let owners = manifest
+        .repositories
+        .iter()
+        .flat_map(|repository| {
+            repository
+                .components
+                .iter()
+                .map(move |component| (component.key.clone(), repository.full_name.clone()))
         })
-    }).collect::<HashMap<_, _>>();
+        .collect::<HashMap<_, _>>();
 
     let mut affected = direct;
     if requires_full_validation {
-        affected.extend(repository.components.iter().map(|component| component.key.clone()));
+        affected.extend(
+            repository
+                .components
+                .iter()
+                .map(|component| component.key.clone()),
+        );
     }
 
     // A changed dependency also affects its downstream consumers.
@@ -460,20 +543,29 @@ pub fn calculate_impact(
         let mut changed = false;
         for component in all_components.values() {
             if !affected.contains(&component.key)
-                && component.depends_on.iter().any(|dependency| affected.contains(dependency))
+                && component
+                    .depends_on
+                    .iter()
+                    .any(|dependency| affected.contains(dependency))
             {
                 affected.insert(component.key.clone());
                 changed = true;
             }
         }
-        if !changed { break; }
+        if !changed {
+            break;
+        }
     }
 
     // Upstream dependencies are build/test prerequisites, not components
     // whose source was changed. Return them separately in dependency order.
     let mut required = HashSet::new();
     loop {
-        let frontier = affected.iter().chain(required.iter()).cloned().collect::<Vec<_>>();
+        let frontier = affected
+            .iter()
+            .chain(required.iter())
+            .cloned()
+            .collect::<Vec<_>>();
         let mut changed = false;
         for key in frontier {
             for dependency in graph.get(&key).into_iter().flatten() {
@@ -482,11 +574,17 @@ pub fn calculate_impact(
                 }
             }
         }
-        if !changed { break; }
+        if !changed {
+            break;
+        }
     }
 
     let ordered = topological_order(&graph)?;
-    let selected_profile = if requires_full_validation { "full" } else { "quick" };
+    let selected_profile = if requires_full_validation {
+        "full"
+    } else {
+        "quick"
+    };
     let describe = |key: &str, prerequisite: bool| -> Option<ImpactComponent> {
         all_components.get(key).map(|component| {
             let manual = component.kind == "manual_acceptance";
@@ -514,16 +612,19 @@ pub fn calculate_impact(
         })
     };
 
-    let affected_components = ordered.iter()
+    let affected_components = ordered
+        .iter()
         .filter(|key| affected.contains(*key))
         .filter_map(|key| describe(key, false))
         .collect::<Vec<_>>();
-    let required_components = ordered.iter()
+    let required_components = ordered
+        .iter()
         .filter(|key| required.contains(*key))
         .filter_map(|key| describe(key, true))
         .collect::<Vec<_>>();
 
-    let mut manual_gates = affected_components.iter()
+    let mut manual_gates = affected_components
+        .iter()
         .chain(required_components.iter())
         .filter(|component| component.manual)
         .map(|component| component.key.clone())
@@ -551,7 +652,9 @@ pub fn calculate_impact(
 
 #[cfg(test)]
 mod tests {
-    use super::{builtin_manifest, calculate_impact, path_matches, safe_relative_path, topological_order};
+    use super::{
+        builtin_manifest, calculate_impact, path_matches, safe_relative_path, topological_order,
+    };
     use std::collections::HashMap;
 
     #[test]
@@ -559,12 +662,22 @@ mod tests {
         let manifest = builtin_manifest().expect("built-in component manifest should validate");
         assert_eq!(manifest.schema_version, 1);
         assert!(manifest.repositories.len() >= 2);
-        assert!(manifest.repositories.iter().map(|repo| repo.components.len()).sum::<usize>() >= 10);
+        assert!(
+            manifest
+                .repositories
+                .iter()
+                .map(|repo| repo.components.len())
+                .sum::<usize>()
+                >= 10
+        );
     }
 
     #[test]
     fn path_matching_supports_exact_prefix_and_conservative_fallback() {
-        assert!(path_matches("customer-portal/", "customer-portal/app/page.tsx"));
+        assert!(path_matches(
+            "customer-portal/",
+            "customer-portal/app/page.tsx"
+        ));
         assert!(path_matches("rust/**", "rust/client-store/src/lib.rs"));
         assert!(path_matches("package.json", "package.json"));
         assert!(path_matches("*", "unknown/root-file.bin"));
@@ -586,10 +699,15 @@ mod tests {
             &manifest,
             "erfankasraie/Chetap-print-server",
             &["unmapped-config.txt".to_owned()],
-        ).expect("impact should be conservative for unknown paths");
+        )
+        .expect("impact should be conservative for unknown paths");
         assert!(plan.requires_full_validation);
         assert_eq!(plan.recommended_profile, "full");
-        assert!(plan.affected_components.iter().any(|component| component.key == "server-api"));
+        assert!(
+            plan.affected_components
+                .iter()
+                .any(|component| component.key == "server-api")
+        );
     }
 
     #[test]
@@ -599,11 +717,24 @@ mod tests {
             &manifest,
             "erfankasraie/Chetap-print-server",
             &["app/api/v1/customer_orders.py".to_owned()],
-        ).expect("impact should be calculated");
+        )
+        .expect("impact should be calculated");
         assert!(!plan.requires_full_validation);
-        assert!(plan.affected_components.iter().any(|component| component.key == "server-api"));
-        assert!(plan.affected_components.iter().any(|component| component.key == "server-customer-portal"));
-        assert!(plan.affected_components.iter().any(|component| component.key == "client-rust-protocol"));
+        assert!(
+            plan.affected_components
+                .iter()
+                .any(|component| component.key == "server-api")
+        );
+        assert!(
+            plan.affected_components
+                .iter()
+                .any(|component| component.key == "server-customer-portal")
+        );
+        assert!(
+            plan.affected_components
+                .iter()
+                .any(|component| component.key == "client-rust-protocol")
+        );
     }
 
     #[test]
@@ -613,9 +744,13 @@ mod tests {
             &manifest,
             "erfankasraie/Chetap-print-client",
             &["epson_scanner.py".to_owned()],
-        ).expect("impact should be conservative");
+        )
+        .expect("impact should be conservative");
         assert!(plan.requires_full_validation);
-        assert!(plan.manual_gates.contains(&"client-hardware-acceptance".to_owned()));
+        assert!(
+            plan.manual_gates
+                .contains(&"client-hardware-acceptance".to_owned())
+        );
         let manual = plan
             .affected_components
             .iter()
@@ -624,7 +759,6 @@ mod tests {
         assert!(manual.manual);
         assert_eq!(manual.manual_gates.len(), 4);
     }
-
 
     #[test]
     fn repository_names_require_two_safe_nonempty_segments() {
@@ -639,18 +773,34 @@ mod tests {
     #[test]
     fn manifest_rejects_dependency_cycles_and_unknown_references() {
         let mut manifest = builtin_manifest().expect("manifest should parse");
-        let client_repo = manifest.repositories.iter_mut()
+        let client_repo = manifest
+            .repositories
+            .iter_mut()
             .find(|repository| repository.full_name == "erfankasraie/Chetap-print-client")
             .expect("client repository should exist");
-        client_repo.components[1].depends_on.push("component-that-does-not-exist".to_owned());
+        client_repo.components[1]
+            .depends_on
+            .push("component-that-does-not-exist".to_owned());
         assert!(super::validate_manifest(&manifest).is_err());
 
         let mut manifest = builtin_manifest().expect("manifest should parse");
-        let server_repo = manifest.repositories.iter_mut()
+        let server_repo = manifest
+            .repositories
+            .iter_mut()
             .find(|repository| repository.full_name == "erfankasraie/Chetap-print-server")
             .expect("server repository should exist");
-        let api = server_repo.components.iter().find(|component| component.key == "server-api").unwrap().key.clone();
-        let admin = server_repo.components.iter_mut().find(|component| component.key == "server-admin-ui").unwrap();
+        let api = server_repo
+            .components
+            .iter()
+            .find(|component| component.key == "server-api")
+            .unwrap()
+            .key
+            .clone();
+        let admin = server_repo
+            .components
+            .iter_mut()
+            .find(|component| component.key == "server-admin-ui")
+            .unwrap();
         admin.depends_on.push(api);
         assert!(super::validate_manifest(&manifest).is_err());
     }
@@ -658,24 +808,32 @@ mod tests {
     #[test]
     fn manifest_rejects_shell_evaluation_and_privileged_docker_commands() {
         let mut manifest = builtin_manifest().expect("manifest should parse");
-        let api = manifest.repositories[0].components.iter_mut()
+        let api = manifest.repositories[0]
+            .components
+            .iter_mut()
             .find(|component| component.key == "server-api")
             .expect("server API component should exist");
         api.profiles.get_mut("quick").unwrap()[0].argv = vec![
-            "python3".to_owned(), "-c".to_owned(), "import os; os.system('id')".to_owned()
+            "python3".to_owned(),
+            "-c".to_owned(),
+            "import os; os.system('id')".to_owned(),
         ];
         assert!(super::validate_manifest(&manifest).is_err());
 
         let mut manifest = builtin_manifest().expect("manifest should parse");
-        let conversion = manifest.repositories[0].components.iter_mut()
+        let conversion = manifest.repositories[0]
+            .components
+            .iter_mut()
             .find(|component| component.key == "server-conversion-worker")
             .expect("conversion component should exist");
         conversion.build[0].argv = vec![
-            "docker".to_owned(), "build".to_owned(), "--privileged".to_owned(), ".".to_owned()
+            "docker".to_owned(),
+            "build".to_owned(),
+            "--privileged".to_owned(),
+            ".".to_owned(),
         ];
         assert!(super::validate_manifest(&manifest).is_err());
     }
-
 
     #[test]
     fn node_is_limited_to_its_built_in_test_runner() {
@@ -693,7 +851,6 @@ mod tests {
         };
         assert!(super::validate_command("portal", &arbitrary_script).is_err());
     }
-
 
     #[test]
     fn reviewed_command_grammar_rejects_unreviewed_subcommands() {
@@ -735,7 +892,8 @@ mod tests {
 
     #[test]
     fn built_in_manifest_command_grammars_are_all_supported() {
-        let manifest = builtin_manifest().expect("manifest commands should satisfy the reviewed grammar");
+        let manifest =
+            builtin_manifest().expect("manifest commands should satisfy the reviewed grammar");
         assert_eq!(manifest.repositories.len(), 2);
     }
 
@@ -754,9 +912,18 @@ mod tests {
             &manifest,
             "erfankasraie/Chetap-print-server",
             &["app/api/v1/customer_orders.py".to_owned()],
-        ).expect("impact should calculate");
-        let affected = plan.affected_components.iter().map(|item| item.key.as_str()).collect::<std::collections::HashSet<_>>();
-        let required = plan.required_components.iter().map(|item| item.key.as_str()).collect::<std::collections::HashSet<_>>();
+        )
+        .expect("impact should calculate");
+        let affected = plan
+            .affected_components
+            .iter()
+            .map(|item| item.key.as_str())
+            .collect::<std::collections::HashSet<_>>();
+        let required = plan
+            .required_components
+            .iter()
+            .map(|item| item.key.as_str())
+            .collect::<std::collections::HashSet<_>>();
         assert!(affected.contains("server-api"));
         assert!(affected.contains("server-customer-portal"));
         assert!(affected.contains("client-rust-protocol"));
@@ -764,14 +931,17 @@ mod tests {
         assert!(!affected.contains("server-admin-ui"));
     }
 
-
     #[test]
     fn manual_hardware_gate_forces_full_even_without_legacy_wildcard() {
         let mut manifest = builtin_manifest().expect("manifest should parse");
-        let client = manifest.repositories.iter_mut()
+        let client = manifest
+            .repositories
+            .iter_mut()
             .find(|repository| repository.full_name == "erfankasraie/Chetap-print-client")
             .expect("client repo should exist");
-        let legacy = client.components.iter_mut()
+        let legacy = client
+            .components
+            .iter_mut()
             .find(|component| component.key == "client-legacy-runtime")
             .expect("legacy component should exist");
         legacy.trigger_paths = vec!["service/".to_owned()];
@@ -780,21 +950,34 @@ mod tests {
             &manifest,
             "erfankasraie/Chetap-print-client",
             &["epson_scanner.py".to_owned()],
-        ).expect("manual acceptance impact should calculate");
+        )
+        .expect("manual acceptance impact should calculate");
         assert!(plan.requires_full_validation);
-        assert!(plan.conservative_fallback_paths.contains(&"epson_scanner.py".to_owned()));
-        assert!(plan.manual_gates.contains(&"client-hardware-acceptance".to_owned()));
+        assert!(
+            plan.conservative_fallback_paths
+                .contains(&"epson_scanner.py".to_owned())
+        );
+        assert!(
+            plan.manual_gates
+                .contains(&"client-hardware-acceptance".to_owned())
+        );
     }
 
     #[test]
     fn server_predeploy_script_is_a_component_trigger_and_profile() {
         let manifest = builtin_manifest().expect("manifest should parse");
-        let api = manifest.repositories.iter()
+        let api = manifest
+            .repositories
+            .iter()
             .find(|repository| repository.full_name == "erfankasraie/Chetap-print-server")
-            .and_then(|repository| repository.components.iter().find(|component| component.key == "server-api"))
+            .and_then(|repository| {
+                repository
+                    .components
+                    .iter()
+                    .find(|component| component.key == "server-api")
+            })
             .expect("server API component should exist");
         assert!(api.trigger_paths.iter().any(|path| path == "deploy/"));
         assert!(api.profiles.contains_key("integration"));
     }
-
 }

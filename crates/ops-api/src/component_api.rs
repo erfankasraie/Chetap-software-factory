@@ -1,20 +1,19 @@
 use std::collections::HashMap;
 
 use axum::{
+    Json, Router,
     extract::State,
     http::{HeaderMap, StatusCode},
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
-use serde_json::{json, Value};
-use sqlx::{types::Json as SqlJson, PgPool};
+use serde_json::{Value, json};
+use sqlx::{PgPool, types::Json as SqlJson};
 use uuid::Uuid;
 
 use crate::{
-    auth,
+    AppState, auth,
     components::{self, ComponentManifest, ImpactPlan},
-    AppState,
 };
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -64,13 +63,17 @@ async fn list_components(
             "The built-in component manifest failed validation.",
         )
     })?;
-    let declared_repositories = manifest.repositories.iter().map(|repository| {
-        json!({
-            "full_name": repository.full_name,
-            "default_branch": repository.default_branch,
-            "component_count": repository.components.len()
+    let declared_repositories = manifest
+        .repositories
+        .iter()
+        .map(|repository| {
+            json!({
+                "full_name": repository.full_name,
+                "default_branch": repository.default_branch,
+                "component_count": repository.components.len()
+            })
         })
-    }).collect::<Vec<_>>();
+        .collect::<Vec<_>>();
 
     let components = sqlx::query_scalar::<_, SqlJson<Value>>(
         "SELECT COALESCE(
@@ -453,18 +456,15 @@ async fn analyze_component_impact(
         ));
     }
 
-    let plan = components::calculate_impact(
-        &manifest,
-        &input.repository_full_name,
-        &input.changed_paths,
-    )
-    .map_err(|_| {
-        auth::error(
-            StatusCode::BAD_REQUEST,
-            "invalid_impact_request",
-            "The repository or changed paths are invalid for component impact analysis.",
-        )
-    })?;
+    let plan =
+        components::calculate_impact(&manifest, &input.repository_full_name, &input.changed_paths)
+            .map_err(|_| {
+                auth::error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_impact_request",
+                    "The repository or changed paths are invalid for component impact analysis.",
+                )
+            })?;
 
     Ok(Json(plan))
 }

@@ -5,8 +5,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
-use reqwest::{redirect::Policy, Client};
+use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
+use reqwest::{Client, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -244,7 +244,9 @@ pub async fn fetch_installation_repositories(
             .map_err(|_| "GitHub repository-inventory request failed".to_owned())?;
 
         if !response.status().is_success() {
-            return Err("GitHub did not allow the installation repository inventory request".to_owned());
+            return Err(
+                "GitHub did not allow the installation repository inventory request".to_owned(),
+            );
         }
 
         let payload = response
@@ -253,7 +255,10 @@ pub async fn fetch_installation_repositories(
             .map_err(|_| "GitHub returned an invalid repository-inventory response".to_owned())?;
         let count = payload.repositories.len();
         if !inventory_within_limit(repositories.len(), count) {
-            return Err("GitHub installation exceeds the 5,000-repository inventory safety limit".to_owned());
+            return Err(
+                "GitHub installation exceeds the 5,000-repository inventory safety limit"
+                    .to_owned(),
+            );
         }
 
         for repository in &payload.repositories {
@@ -262,7 +267,9 @@ pub async fn fetch_installation_repositories(
                 || repository.full_name.len() > 255
                 || repository.full_name.chars().any(char::is_control)
             {
-                return Err("GitHub returned repository metadata outside the accepted format".to_owned());
+                return Err(
+                    "GitHub returned repository metadata outside the accepted format".to_owned(),
+                );
             }
         }
 
@@ -277,14 +284,17 @@ pub async fn fetch_installation_repositories(
 
 #[cfg(test)]
 mod tests {
-    use super::{inventory_within_limit, nonempty, MAX_PAGES, MAX_REPOSITORIES, PAGE_SIZE};
+    use super::{MAX_PAGES, MAX_REPOSITORIES, PAGE_SIZE, inventory_within_limit, nonempty};
 
     #[test]
     fn blank_optional_configuration_is_treated_as_unconfigured() {
         assert_eq!(nonempty(None), None);
         assert_eq!(nonempty(Some(String::new())), None);
         assert_eq!(nonempty(Some("   ".to_owned())), None);
-        assert_eq!(nonempty(Some("  12345  ".to_owned())), Some("12345".to_owned()));
+        assert_eq!(
+            nonempty(Some("  12345  ".to_owned())),
+            Some("12345".to_owned())
+        );
     }
 
     #[test]

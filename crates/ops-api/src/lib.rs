@@ -10,15 +10,15 @@ mod runners;
 pub use github::GitHubAppConfig;
 
 use axum::{
+    Json, Router,
     extract::{DefaultBodyLimit, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::get,
-    Json, Router,
 };
 use serde::Deserialize;
-use serde_json::{json, Value};
-use sqlx::{types::Json as SqlJson, PgPool};
+use serde_json::{Value, json};
+use sqlx::{PgPool, types::Json as SqlJson};
 use tower_http::{set_header::SetResponseHeaderLayer, trace::TraceLayer};
 
 #[derive(Clone)]
@@ -48,7 +48,11 @@ pub fn app_with_github(
         .merge(component_api::routes())
         .merge(jobs::routes())
         .merge(runners::routes())
-        .with_state(AppState { pool, bootstrap_token, github_app })
+        .with_state(AppState {
+            pool,
+            bootstrap_token,
+            github_app,
+        })
         .layer(DefaultBodyLimit::max(65_536))
         .layer(SetResponseHeaderLayer::if_not_present(
             axum::http::header::CACHE_CONTROL,
@@ -101,24 +105,52 @@ async fn system_overview(
     headers: HeaderMap,
 ) -> auth::ApiResult<Json<Value>> {
     let _viewer = auth::authenticate(&headers, &state.pool).await?;
-    let hosts = count_rows(&state.pool, "ops_hosts")
-        .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read host inventory."))?;
-    let agents = count_rows(&state.pool, "ops_agents")
-        .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read Agent inventory."))?;
+    let hosts = count_rows(&state.pool, "ops_hosts").await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "inventory_unavailable",
+            "Could not read host inventory.",
+        )
+    })?;
+    let agents = count_rows(&state.pool, "ops_agents").await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "inventory_unavailable",
+            "Could not read Agent inventory.",
+        )
+    })?;
     let repositories = count_rows(&state.pool, "ops_repositories")
         .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read repository inventory."))?;
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "inventory_unavailable",
+                "Could not read repository inventory.",
+            )
+        })?;
     let components = count_rows(&state.pool, "ops_components")
         .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read component inventory."))?;
-    let jobs = count_rows(&state.pool, "ops_jobs")
-        .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read job inventory."))?;
-    let runners = count_rows(&state.pool, "ops_runners")
-        .await
-        .map_err(|_| auth::error(StatusCode::SERVICE_UNAVAILABLE, "inventory_unavailable", "Could not read Runner inventory."))?;
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "inventory_unavailable",
+                "Could not read component inventory.",
+            )
+        })?;
+    let jobs = count_rows(&state.pool, "ops_jobs").await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "inventory_unavailable",
+            "Could not read job inventory.",
+        )
+    })?;
+    let runners = count_rows(&state.pool, "ops_runners").await.map_err(|_| {
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "inventory_unavailable",
+            "Could not read Runner inventory.",
+        )
+    })?;
 
     Ok(Json(json!({
         "mode": "runtime",
@@ -195,7 +227,9 @@ fn inventory_count_statement(table: &str) -> Option<&'static str> {
         "ops_hosts" => Some("SELECT COUNT(*) FROM ops_hosts"),
         "ops_agents" => Some("SELECT COUNT(*) FROM ops_agents WHERE status = 'active'"),
         "ops_repositories" => Some("SELECT COUNT(*) FROM ops_repositories WHERE available = true"),
-        "ops_components" => Some("SELECT COUNT(*) FROM ops_components WHERE catalog_managed = true AND enabled = true"),
+        "ops_components" => Some(
+            "SELECT COUNT(*) FROM ops_components WHERE catalog_managed = true AND enabled = true",
+        ),
         "ops_jobs" => Some("SELECT COUNT(*) FROM ops_jobs"),
         "ops_runners" => Some("SELECT COUNT(*) FROM ops_runners WHERE status = 'active'"),
         _ => None,
@@ -228,7 +262,9 @@ mod tests {
         );
         assert_eq!(
             inventory_count_statement("ops_components"),
-            Some("SELECT COUNT(*) FROM ops_components WHERE catalog_managed = true AND enabled = true")
+            Some(
+                "SELECT COUNT(*) FROM ops_components WHERE catalog_managed = true AND enabled = true"
+            )
         );
         assert_eq!(
             inventory_count_statement("ops_repositories"),
@@ -242,6 +278,9 @@ mod tests {
             inventory_count_statement("ops_runners"),
             Some("SELECT COUNT(*) FROM ops_runners WHERE status = 'active'")
         );
-        assert_eq!(inventory_count_statement("ops_users; DROP TABLE ops_hosts"), None);
+        assert_eq!(
+            inventory_count_statement("ops_users; DROP TABLE ops_hosts"),
+            None
+        );
     }
 }

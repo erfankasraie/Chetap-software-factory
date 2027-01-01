@@ -1,24 +1,18 @@
 use axum::{
+    Json, Router,
     body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post},
-    Json, Router,
 };
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
-use serde_json::{json, Value};
-use sqlx::{
-    types::Json as SqlJson,
-    Postgres, Transaction,
-};
+use serde_json::{Value, json};
+use sqlx::{Postgres, Transaction, types::Json as SqlJson};
 use uuid::Uuid;
 
-use crate::{
-    auth,
-    AppState,
-};
+use crate::{AppState, auth};
 
 const MAX_RUNNER_REQUEST_BYTES: usize = 65_536;
 const LEASE_SECONDS: i64 = 90;
@@ -86,7 +80,10 @@ struct RunnerContext {
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/runners", get(list_runners))
-        .route("/api/v1/runners/enrollment-tokens", post(create_enrollment_token))
+        .route(
+            "/api/v1/runners/enrollment-tokens",
+            post(create_enrollment_token),
+        )
         .route("/api/v1/runners/enroll", post(enroll_runner))
         .route("/api/v1/runners/{runner_id}/revoke", post(revoke_runner))
         .route("/api/v1/runners/heartbeat", post(runner_heartbeat))
@@ -110,16 +107,22 @@ fn next_runner_state(requested: &str, has_active_attempt: bool) -> &'static str 
 fn valid_profiles(profiles: &[String]) -> bool {
     !profiles.is_empty()
         && profiles.len() <= 2
-        && profiles.iter().all(|profile| matches!(profile.as_str(), "quick" | "full"))
-        && profiles.iter().collect::<std::collections::HashSet<_>>().len() == profiles.len()
+        && profiles
+            .iter()
+            .all(|profile| matches!(profile.as_str(), "quick" | "full"))
+        && profiles
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            == profiles.len()
 }
 
 fn valid_runner_name(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 120
-        && value.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
-        })
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
         && !value.starts_with('.')
 }
 
@@ -130,9 +133,9 @@ fn valid_lease_token(value: &str) -> bool {
 fn valid_failure_code(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 80
-        && value.bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'
-        })
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 fn signing_message(runner_id: Uuid, sequence: i64, body: &[u8]) -> Vec<u8> {
@@ -248,7 +251,10 @@ async fn verify_signed_request(
             )
         })?;
 
-    Ok(SignedRunnerRequest { runner_id, sequence })
+    Ok(SignedRunnerRequest {
+        runner_id,
+        sequence,
+    })
 }
 
 async fn advance_runner_sequence(
@@ -266,13 +272,15 @@ async fn advance_runner_sequence(
     .fetch_optional(&mut **tx)
     .await
     .map(|row| {
-        row.map(|(host_id, name, allowed_profiles, max_parallel_jobs, runner_state)| RunnerContext {
-            host_id,
-            name,
-            allowed_profiles,
-            max_parallel_jobs,
-            runner_state,
-        })
+        row.map(
+            |(host_id, name, allowed_profiles, max_parallel_jobs, runner_state)| RunnerContext {
+                host_id,
+                name,
+                allowed_profiles,
+                max_parallel_jobs,
+                runner_state,
+            },
+        )
     })
     .map_err(|_| {
         auth::error(
@@ -456,13 +464,15 @@ async fn enroll_runner(
             "Runner enrollment token is invalid, expired, or already used.",
         ));
     }
-    let public_key = STANDARD.decode(input.public_key_base64.trim()).map_err(|_| {
-        auth::error(
-            StatusCode::BAD_REQUEST,
-            "invalid_runner_public_key",
-            "Runner public key must be valid Base64.",
-        )
-    })?;
+    let public_key = STANDARD
+        .decode(input.public_key_base64.trim())
+        .map_err(|_| {
+            auth::error(
+                StatusCode::BAD_REQUEST,
+                "invalid_runner_public_key",
+                "Runner public key must be valid Base64.",
+            )
+        })?;
     let key_bytes: [u8; 32] = public_key.as_slice().try_into().map_err(|_| {
         auth::error(
             StatusCode::BAD_REQUEST,
@@ -680,11 +690,19 @@ async fn revoke_runner(
     let actor = auth::authenticate(&headers, &state.pool).await?;
     auth::require_any_role(&actor, &["owner", "admin", "operator"])?;
     let runner_id = Uuid::parse_str(&runner_id).map_err(|_| {
-        auth::error(StatusCode::BAD_REQUEST, "invalid_runner_id", "Runner identifier is invalid.")
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_runner_id",
+            "Runner identifier is invalid.",
+        )
     })?;
 
     let mut tx = state.pool.begin().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The database is unavailable.",
+        )
     })?;
     let runner = sqlx::query_as::<_, (Uuid, String, String)>(
         "UPDATE ops_runners
@@ -696,10 +714,18 @@ async fn revoke_runner(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_revoke_failed", "Could not revoke Runner identity.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "runner_revoke_failed",
+            "Could not revoke Runner identity.",
+        )
     })?
     .ok_or_else(|| {
-        auth::error(StatusCode::NOT_FOUND, "runner_not_found", "Runner does not exist or is already revoked.")
+        auth::error(
+            StatusCode::NOT_FOUND,
+            "runner_not_found",
+            "Runner does not exist or is already revoked.",
+        )
     })?;
 
     let active_attempts = sqlx::query_as::<_, (Uuid, Uuid, i32, i16, bool)>(
@@ -714,7 +740,11 @@ async fn revoke_runner(
     .fetch_all(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_attempts_revoke_failed", "Could not inspect Runner attempts during revocation.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "runner_attempts_revoke_failed",
+            "Could not inspect Runner attempts during revocation.",
+        )
     })?;
 
     for (attempt_id, job_id, attempt_number, max_attempts, cancel_requested) in active_attempts {
@@ -729,7 +759,11 @@ async fn revoke_runner(
         .execute(&mut *tx)
         .await
         .map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_attempt_revoke_failed", "Could not close an attempt owned by the revoked Runner.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "runner_attempt_revoke_failed",
+                "Could not close an attempt owned by the revoked Runner.",
+            )
         })?;
 
         let (job_status, should_retry) = if cancel_requested {
@@ -787,11 +821,19 @@ async fn revoke_runner(
     .execute(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "audit_write_failed", "Could not record Runner revocation.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "audit_write_failed",
+            "Could not record Runner revocation.",
+        )
     })?;
 
     tx.commit().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit Runner revocation.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "transaction_failed",
+            "Could not commit Runner revocation.",
+        )
     })?;
     Ok(Json(json!({ "id": runner_id, "status": runner.2 })))
 }
@@ -803,14 +845,26 @@ async fn runner_heartbeat(
 ) -> auth::ApiResult<Json<Value>> {
     let identity = verify_signed_request(&state, &headers, &body).await?;
     let request: HeartbeatRequest = serde_json::from_slice(&body).map_err(|_| {
-        auth::error(StatusCode::BAD_REQUEST, "invalid_runner_heartbeat", "Runner heartbeat JSON is invalid.")
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_runner_heartbeat",
+            "Runner heartbeat JSON is invalid.",
+        )
     })?;
     if !matches!(request.state.as_str(), "ready" | "busy" | "draining") {
-        return Err(auth::error(StatusCode::BAD_REQUEST, "invalid_runner_state", "Runner state must be ready, busy, or draining."));
+        return Err(auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_runner_state",
+            "Runner state must be ready, busy, or draining.",
+        ));
     }
 
     let mut tx = state.pool.begin().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The database is unavailable.",
+        )
     })?;
     let runner = advance_runner_sequence(&mut tx, &identity).await?;
     let has_active_attempt = sqlx::query_scalar::<_, bool>(
@@ -823,7 +877,11 @@ async fn runner_heartbeat(
     .fetch_one(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_attempts_unavailable", "Could not inspect Runner active attempts.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "runner_attempts_unavailable",
+            "Could not inspect Runner active attempts.",
+        )
     })?;
     let runner_state = next_runner_state(&request.state, has_active_attempt);
     sqlx::query("UPDATE ops_runners SET runner_state = $2 WHERE id = $1")
@@ -832,10 +890,18 @@ async fn runner_heartbeat(
         .execute(&mut *tx)
         .await
         .map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_heartbeat_failed", "Could not persist Runner heartbeat.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "runner_heartbeat_failed",
+                "Could not persist Runner heartbeat.",
+            )
         })?;
     tx.commit().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit Runner heartbeat.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "transaction_failed",
+            "Could not commit Runner heartbeat.",
+        )
     })?;
 
     Ok(Json(json!({
@@ -847,9 +913,7 @@ async fn runner_heartbeat(
     })))
 }
 
-async fn reap_expired_attempts(
-    tx: &mut Transaction<'_, Postgres>,
-) -> auth::ApiResult<usize> {
+async fn reap_expired_attempts(tx: &mut Transaction<'_, Postgres>) -> auth::ApiResult<usize> {
     let expired = sqlx::query_as::<_, (Uuid, Uuid, i32, i16, bool)>(
         "SELECT attempt.id, attempt.job_id, attempt.attempt_number, job.max_attempts,
                 (job.cancel_requested_at IS NOT NULL)
@@ -865,7 +929,11 @@ async fn reap_expired_attempts(
     .fetch_all(&mut **tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "lease_reaper_failed", "Could not inspect expired Runner leases.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "lease_reaper_failed",
+            "Could not inspect expired Runner leases.",
+        )
     })?;
 
     for (attempt_id, job_id, attempt_number, max_attempts, cancel_requested) in &expired {
@@ -880,7 +948,11 @@ async fn reap_expired_attempts(
         .execute(&mut **tx)
         .await
         .map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "lease_reap_failed", "Could not expire a stale Runner attempt.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "lease_reap_failed",
+                "Could not expire a stale Runner attempt.",
+            )
         })?;
 
         let (status, should_retry) = if *cancel_requested {
@@ -908,7 +980,7 @@ async fn reap_expired_attempts(
         .map_err(|_| {
             auth::error(StatusCode::SERVICE_UNAVAILABLE, "lease_reap_job_failed", "Could not update a Job after its Runner lease expired.")
         })?;
-                sqlx::query(
+        sqlx::query(
             "INSERT INTO ops_audit_events (
                 actor_type, action, target_type, target_id, outcome, metadata
              )
@@ -921,7 +993,11 @@ async fn reap_expired_attempts(
         .execute(&mut **tx)
         .await
         .map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "lease_reap_audit_failed", "Could not record the expired lease.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "lease_reap_audit_failed",
+                "Could not record the expired lease.",
+            )
         })?;
     }
 
@@ -935,18 +1011,30 @@ async fn claim_job(
 ) -> auth::ApiResult<Json<Value>> {
     let identity = verify_signed_request(&state, &headers, &body).await?;
     let _: ClaimRequest = serde_json::from_slice(&body).map_err(|_| {
-        auth::error(StatusCode::BAD_REQUEST, "invalid_runner_claim", "Runner claim body must be an empty JSON object.")
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_runner_claim",
+            "Runner claim body must be an empty JSON object.",
+        )
     })?;
 
     let mut tx = state.pool.begin().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The database is unavailable.",
+        )
     })?;
     let runner = advance_runner_sequence(&mut tx, &identity).await?;
     let reaped_attempts = reap_expired_attempts(&mut tx).await?;
 
     if runner.runner_state == "draining" {
         tx.commit().await.map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit draining Runner poll.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "transaction_failed",
+                "Could not commit draining Runner poll.",
+            )
         })?;
         return Ok(Json(json!({
             "runner_id": identity.runner_id,
@@ -959,7 +1047,11 @@ async fn claim_job(
 
     if runner.max_parallel_jobs < 1 || runner.allowed_profiles.is_empty() {
         tx.commit().await.map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit Runner poll.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "transaction_failed",
+                "Could not commit Runner poll.",
+            )
         })?;
         return Ok(Json(json!({
             "runner_id": identity.runner_id,
@@ -978,12 +1070,20 @@ async fn claim_job(
     .fetch_one(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_capacity_unavailable", "Could not inspect active Runner attempts.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "runner_capacity_unavailable",
+            "Could not inspect active Runner attempts.",
+        )
     })?;
 
     if active_attempts >= i64::from(runner.max_parallel_jobs) || runner.name.is_empty() {
         tx.commit().await.map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit Runner poll.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "transaction_failed",
+                "Could not commit Runner poll.",
+            )
         })?;
         return Ok(Json(json!({
             "runner_id": identity.runner_id,
@@ -1026,15 +1126,23 @@ async fn claim_job(
              SET runner_state = CASE WHEN $2 > 0 THEN 'busy' ELSE 'ready' END
              WHERE id = $1",
         )
-            .bind(identity.runner_id)
-            .bind(active_attempts)
-            .execute(&mut *tx)
-            .await
-            .map_err(|_| {
-                auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_state_update_failed", "Could not update Runner readiness.")
-            })?;
+        .bind(identity.runner_id)
+        .bind(active_attempts)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "runner_state_update_failed",
+                "Could not update Runner readiness.",
+            )
+        })?;
         tx.commit().await.map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit empty Runner claim.")
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "transaction_failed",
+                "Could not commit empty Runner claim.",
+            )
         })?;
         return Ok(Json(json!({
             "runner_id": identity.runner_id,
@@ -1053,7 +1161,11 @@ async fn claim_job(
     .fetch_one(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "attempt_sequence_failed", "Could not allocate a Job attempt number.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "attempt_sequence_failed",
+            "Could not allocate a Job attempt number.",
+        )
     })?;
 
     let lease_token = auth::new_secret();
@@ -1075,7 +1187,11 @@ async fn claim_job(
     .fetch_one(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::CONFLICT, "job_attempt_conflict", "Another Runner already claimed this Job.")
+        auth::error(
+            StatusCode::CONFLICT,
+            "job_attempt_conflict",
+            "Another Runner already claimed this Job.",
+        )
     })?;
 
     sqlx::query(
@@ -1087,18 +1203,24 @@ async fn claim_job(
     .execute(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_claim_update_failed", "Could not transition the Job to running.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_claim_update_failed",
+            "Could not transition the Job to running.",
+        )
     })?;
 
-    sqlx::query(
-        "UPDATE ops_runners SET runner_state = 'busy' WHERE id = $1",
-    )
-    .bind(identity.runner_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_state_update_failed", "Could not update Runner state.")
-    })?;
+    sqlx::query("UPDATE ops_runners SET runner_state = 'busy' WHERE id = $1")
+        .bind(identity.runner_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| {
+            auth::error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "runner_state_update_failed",
+                "Could not update Runner state.",
+            )
+        })?;
 
     sqlx::query(
         "INSERT INTO ops_audit_events (
@@ -1114,11 +1236,19 @@ async fn claim_job(
     .execute(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "job_claim_audit_failed", "Could not record Job claim.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "job_claim_audit_failed",
+            "Could not record Job claim.",
+        )
     })?;
 
     tx.commit().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit Job claim.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "transaction_failed",
+            "Could not commit Job claim.",
+        )
     })?;
 
     let request = &payload.0;
@@ -1155,17 +1285,33 @@ async fn renew_lease(
 ) -> auth::ApiResult<Json<Value>> {
     let identity = verify_signed_request(&state, &headers, &body).await?;
     let request: LeaseRequest = serde_json::from_slice(&body).map_err(|_| {
-        auth::error(StatusCode::BAD_REQUEST, "invalid_lease_request", "Runner lease-renewal JSON is invalid.")
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_lease_request",
+            "Runner lease-renewal JSON is invalid.",
+        )
     })?;
     let attempt_id = Uuid::parse_str(&request.attempt_id).map_err(|_| {
-        auth::error(StatusCode::BAD_REQUEST, "invalid_attempt_id", "Job attempt identifier is invalid.")
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_attempt_id",
+            "Job attempt identifier is invalid.",
+        )
     })?;
     if !valid_lease_token(&request.lease_token) {
-        return Err(auth::error(StatusCode::BAD_REQUEST, "invalid_lease_token", "Lease token is invalid."));
+        return Err(auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_lease_token",
+            "Lease token is invalid.",
+        ));
     }
 
     let mut tx = state.pool.begin().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The database is unavailable.",
+        )
     })?;
     advance_runner_sequence(&mut tx, &identity).await?;
 
@@ -1189,14 +1335,26 @@ async fn renew_lease(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "lease_renew_failed", "Could not renew Runner lease.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "lease_renew_failed",
+            "Could not renew Runner lease.",
+        )
     })?
     .ok_or_else(|| {
-        auth::error(StatusCode::CONFLICT, "lease_not_owned_or_expired", "Lease is expired, revoked, or does not belong to this Runner.")
+        auth::error(
+            StatusCode::CONFLICT,
+            "lease_not_owned_or_expired",
+            "Lease is expired, revoked, or does not belong to this Runner.",
+        )
     })?;
 
     tx.commit().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit lease renewal.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "transaction_failed",
+            "Could not commit lease renewal.",
+        )
     })?;
     Ok(Json(json!({
         "status": "renewed",
@@ -1214,19 +1372,35 @@ async fn complete_job(
 ) -> auth::ApiResult<Json<Value>> {
     let identity = verify_signed_request(&state, &headers, &body).await?;
     let request: CompletionRequest = serde_json::from_slice(&body).map_err(|_| {
-        auth::error(StatusCode::BAD_REQUEST, "invalid_completion_request", "Runner completion JSON is invalid.")
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_completion_request",
+            "Runner completion JSON is invalid.",
+        )
     })?;
     let attempt_id = Uuid::parse_str(&request.attempt_id).map_err(|_| {
-        auth::error(StatusCode::BAD_REQUEST, "invalid_attempt_id", "Job attempt identifier is invalid.")
+        auth::error(
+            StatusCode::BAD_REQUEST,
+            "invalid_attempt_id",
+            "Job attempt identifier is invalid.",
+        )
     })?;
     if !valid_lease_token(&request.lease_token)
-        || !matches!(request.outcome.as_str(), "succeeded" | "failed" | "cancelled")
-        || request.summary.as_ref().is_some_and(|summary| {
-            summary.len() > 500 || summary.chars().any(char::is_control)
-        })
-        || request.failure_code.as_ref().is_some_and(|code| !valid_failure_code(code))
+        || !matches!(
+            request.outcome.as_str(),
+            "succeeded" | "failed" | "cancelled"
+        )
+        || request
+            .summary
+            .as_ref()
+            .is_some_and(|summary| summary.len() > 500 || summary.chars().any(char::is_control))
+        || request
+            .failure_code
+            .as_ref()
+            .is_some_and(|code| !valid_failure_code(code))
         || (request.outcome == "succeeded" && request.exit_code != Some(0))
-        || (request.outcome == "failed" && (request.exit_code.is_none_or(|code| code == 0) || request.failure_code.is_none()))
+        || (request.outcome == "failed"
+            && (request.exit_code.is_none_or(|code| code == 0) || request.failure_code.is_none()))
     {
         return Err(auth::error(
             StatusCode::BAD_REQUEST,
@@ -1236,7 +1410,11 @@ async fn complete_job(
     }
 
     let mut tx = state.pool.begin().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The database is unavailable.",
+        )
     })?;
     advance_runner_sequence(&mut tx, &identity).await?;
 
@@ -1254,10 +1432,18 @@ async fn complete_job(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "attempt_read_failed", "Could not validate active Job attempt.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "attempt_read_failed",
+            "Could not validate active Job attempt.",
+        )
     })?
     .ok_or_else(|| {
-        auth::error(StatusCode::CONFLICT, "attempt_not_active", "Job attempt is no longer active or its lease has expired.")
+        auth::error(
+            StatusCode::CONFLICT,
+            "attempt_not_active",
+            "Job attempt is no longer active or its lease has expired.",
+        )
     })?;
 
     if current.1 != identity.runner_id || current.5 != auth::digest(&request.lease_token) {
@@ -1268,7 +1454,11 @@ async fn complete_job(
         ));
     }
 
-    let outcome = if current.4 { "cancelled" } else { request.outcome.as_str() };
+    let outcome = if current.4 {
+        "cancelled"
+    } else {
+        request.outcome.as_str()
+    };
     let failure_code = if outcome == "failed" {
         request.failure_code.as_deref()
     } else {
@@ -1296,7 +1486,11 @@ async fn complete_job(
     .execute(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "attempt_completion_failed", "Could not persist Runner attempt result.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "attempt_completion_failed",
+            "Could not persist Runner attempt result.",
+        )
     })?;
 
     let (job_status, retry_scheduled) = match outcome {
@@ -1341,7 +1535,11 @@ async fn complete_job(
     .execute(&mut *tx)
     .await
     .map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_state_update_failed", "Could not update Runner state after completion.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "runner_state_update_failed",
+            "Could not update Runner state after completion.",
+        )
     })?;
 
     sqlx::query(
@@ -1364,7 +1562,11 @@ async fn complete_job(
     })?;
 
     tx.commit().await.map_err(|_| {
-        auth::error(StatusCode::SERVICE_UNAVAILABLE, "transaction_failed", "Could not commit Runner completion.")
+        auth::error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "transaction_failed",
+            "Could not commit Runner completion.",
+        )
     })?;
     Ok(Json(json!({
         "job_id": current.0,
@@ -1377,7 +1579,10 @@ async fn complete_job(
 
 #[cfg(test)]
 mod tests {
-    use super::{next_runner_state, signing_message, valid_failure_code, valid_lease_token, valid_profiles, valid_runner_name};
+    use super::{
+        next_runner_state, signing_message, valid_failure_code, valid_lease_token, valid_profiles,
+        valid_runner_name,
+    };
     use ed25519_dalek::{Signer, SigningKey};
     use uuid::Uuid;
 
@@ -1388,10 +1593,29 @@ mod tests {
         let body = br#"{"state":"ready"}"#;
         let message = signing_message(runner_id, 1, body);
         let signature = key.sign(&message);
-        assert!(key.verifying_key().verify_strict(&message, &signature).is_ok());
-        assert!(key.verifying_key().verify_strict(&signing_message(runner_id, 2, body), &signature).is_err());
-        assert!(key.verifying_key().verify_strict(&signing_message(Uuid::from_u128(8), 1, body), &signature).is_err());
-        assert!(key.verifying_key().verify_strict(&signing_message(runner_id, 1, br#"{"state":"busy"}"#), &signature).is_err());
+        assert!(
+            key.verifying_key()
+                .verify_strict(&message, &signature)
+                .is_ok()
+        );
+        assert!(
+            key.verifying_key()
+                .verify_strict(&signing_message(runner_id, 2, body), &signature)
+                .is_err()
+        );
+        assert!(
+            key.verifying_key()
+                .verify_strict(&signing_message(Uuid::from_u128(8), 1, body), &signature)
+                .is_err()
+        );
+        assert!(
+            key.verifying_key()
+                .verify_strict(
+                    &signing_message(runner_id, 1, br#"{"state":"busy"}"#),
+                    &signature
+                )
+                .is_err()
+        );
     }
 
     #[test]

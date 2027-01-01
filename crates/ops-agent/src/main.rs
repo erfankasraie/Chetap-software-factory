@@ -11,13 +11,13 @@ use std::{
     time::Duration,
 };
 
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use fs2::FileExt;
 use rand_core::OsRng;
-use reqwest::{redirect::Policy, Client, StatusCode, Url};
+use reqwest::{Client, StatusCode, Url, redirect::Policy};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::time::sleep;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -93,8 +93,15 @@ fn other_io_error(message: impl Into<String>) -> IoError {
 }
 
 fn ensure_only_options(options: &HashMap<String, String>, allowed: &[&str]) -> AgentResult<()> {
-    if let Some(option) = options.keys().find(|option| !allowed.contains(&option.as_str())) {
-        return Err(io_error(ErrorKind::InvalidInput, format!("Unsupported option: {option}")).into());
+    if let Some(option) = options
+        .keys()
+        .find(|option| !allowed.contains(&option.as_str()))
+    {
+        return Err(io_error(
+            ErrorKind::InvalidInput,
+            format!("Unsupported option: {option}"),
+        )
+        .into());
     }
     Ok(())
 }
@@ -107,10 +114,18 @@ fn parse_options(args: &[String]) -> AgentResult<HashMap<String, String>> {
     let mut options = HashMap::new();
     for pair in args.chunks_exact(2) {
         if !pair[0].starts_with("--") || pair[0].len() <= 2 {
-            return Err(io_error(ErrorKind::InvalidInput, format!("Invalid option: {}", pair[0])).into());
+            return Err(io_error(
+                ErrorKind::InvalidInput,
+                format!("Invalid option: {}", pair[0]),
+            )
+            .into());
         }
         if options.insert(pair[0].clone(), pair[1].clone()).is_some() {
-            return Err(io_error(ErrorKind::InvalidInput, format!("Duplicate option: {}", pair[0])).into());
+            return Err(io_error(
+                ErrorKind::InvalidInput,
+                format!("Duplicate option: {}", pair[0]),
+            )
+            .into());
         }
     }
 
@@ -122,7 +137,13 @@ fn required_option(options: &HashMap<String, String>, key: &str) -> AgentResult<
         .get(key)
         .filter(|value| !value.trim().is_empty())
         .cloned()
-        .ok_or_else(|| io_error(ErrorKind::InvalidInput, format!("Missing required option {key}.")).into())
+        .ok_or_else(|| {
+            io_error(
+                ErrorKind::InvalidInput,
+                format!("Missing required option {key}."),
+            )
+            .into()
+        })
 }
 
 fn default_state_dir() -> PathBuf {
@@ -152,7 +173,11 @@ fn configured_state_dir(options: &HashMap<String, String>) -> AgentResult<PathBu
 
 fn ensure_state_dir(path: &Path) -> AgentResult<()> {
     if path.as_os_str().is_empty() {
-        return Err(io_error(ErrorKind::InvalidInput, "Agent state path must not be empty.").into());
+        return Err(io_error(
+            ErrorKind::InvalidInput,
+            "Agent state path must not be empty.",
+        )
+        .into());
     }
 
     let existing = match fs::symlink_metadata(path) {
@@ -218,7 +243,11 @@ fn ensure_state_dir(path: &Path) -> AgentResult<()> {
 fn validate_private_file(path: &Path) -> AgentResult<()> {
     let metadata = fs::symlink_metadata(path)?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(io_error(ErrorKind::PermissionDenied, "Agent secret/state file must be a regular file, not a symlink.").into());
+        return Err(io_error(
+            ErrorKind::PermissionDenied,
+            "Agent secret/state file must be a regular file, not a symlink.",
+        )
+        .into());
     }
 
     #[cfg(unix)]
@@ -227,7 +256,10 @@ fn validate_private_file(path: &Path) -> AgentResult<()> {
         if metadata.permissions().mode() & 0o7777 != 0o600 {
             return Err(io_error(
                 ErrorKind::PermissionDenied,
-                format!("{} must have exactly owner-only permissions (0600).", path.display()),
+                format!(
+                    "{} must have exactly owner-only permissions (0600).",
+                    path.display()
+                ),
             )
             .into());
         }
@@ -295,10 +327,12 @@ fn read_or_create_signing_key(state_dir: &Path) -> AgentResult<SigningKey> {
         validate_private_file(&key_path)?;
         let mut bytes = Zeroizing::new(Vec::new());
         File::open(&key_path)?.read_to_end(&mut bytes)?;
-        let mut seed: [u8; 32] = bytes
-            .as_slice()
-            .try_into()
-            .map_err(|_| io_error(ErrorKind::InvalidData, "Ed25519 private key file must contain exactly 32 bytes."))?;
+        let mut seed: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
+            io_error(
+                ErrorKind::InvalidData,
+                "Ed25519 private key file must contain exactly 32 bytes.",
+            )
+        })?;
         let signing_key = SigningKey::from_bytes(&seed);
         seed.fill(0);
         bytes.fill(0);
@@ -342,7 +376,11 @@ fn read_state(state_dir: &Path) -> AgentResult<AgentState> {
     let bytes = fs::read(path)?;
     let state: AgentState = serde_json::from_slice(&bytes)?;
     if state.schema_version != 1 || state.sequence < 0 {
-        return Err(io_error(ErrorKind::InvalidData, "Unsupported Agent state version or invalid heartbeat sequence.").into());
+        return Err(io_error(
+            ErrorKind::InvalidData,
+            "Unsupported Agent state version or invalid heartbeat sequence.",
+        )
+        .into());
     }
     validate_server_base_url(&state.server_base_url)?;
     Ok(state)
@@ -350,17 +388,32 @@ fn read_state(state_dir: &Path) -> AgentResult<AgentState> {
 
 fn validate_server_base_url(input: &str) -> AgentResult<String> {
     let mut url = Url::parse(input)?;
-    if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
-        return Err(io_error(ErrorKind::InvalidInput, "Server URL must not contain credentials, query parameters, or fragments.").into());
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(io_error(
+            ErrorKind::InvalidInput,
+            "Server URL must not contain credentials, query parameters, or fragments.",
+        )
+        .into());
     }
 
-    let host = url
-        .host_str()
-        .ok_or_else(|| io_error(ErrorKind::InvalidInput, "Server URL must include a hostname."))?;
+    let host = url.host_str().ok_or_else(|| {
+        io_error(
+            ErrorKind::InvalidInput,
+            "Server URL must include a hostname.",
+        )
+    })?;
     let is_loopback = host.eq_ignore_ascii_case("localhost")
         || host
             .parse::<std::net::IpAddr>()
-            .or_else(|_| host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>())
+            .or_else(|_| {
+                host.trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .parse::<std::net::IpAddr>()
+            })
             .map(|address| address.is_loopback())
             .unwrap_or(false);
 
@@ -415,7 +468,9 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
     let host_name = required_option(options, "--host-name")?.trim().to_owned();
     let hostname = required_option(options, "--hostname")?.trim().to_owned();
     let platform = required_option(options, "--platform")?.trim().to_owned();
-    let architecture = required_option(options, "--architecture")?.trim().to_owned();
+    let architecture = required_option(options, "--architecture")?
+        .trim()
+        .to_owned();
     let agent_version = required_option(options, "--version")?.trim().to_owned();
     let state_dir = configured_state_dir(options)?;
 
@@ -429,7 +484,9 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
         if value.is_empty() || value.len() > maximum || value.chars().any(char::is_control) {
             return Err(io_error(
                 ErrorKind::InvalidInput,
-                format!("Invalid {field}: must contain 1 to {maximum} bytes and no control characters."),
+                format!(
+                    "Invalid {field}: must contain 1 to {maximum} bytes and no control characters."
+                ),
             )
             .into());
         }
@@ -443,7 +500,11 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
             ))?,
     );
     if enrollment_token.trim().len() < 32 {
-        return Err(io_error(ErrorKind::InvalidInput, "Enrollment token is unexpectedly short.").into());
+        return Err(io_error(
+            ErrorKind::InvalidInput,
+            "Enrollment token is unexpectedly short.",
+        )
+        .into());
     }
 
     ensure_state_dir(&state_dir)?;
@@ -475,12 +536,19 @@ async fn enroll(options: &HashMap<String, String>) -> AgentResult<()> {
     let status = response.status();
     let response_body = response.text().await.unwrap_or_default();
     if !status.is_success() {
-        return Err(other_io_error(format!("Enrollment failed with HTTP {status}: {response_body}")).into());
+        return Err(other_io_error(format!(
+            "Enrollment failed with HTTP {status}: {response_body}"
+        ))
+        .into());
     }
 
     let enrolled: EnrollResponse = serde_json::from_str(&response_body)?;
     if enrolled.status != "enrolled" {
-        return Err(io_error(ErrorKind::InvalidData, "API returned an unexpected enrollment status.").into());
+        return Err(io_error(
+            ErrorKind::InvalidData,
+            "API returned an unexpected enrollment status.",
+        )
+        .into());
     }
 
     let state = AgentState {
@@ -548,11 +616,14 @@ fn collect_metrics() -> Value {
         metrics.insert("memory".into(), Value::Object(memory));
     }
 
-    metrics.insert("agent".into(), json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "platform": env::consts::OS,
-        "architecture": env::consts::ARCH
-    }));
+    metrics.insert(
+        "agent".into(),
+        json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "platform": env::consts::OS,
+            "architecture": env::consts::ARCH
+        }),
+    );
 
     Value::Object(metrics)
 }
@@ -572,31 +643,35 @@ async fn send_heartbeat(
     state: &mut AgentState,
     signing_key: &SigningKey,
 ) -> Result<(), HeartbeatError> {
-    let next_sequence = state
-        .sequence
-        .checked_add(1)
-        .ok_or_else(|| HeartbeatError::Fatal("Heartbeat sequence is exhausted; operator intervention is required.".into()))?;
+    let next_sequence = state.sequence.checked_add(1).ok_or_else(|| {
+        HeartbeatError::Fatal(
+            "Heartbeat sequence is exhausted; operator intervention is required.".into(),
+        )
+    })?;
 
     // Persist the sequence before sending. A crash can create a harmless gap,
     // but it cannot cause the Agent to reuse an already-sent sequence number.
     state.sequence = next_sequence;
-    write_state_atomic(state_dir, state)
-        .map_err(|error| HeartbeatError::Fatal(format!("Could not persist heartbeat sequence: {error}")))?;
+    write_state_atomic(state_dir, state).map_err(|error| {
+        HeartbeatError::Fatal(format!("Could not persist heartbeat sequence: {error}"))
+    })?;
 
     let payload = HeartbeatPayload {
         sequence: next_sequence,
         agent_version: state.agent_version.clone(),
         metrics: collect_metrics(),
     };
-    let body = serde_json::to_vec(&payload)
-        .map_err(|error| HeartbeatError::Fatal(format!("Could not serialize heartbeat: {error}")))?;
+    let body = serde_json::to_vec(&payload).map_err(|error| {
+        HeartbeatError::Fatal(format!("Could not serialize heartbeat: {error}"))
+    })?;
     let signature = signing_key.sign(&heartbeat_signing_message(state.agent_id, &body));
     let signature_base64 = STANDARD.encode(signature.to_bytes());
 
     let response = client
         .post(
-            endpoint(&state.server_base_url, "api/v1/agents/heartbeat")
-                .map_err(|error| HeartbeatError::Fatal(format!("Invalid heartbeat endpoint: {error}")))?,
+            endpoint(&state.server_base_url, "api/v1/agents/heartbeat").map_err(|error| {
+                HeartbeatError::Fatal(format!("Invalid heartbeat endpoint: {error}"))
+            })?,
         )
         .header("x-ops-agent-id", state.agent_id.to_string())
         .header("x-ops-signature", signature_base64)
@@ -608,7 +683,10 @@ async fn send_heartbeat(
 
     let status = response.status();
     if status.is_success() {
-        println!("Heartbeat accepted: agent={} sequence={}", state.agent_id, next_sequence);
+        println!(
+            "Heartbeat accepted: agent={} sequence={}",
+            state.agent_id, next_sequence
+        );
         return Ok(());
     }
 
@@ -643,9 +721,7 @@ async fn run_agent(state_dir: &Path, interval_seconds: u64) -> AgentResult<()> {
     let interval = Duration::from_secs(interval_seconds);
 
     #[cfg(unix)]
-    let mut terminate = tokio::signal::unix::signal(
-        tokio::signal::unix::SignalKind::terminate(),
-    )?;
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
 
     println!(
         "Host Agent running: agent={} interval={}s; no command-execution capability is enabled.",
@@ -735,7 +811,11 @@ async fn main() -> AgentResult<()> {
         }
         _ => {
             print_usage();
-            Err(io_error(ErrorKind::InvalidInput, format!("Unknown command: {command}")).into())
+            Err(io_error(
+                ErrorKind::InvalidInput,
+                format!("Unknown command: {command}"),
+            )
+            .into())
         }
     }
 }
@@ -760,7 +840,11 @@ mod tests {
         let message = heartbeat_signing_message(agent_id, body);
         assert_eq!(message, expected);
         let signature = key.sign(&message);
-        assert!(key.verifying_key().verify_strict(&expected, &signature).is_ok());
+        assert!(
+            key.verifying_key()
+                .verify_strict(&expected, &signature)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -770,14 +854,22 @@ mod tests {
         let body = br#"{"sequence":8}"#;
         let signature = key.sign(&heartbeat_signing_message(agent_id, body));
 
-        assert!(key.verifying_key().verify_strict(
-            &heartbeat_signing_message(Uuid::from_u128(11), body),
-            &signature
-        ).is_err());
-        assert!(key.verifying_key().verify_strict(
-            &heartbeat_signing_message(agent_id, br#"{"sequence":9}"#),
-            &signature
-        ).is_err());
+        assert!(
+            key.verifying_key()
+                .verify_strict(
+                    &heartbeat_signing_message(Uuid::from_u128(11), body),
+                    &signature
+                )
+                .is_err()
+        );
+        assert!(
+            key.verifying_key()
+                .verify_strict(
+                    &heartbeat_signing_message(agent_id, br#"{"sequence":9}"#),
+                    &signature
+                )
+                .is_err()
+        );
     }
 
     #[test]
@@ -833,7 +925,8 @@ mod tests {
         use super::ensure_state_dir;
         use std::{fs, os::unix::fs::PermissionsExt};
 
-        let directory = std::env::temp_dir().join(format!("chetap-agent-unsafe-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("chetap-agent-unsafe-{}", Uuid::new_v4()));
         fs::create_dir(&directory).expect("create test directory");
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o755))
             .expect("set broad test permissions");
@@ -855,7 +948,8 @@ mod tests {
         use super::{acquire_agent_lock, ensure_state_dir};
         use std::{fs, os::unix::fs::symlink};
 
-        let directory = std::env::temp_dir().join(format!("chetap-agent-dangling-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("chetap-agent-dangling-{}", Uuid::new_v4()));
         ensure_state_dir(&directory).expect("create private state directory");
         let external_target = directory.with_extension("outside-lock-target");
         symlink(&external_target, directory.join("agent.lock"))

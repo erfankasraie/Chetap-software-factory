@@ -7,7 +7,8 @@ GitHub remains the source of truth for source code, branches, and pull requests.
 ## Repository layout
 
 - apps/ops-console — Persian, RTL Next.js operations console.
-- crates/ops-api — Rust API bootstrap.
+- crates/ops-api — Rust API, PostgreSQL persistence, operator auth, and Host Agent trust API.
+- crates/ops-agent — unprivileged Rust Host Agent for one-time enrollment, local Ed25519 identity, and signed heartbeats.
 - docs/PRODUCT-SCOPE.md — product scope and workflows.
 - docs/ARCHITECTURE.md — system architecture and trust boundaries.
 - docs/ROADMAP.md — staged implementation plan.
@@ -71,16 +72,18 @@ cargo run -p chetap-ops-api
 
 The API listens on port 8080 by default. Override it with OPS_API_PORT.
 
+Build the host-side Agent with `cargo build --release -p chetap-ops-agent`. Its enrollment, key-storage, and systemd instructions are in [docs/HOST-AGENT.md](docs/HOST-AGENT.md).
+
 ## Current status
 
 This is the initial foundation, not a production operations system.
 
 - The console currently uses clearly labelled demonstration data.
-- No GitHub App, active Host Agent, runner, Cloudflare account, or production server is connected.
+- The Rust Host Agent binary and restricted systemd unit template are implemented, but no production Host Agent, runner, GitHub App, Cloudflare account, or production server is connected.
 - PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
 - The API has persistence, password-based operator authentication, persistent failed-login throttling, session revocation, initial RBAC enforcement, one-time Host Agent enrollment, signed heartbeat verification, replay protection, and host inventory endpoints.
 - No deploy, merge, rollback, host-shell, arbitrary command execution, or destructive action is exposed by this foundation.
-- The expanded isolated Compose smoke test verifies Owner bootstrap/login, failed-login throttling, RBAC-protected inventory, one-time Agent enrollment, modified-body signature rejection, valid signed heartbeat acceptance, replay rejection, and disabled privileged capabilities.
+- The expanded isolated Compose smoke test builds and runs the Rust Host Agent, verifies owner-only private-key storage, enrollment, signed heartbeat delivery, and also exercises modified-body signature rejection, replay rejection, login throttling, RBAC, and disabled privileged capabilities.
 - npm and Cargo lockfiles are still pending, so dependency resolution is not yet fully reproducible.
 
 Never interpret demo values as live infrastructure state.

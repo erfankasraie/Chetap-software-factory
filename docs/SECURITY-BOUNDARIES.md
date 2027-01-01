@@ -60,4 +60,5 @@
 ## Audit
 Every privileged event records actor/service identity, operation and target, authorization scope and approval reference, preconditions and policy decision, job and correlation IDs, timestamps and result, and redacted diagnostic evidence.
 
-Audit records should be append-only from application workflows and exported to protected retention where available.
+- Audit reads are authenticated and limited to Owner, Admin, and Operator roles. The read API returns a fixed allow-list of event fields and does not expose arbitrary metadata or internal actor IDs.
+- Audit records should be append-only from application workflows and exported to protected retention where available.

@@ -66,7 +66,10 @@ impl LocalStore {
     /// Open or create the local Factory database at the supplied path.
     pub fn open(database_path: impl AsRef<Path>) -> Result<Self, FactoryCoreError> {
         let database_path = database_path.as_ref();
-        if let Some(parent) = database_path.parent().filter(|path| !path.as_os_str().is_empty()) {
+        if let Some(parent) = database_path
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+        {
             std::fs::create_dir_all(parent)?;
         }
 
@@ -247,7 +250,10 @@ mod tests {
 
         assert_eq!(registered, repeated);
         assert_eq!(registered.name, "sample-project");
-        assert_eq!(store.list_projects().expect("list projects"), vec![registered]);
+        assert_eq!(
+            store.list_projects().expect("list projects"),
+            vec![registered]
+        );
         assert_eq!(
             fs::read_to_string(project.join("README.md")).expect("read original file"),
             "# Sample"
@@ -259,13 +265,17 @@ mod tests {
         let temp = tempfile::tempdir().expect("temporary directory");
         let project = temp.path().join("sample-project");
         fs::create_dir_all(project.join(".git")).expect("git marker");
-        let mut store = LocalStore::open(temp.path().join("factory.sqlite3"))
-            .expect("open local store");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
         let registered = store
             .register_project(&project, Some("Sample"))
             .expect("register project");
 
-        assert!(store.unregister_project(&registered.id).expect("unregister"));
+        assert!(
+            store
+                .unregister_project(&registered.id)
+                .expect("unregister")
+        );
         assert!(store.list_projects().expect("list projects").is_empty());
         assert!(project.join(".git").is_dir());
     }
@@ -275,8 +285,8 @@ mod tests {
         let temp = tempfile::tempdir().expect("temporary directory");
         let project = temp.path().join("not-a-repository");
         fs::create_dir_all(&project).expect("project directory");
-        let mut store = LocalStore::open(temp.path().join("factory.sqlite3"))
-            .expect("open local store");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
 
         assert!(matches!(
             store.register_project(&project, None),
@@ -310,10 +320,12 @@ mod tests {
         let projects = store.list_projects().expect("retained projects");
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].id, "project-1");
-        assert!(store
-            .list_provider_connections()
-            .expect("new provider table")
-            .is_empty());
+        assert!(
+            store
+                .list_provider_connections()
+                .expect("new provider table")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -377,8 +389,8 @@ mod tests {
         let temp = tempfile::tempdir().expect("temporary directory");
         let project = temp.path().join("sample-project");
         fs::create_dir_all(project.join(".git")).expect("git marker");
-        let mut store = LocalStore::open(temp.path().join("factory.sqlite3"))
-            .expect("open local store");
+        let mut store =
+            LocalStore::open(temp.path().join("factory.sqlite3")).expect("open local store");
 
         assert!(matches!(
             store.register_project(&project, Some("  ")),

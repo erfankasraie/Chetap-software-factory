@@ -82,6 +82,79 @@ export type OpsGithubIntegration = {
   required_permissions: string[];
 };
 
+export type OpsComponentCommand = {
+  cwd: string;
+  argv: string[];
+  timeout_seconds: number;
+};
+
+export type OpsComponentDefinition = {
+  key: string;
+  name: string;
+  description: string;
+  root_path: string;
+  kind: string;
+  operational_status: string;
+  trigger_paths: string[];
+  depends_on: string[];
+  build: OpsComponentCommand[];
+  profiles: Record<string, OpsComponentCommand[]>;
+  manual_gates: string[];
+};
+
+export type OpsComponent = {
+  id: string;
+  key: string;
+  root_path: string;
+  kind: string;
+  manifest_version: string;
+  manifest: OpsComponentDefinition;
+  repository: string;
+  default_branch: string;
+  repository_available: boolean;
+  dependencies: string[];
+};
+
+export type OpsDeclaredRepository = {
+  full_name: string;
+  default_branch: string;
+  component_count: number;
+};
+
+export type OpsComponentCatalogState = {
+  manifest_version: string;
+  manifest_sha256: string;
+  repository_count: number;
+  component_count: number;
+  synced_at: string;
+};
+
+export type OpsComponentCatalog = {
+  catalog: OpsComponentCatalogState | null;
+  components: OpsComponent[];
+  declared_repositories: OpsDeclaredRepository[];
+};
+
+export type OpsComponentImpact = {
+  repository: string;
+  changed_paths: string[];
+  matched_components: string[];
+  unmatched_paths: string[];
+  conservative_fallback_paths: string[];
+  requires_full_validation: boolean;
+  recommended_profile: "quick" | "full" | string;
+  affected_components: Array<{
+    key: string;
+    name: string;
+    repository: string;
+    kind: string;
+    operational_status: string;
+    recommended_profile: "quick" | "full" | string;
+    manual: boolean;
+  }>;
+  manual_gates: string[];
+};
+
 export type OpsAuditEvent = {
   id: number;
   actor_type: string;
@@ -152,6 +225,12 @@ export async function getOpsAuditEvents(limit = 20): Promise<OpsAuditEvent[] | n
   );
   if (!response || !Array.isArray(response.events)) return null;
   return response.events;
+}
+
+export async function getOpsComponentCatalog(): Promise<OpsComponentCatalog | null> {
+  const catalog = await authenticatedGet<OpsComponentCatalog>("/api/v1/components", true);
+  if (!catalog || !Array.isArray(catalog.components) || !Array.isArray(catalog.declared_repositories)) return null;
+  return catalog;
 }
 
 export async function getOpsRepositories(offset = 0): Promise<OpsRepositoryPage | null> {

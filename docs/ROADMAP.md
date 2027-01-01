@@ -12,12 +12,12 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [ ] Add architecture decision records for persistence, execution, packaging, and remote deployment.
 
 ## Milestone 1 — Local Core Foundation
-- [ ] Introduce a shared Rust Core crate and stable application service interfaces.
-- [ ] Introduce SQLite migrations and a platform-appropriate local data directory.
-- [ ] Add project/repository registration and local Git status discovery.
+- [x] Introduce the initial shared Rust Core crate and project-registry API (broader service interfaces remain in progress).
+- [x] Introduce the first SQLite schema migration and local database path support (OS data-directory integration is in the CLI).
+- [ ] Complete project/repository registration and local Git status discovery.\n- [x] Add initial local Git working-tree registration and list/unregister operations.
 - [ ] Integrate the existing Manifest crate with exact-commit and working-tree validation.
-- [ ] Add a CLI backed by the shared Core.
-- [ ] Provide structured events, logs, cancellation, and operation history.
+- [x] Add an initial CLI backed by the shared Core (project add/list/remove).
+- [ ] Provide structured events, logs, cancellation, and operation history.\n- [ ] Run local formatting, tests, and Clippy for the first Core/CLI slice.
 - [ ] Prove offline project discovery and manifest validation.
 
 ## Milestone 2 — Native Local Execution

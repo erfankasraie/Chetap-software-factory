@@ -14,9 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AppState,
     integrations::{
-        ApiError, api_error,
-        cloudflare::load_cloudflare_tokens,
-        github::load_github_tokens,
+        ApiError, api_error, cloudflare::load_cloudflare_tokens, github::load_github_tokens,
     },
 };
 
@@ -38,7 +36,10 @@ pub(crate) async fn resources_update(
     Json(request): Json<ResourceSelectionRequest>,
 ) -> Result<Json<ResourceSelectionResponse>, (StatusCode, Json<ApiError>)> {
     if request.resources.len() > 500 {
-        return Err(api_error(StatusCode::PAYLOAD_TOO_LARGE, "too_many_resources"));
+        return Err(api_error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_many_resources",
+        ));
     }
     let connection = {
         let store = state.store.lock().await;
@@ -83,9 +84,10 @@ async fn verify_github_resources(
     connection: &chetap_factory_core::ProviderConnection,
     resources: &[ProviderResource],
 ) -> Result<Vec<ProviderCapability>, (StatusCode, Json<ApiError>)> {
-    let client = state.github.as_ref().ok_or_else(|| {
-        api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured")
-    })?;
+    let client = state
+        .github
+        .as_ref()
+        .ok_or_else(|| api_error(StatusCode::SERVICE_UNAVAILABLE, "github_app_not_configured"))?;
     let tokens = load_github_tokens(state, client, connection).await?;
 
     let installations = all_github_installations(client, &tokens.access_token).await?;
@@ -107,7 +109,10 @@ async fn verify_github_resources(
                     .get(&id)
                     .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "installation_not_found"))?;
                 if resource.parent_id.is_some() {
-                    return Err(api_error(StatusCode::BAD_REQUEST, "invalid_resource_parent"));
+                    return Err(api_error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_resource_parent",
+                    ));
                 }
                 append_capabilities(&mut capabilities, installation.granted_capabilities());
             }
@@ -128,23 +133,27 @@ async fn verify_github_resources(
                     .external_id
                     .parse::<u64>()
                     .map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_repository_id"))?;
-                if !all_installation_repositories(
-                    client,
-                    &tokens.access_token,
-                    installation_id,
-                )
-                .await?
-                .iter()
-                .any(|repository| repository.id == repository_id)
+                if !all_installation_repositories(client, &tokens.access_token, installation_id)
+                    .await?
+                    .iter()
+                    .any(|repository| repository.id == repository_id)
                 {
-                    return Err(api_error(StatusCode::NOT_FOUND, "repository_not_in_installation"));
+                    return Err(api_error(
+                        StatusCode::NOT_FOUND,
+                        "repository_not_in_installation",
+                    ));
                 }
                 if !selected_pairs.insert((installation_id, repository_id)) {
                     return Err(api_error(StatusCode::BAD_REQUEST, "duplicate_resource"));
                 }
                 append_capabilities(&mut capabilities, installation.granted_capabilities());
             }
-            _ => return Err(api_error(StatusCode::BAD_REQUEST, "resource_provider_mismatch")),
+            _ => {
+                return Err(api_error(
+                    StatusCode::BAD_REQUEST,
+                    "resource_provider_mismatch",
+                ));
+            }
         }
     }
 
@@ -167,7 +176,10 @@ async fn all_github_installations(
             return Ok(result);
         }
     }
-    Err(api_error(StatusCode::BAD_GATEWAY, "github_pagination_limit"))
+    Err(api_error(
+        StatusCode::BAD_GATEWAY,
+        "github_pagination_limit",
+    ))
 }
 
 async fn all_installation_repositories(
@@ -187,7 +199,10 @@ async fn all_installation_repositories(
             return Ok(result);
         }
     }
-    Err(api_error(StatusCode::BAD_GATEWAY, "github_pagination_limit"))
+    Err(api_error(
+        StatusCode::BAD_GATEWAY,
+        "github_pagination_limit",
+    ))
 }
 
 async fn verify_cloudflare_resources(
@@ -204,8 +219,8 @@ async fn verify_cloudflare_resources(
     let tokens = load_cloudflare_tokens(state, client, connection).await?;
     let allowed =
         chetap_factory_provider_cloudflare::CloudflareOAuthClient::capabilities_for_scopes(
-        &connection.granted_scopes,
-    );
+            &connection.granted_scopes,
+        );
     // Capabilities reflect provider grants, while the selected resource list
     // independently limits which accounts/zones a future operation may target.
     // Keep read capabilities stable when a user saves a partial selection so
@@ -228,8 +243,15 @@ async fn verify_cloudflare_resources(
                     .accounts(&tokens.access_token, 1)
                     .await
                     .map_err(cloudflare_error)?;
-                if !page.items.iter().any(|item| item.id == resource.external_id) {
-                    return Err(api_error(StatusCode::NOT_FOUND, "cloudflare_account_not_found"));
+                if !page
+                    .items
+                    .iter()
+                    .any(|item| item.id == resource.external_id)
+                {
+                    return Err(api_error(
+                        StatusCode::NOT_FOUND,
+                        "cloudflare_account_not_found",
+                    ));
                 }
                 append_capabilities(
                     &mut capabilities,
@@ -248,8 +270,15 @@ async fn verify_cloudflare_resources(
                     .zones(&tokens.access_token, account_id, 1)
                     .await
                     .map_err(cloudflare_error)?;
-                if !page.items.iter().any(|item| item.id == resource.external_id) {
-                    return Err(api_error(StatusCode::NOT_FOUND, "cloudflare_zone_not_in_account"));
+                if !page
+                    .items
+                    .iter()
+                    .any(|item| item.id == resource.external_id)
+                {
+                    return Err(api_error(
+                        StatusCode::NOT_FOUND,
+                        "cloudflare_zone_not_in_account",
+                    ));
                 }
                 append_capabilities(
                     &mut capabilities,
@@ -263,7 +292,12 @@ async fn verify_cloudflare_resources(
                     "resource_discovery_not_implemented",
                 ));
             }
-            _ => return Err(api_error(StatusCode::BAD_REQUEST, "resource_provider_mismatch")),
+            _ => {
+                return Err(api_error(
+                    StatusCode::BAD_REQUEST,
+                    "resource_provider_mismatch",
+                ));
+            }
         }
     }
 
@@ -301,7 +335,10 @@ pub(crate) async fn integration_disconnect(
                 connection.credential_reference(),
             ),
         ) {
-            let token = tokens.refresh_token.as_deref().unwrap_or(&tokens.access_token);
+            let token = tokens
+                .refresh_token
+                .as_deref()
+                .unwrap_or(&tokens.access_token);
             let _ = client.revoke_token(token).await;
         }
     }
@@ -382,4 +419,3 @@ fn cloudflare_error(
         _ => api_error(StatusCode::BAD_GATEWAY, "cloudflare_request_failed"),
     }
 }
-

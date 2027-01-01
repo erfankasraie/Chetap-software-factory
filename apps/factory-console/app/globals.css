@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap");
-
 :root {
   color-scheme: dark;
   --bg: #0c1220;
@@ -214,6 +212,25 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   color: #a8f0c9;
   background: rgba(55,201,138,.12);
 }
+
+.install-hint {
+  display: grid;
+  gap: 7px;
+  margin-top: 14px;
+  padding: 11px 13px;
+  border: 1px solid rgba(242,139,54,.2);
+  border-radius: 11px;
+  color: #c1cbd8;
+  background: rgba(242,139,54,.055);
+  font-size: 10px;
+  line-height: 1.8;
+}
+.install-hint a {
+  color: #ffc18b;
+  text-decoration: none;
+  font-weight: 700;
+}
+.install-hint a:hover { text-decoration: underline; }
 
 .provider-description {
   min-height: 67px;

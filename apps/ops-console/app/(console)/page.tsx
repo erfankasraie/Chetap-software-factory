@@ -5,8 +5,10 @@ import {
   freshnessPresentation,
   getLoadAverage,
   getMemoryUsage,
+  getOpsAuditEvents,
   getOpsHosts,
   getOpsSystem,
+  type OpsAuditEvent,
   type OpsHost,
 } from "@/lib/ops-api";
 
@@ -27,8 +29,41 @@ function HostRow({ host }: { host: OpsHost }) {
   );
 }
 
+function auditTitle(event: OpsAuditEvent): string {
+  switch (event.action) {
+    case "auth.bootstrap": return "حساب Owner اولیه ساخته شد";
+    case "auth.login": return "ورود موفق به کنسول";
+    case "auth.logout": return "خروج از کنسول";
+    case "agent.enrollment_token.create": return "توکن ثبت میزبان صادر شد";
+    case "agent.enroll": return "Host Agent ثبت شد";
+    default: return event.action;
+  }
+}
+
+function auditDetail(event: OpsAuditEvent): string {
+  const target = event.target_id
+    ? event.action === "agent.enroll" ? event.target_id.slice(0, 8) : event.target_id
+    : event.target_type;
+  return `${event.actor_type} · ${event.target_type}: ${target}`;
+}
+
+function AuditRow({ event }: { event: OpsAuditEvent }) {
+  const tone = event.outcome === "success" ? "positive" : "danger";
+  return (
+    <div className="activity-row">
+      <span className={"activity-dot dot-" + tone} />
+      <div><strong>{auditTitle(event)}</strong><small>{auditDetail(event)}</small></div>
+      <time>{formatTimestamp(event.occurred_at)}</time>
+    </div>
+  );
+}
+
 export default async function OverviewPage() {
-  const [system, hosts] = await Promise.all([getOpsSystem(), getOpsHosts()]);
+  const [system, hosts, auditEvents] = await Promise.all([
+    getOpsSystem(),
+    getOpsHosts(),
+    getOpsAuditEvents(12),
+  ]);
   const inventory = system?.inventory;
   const freshHosts = hosts?.filter((host) => host.freshness === "fresh").length ?? 0;
   const telemetryHost = hosts?.find((host) => getMemoryUsage(host) !== null);
@@ -117,8 +152,14 @@ export default async function OverviewPage() {
       </section>
 
       <section className="panel activity-panel">
-        <PanelHeading eyebrow="ردپای عملیاتی" title="فعالیت‌های اخیر" action={<span className="subtle-tag">در انتظار Audit API</span>} />
-        <EmptyState title="رویداد زنده‌ای برای نمایش وجود ندارد" description="رویدادهای Audit در پایگاه داده ثبت می‌شوند؛ endpoint خواندن و فیلترکردن آن‌ها در مرحله بعد اضافه می‌شود." />
+        <PanelHeading eyebrow="ردپای عملیاتی" title="فعالیت‌های اخیر" action={<span className="subtle-tag">Audit · فقط‌خواندنی</span>} />
+        {auditEvents === null ? (
+          <EmptyState title="Audit در دسترس نیست" description="سرویس خواندن رویدادهای عملیاتی پاسخ معتبر نداد." />
+        ) : auditEvents.length === 0 ? (
+          <EmptyState title="هنوز رویدادی ثبت نشده" description="ورودها و عملیات مجاز بعدی به‌صورت زمان‌دار در این بخش ظاهر می‌شوند." />
+        ) : (
+          <div className="activity-list">{auditEvents.map((event) => <AuditRow event={event} key={event.id} />)}</div>
+        )}
       </section>
     </>
   );

@@ -230,6 +230,83 @@ PY
 expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-sync-unconfigured.json" \
   -X POST -H "$auth_header"
 
+# Component catalog is private, then synchronizes the reviewed versioned manifest idempotently.
+expect_status 401 "$api_url/api/v1/components" "$temp_dir/components-unauthenticated.json"
+expect_status 200 "$api_url/api/v1/components" "$temp_dir/components-before-sync.json" -H "$auth_header"
+expect_status 200 "$api_url/api/v1/components/sync" "$temp_dir/components-sync.json" \
+  -X POST -H "$auth_header"
+expect_status 200 "$api_url/api/v1/components" "$temp_dir/components.json" -H "$auth_header"
+python3 - "$temp_dir/components-sync.json" "$temp_dir/components.json" <<'PY'
+import json, sys
+sync = json.load(open(sys.argv[1], encoding="utf-8"))
+catalog = json.load(open(sys.argv[2], encoding="utf-8"))
+assert sync["status"] == "synchronized", sync
+assert sync["repository_count"] == 2, sync
+assert sync["component_count"] == 11, sync
+assert catalog["catalog"]["manifest_version"] == "2027.01.01.1", catalog
+assert catalog["catalog"]["component_count"] == 11, catalog
+components = {item["key"]: item for item in catalog["components"]}
+assert len(components) == 11, components.keys()
+assert components["server-api"]["repository"] == "erfankasraie/Chetap-print-server"
+assert "server-admin-ui" in components["server-api"]["dependencies"]
+assert "server-api" in components["server-customer-portal"]["dependencies"]
+assert components["client-hardware-acceptance"]["manifest"]["kind"] == "manual_acceptance"
+assert components["server-api"]["repository_available"] is False
+PY
+
+api_impact_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["app/api/v1/customer_orders.py"]}'
+expect_status 200 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-api.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$api_impact_payload"
+python3 - "$temp_dir/components-impact-api.json" <<'PY'
+import json, sys
+impact = json.load(open(sys.argv[1], encoding="utf-8"))
+affected = {item["key"] for item in impact["affected_components"]}
+assert impact["requires_full_validation"] is False, impact
+assert impact["recommended_profile"] == "quick", impact
+assert "server-api" in impact["matched_components"], impact
+assert {"server-api", "server-customer-portal", "server-conversion-worker", "server-release-builder", "client-legacy-runtime"}.issubset(affected), affected
+PY
+
+unknown_impact_payload='{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["unmapped-build-config.yml"]}'
+expect_status 200 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-unknown.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$unknown_impact_payload"
+python3 - "$temp_dir/components-impact-unknown.json" <<'PY'
+import json, sys
+impact = json.load(open(sys.argv[1], encoding="utf-8"))
+assert impact["requires_full_validation"] is True, impact
+assert impact["recommended_profile"] == "full", impact
+assert "unmapped-build-config.yml" in impact["unmatched_paths"], impact
+assert "server-api" in {item["key"] for item in impact["affected_components"]}, impact
+PY
+
+hardware_impact_payload='{"repository_full_name":"erfankasraie/Chetap-print-client","changed_paths":["epson_scanner.py"]}'
+expect_status 200 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-hardware.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" --data-binary "$hardware_impact_payload"
+python3 - "$temp_dir/components-impact-hardware.json" <<'PY'
+import json, sys
+impact = json.load(open(sys.argv[1], encoding="utf-8"))
+assert impact["requires_full_validation"] is True, impact
+assert "client-hardware-acceptance" in impact["manual_gates"], impact
+manual = next(item for item in impact["affected_components"] if item["key"] == "client-hardware-acceptance")
+assert manual["manual"] is True, manual
+PY
+
+expect_status 400 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-traversal.json" \
+  -X POST -H 'content-type: application/json' -H "$auth_header" \
+  --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["../secrets.env"]}'
+
+# Synchronizing the same manifest twice must not duplicate repositories, components or edges.
+expect_status 200 "$api_url/api/v1/components/sync" "$temp_dir/components-sync-repeat.json" \
+  -X POST -H "$auth_header"
+expect_status 200 "$api_url/api/v1/components" "$temp_dir/components-repeat.json" -H "$auth_header"
+python3 - "$temp_dir/components-repeat.json" <<'PY'
+import json, sys
+catalog = json.load(open(sys.argv[1], encoding="utf-8"))
+assert catalog["catalog"]["repository_count"] == 2, catalog
+assert catalog["catalog"]["component_count"] == 11, catalog
+assert len(catalog["components"]) == 11, catalog
+PY
+
 # The Console must validate the API session server-side and render the
 # authenticated operator without exposing the Bearer token to client code.
 curl --connect-timeout 2 --max-time 15 --fail --silent \

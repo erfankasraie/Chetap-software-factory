@@ -4,8 +4,7 @@ use axum::{
     http::StatusCode,
 };
 use chetap_factory_core::{
-    CredentialStore, ProviderCapability, ProviderConnectionDraft, ProviderKind,
-    ProviderResource, ProviderResourceKind, ProviderTokenSet,
+    CredentialStore, ProviderConnectionDraft, ProviderKind, ProviderTokenSet,
 };
 use chetap_factory_provider_github::{
     DevicePollOutcome, GitHubAppClient, GitHubProviderError, GitHubRepositoryPage,

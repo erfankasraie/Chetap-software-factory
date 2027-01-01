@@ -269,6 +269,8 @@ key_path = directory / "agent-key.bin"
 state_path = directory / "agent-state.json"
 assert stat.S_IMODE(os.stat(key_path).st_mode) == 0o600
 assert stat.S_IMODE(os.stat(state_path).st_mode) == 0o600
+lock_path = directory / "agent.lock"
+assert stat.S_IMODE(os.stat(lock_path).st_mode) == 0o600
 assert key_path.stat().st_size == 32
 state = json.loads(state_path.read_text(encoding="utf-8"))
 assert state["agent_id"]

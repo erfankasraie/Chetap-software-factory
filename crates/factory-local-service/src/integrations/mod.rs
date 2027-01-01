@@ -6,12 +6,12 @@ mod resources;
 use axum::{
     Json,
     extract::State,
-    http::{header, HeaderValue, StatusCode},
+    http::{HeaderValue, StatusCode, header},
     response::IntoResponse,
 };
 use chetap_factory_core::{
-    LocalStore, ProviderCapability, ProviderConnection, ProviderConnectionStatus,
-    ProviderKind, ProviderResource, ProviderTokenSet,
+    LocalStore, ProviderCapability, ProviderConnection, ProviderConnectionStatus, ProviderKind,
+    ProviderResource, ProviderTokenSet,
 };
 use serde::Serialize;
 
@@ -20,11 +20,11 @@ use crate::AppState;
 pub(crate) use cloudflare::{
     cloudflare_accounts, cloudflare_authorize, cloudflare_callback, cloudflare_zones,
 };
-pub(crate) use github::{
-    github_device_poll, github_device_start, github_installations, github_repositories,
-};
 pub(crate) use execution::{
     PendingExecutionPlan, execution_plan_create, execution_plan_run, projects_list,
+};
+pub(crate) use github::{
+    github_device_poll, github_device_start, github_installations, github_repositories,
 };
 pub(crate) use resources::{integration_disconnect, resources_update};
 
@@ -33,10 +33,7 @@ pub(crate) struct ApiError {
     pub(crate) error: &'static str,
 }
 
-pub(crate) fn api_error(
-    status: StatusCode,
-    error: &'static str,
-) -> (StatusCode, Json<ApiError>) {
+pub(crate) fn api_error(status: StatusCode, error: &'static str) -> (StatusCode, Json<ApiError>) {
     (status, Json(ApiError { error }))
 }
 
@@ -95,9 +92,7 @@ pub(crate) struct SessionBootstrapResponse {
     session_token: String,
 }
 
-pub(crate) async fn session_bootstrap(
-    State(state): State<AppState>,
-) -> impl IntoResponse {
+pub(crate) async fn session_bootstrap(State(state): State<AppState>) -> impl IntoResponse {
     let mut response = Json(SessionBootstrapResponse {
         session_token: (*state.local_session_token).clone(),
     })
@@ -106,10 +101,9 @@ pub(crate) async fn session_bootstrap(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, max-age=0"),
     );
-    response.headers_mut().insert(
-        header::PRAGMA,
-        HeaderValue::from_static("no-cache"),
-    );
+    response
+        .headers_mut()
+        .insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -155,7 +149,10 @@ pub(crate) async fn get_connection(
         return Err(api_error(StatusCode::UNAUTHORIZED, "reconnect_required"));
     }
     if connection.status == ProviderConnectionStatus::PendingVerification {
-        return Err(api_error(StatusCode::CONFLICT, "connection_pending_verification"));
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "connection_pending_verification",
+        ));
     }
     Ok(connection)
 }
@@ -177,8 +174,7 @@ pub(crate) fn preserve_refresh_token(
         refreshed.refresh_token = previous.refresh_token.take();
     }
     if refreshed.refresh_token_expires_at_unix.is_none() {
-        refreshed.refresh_token_expires_at_unix =
-            previous.refresh_token_expires_at_unix;
+        refreshed.refresh_token_expires_at_unix = previous.refresh_token_expires_at_unix;
     }
 }
 
@@ -227,4 +223,3 @@ mod tests {
         assert_eq!(previous.refresh_token.as_deref(), Some("old-refresh"));
     }
 }
-

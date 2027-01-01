@@ -19,6 +19,18 @@ cp "${PWD}/.env" "$env_file" 2>/dev/null || cp .env.example "$env_file"
 
 # Keep this smoke environment deterministic and never inherit live GitHub credentials.
 unset OPS_GITHUB_APP_ID OPS_GITHUB_INSTALLATION_ID OPS_GITHUB_PRIVATE_KEY_PATH OPS_GITHUB_PRIVATE_KEY_FILE || true
+python3 - "$env_file" <<'PY'
+import sys
+path = sys.argv[1]
+blocked = {"OPS_GITHUB_APP_ID", "OPS_GITHUB_INSTALLATION_ID", "OPS_GITHUB_PRIVATE_KEY_PATH", "OPS_GITHUB_PRIVATE_KEY_FILE"}
+with open(path, encoding="utf-8") as handle:
+    lines = handle.readlines()
+with open(path, "w", encoding="utf-8") as handle:
+    for line in lines:
+        key = line.partition("=")[0].strip()
+        if key not in blocked:
+            handle.write(line)
+PY
 cat >> "$env_file" <<'GITHUB_SMOKE_ENV'
 OPS_GITHUB_APP_ID=
 OPS_GITHUB_INSTALLATION_ID=
@@ -202,12 +214,15 @@ auth_header="Authorization: Bearer $access_token"
 expect_status 401 "$api_url/api/v1/repositories" "$temp_dir/repositories-unauthenticated.json"
 expect_status 401 "$api_url/api/v1/integrations/github" "$temp_dir/github-status-unauthenticated.json"
 expect_status 200 "$api_url/api/v1/repositories" "$temp_dir/repositories-empty.json" -H "$auth_header"
+expect_status 200 "$api_url/api/v1/repositories?limit=1000&offset=99999" "$temp_dir/repositories-clamped.json" -H "$auth_header"
 expect_status 200 "$api_url/api/v1/integrations/github" "$temp_dir/github-status.json" -H "$auth_header"
-python3 - "$temp_dir/repositories-empty.json" "$temp_dir/github-status.json" <<'PY'
+python3 - "$temp_dir/repositories-empty.json" "$temp_dir/github-status.json" "$temp_dir/repositories-clamped.json" <<'PY'
 import json, sys
 repositories = json.load(open(sys.argv[1], encoding="utf-8"))["repositories"]
 github = json.load(open(sys.argv[2], encoding="utf-8"))
+clamped = json.load(open(sys.argv[3], encoding="utf-8"))
 assert repositories == [], repositories
+assert clamped["limit"] == 100 and clamped["offset"] == 4900, clamped
 assert github["configured"] is False, github
 assert github["repository_count"] == 0, github
 assert "metadata:read" in github["required_permissions"], github

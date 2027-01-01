@@ -50,8 +50,11 @@ Manifest      Runtime             |
 ## Repository layout
 
 - `apps/desktop` — planned Tauri desktop shell.
-- `apps/ops-console` — existing Next.js console; transition it into the local web console.
-- `crates/factory-core` — planned shared application and domain core.
+- `apps/ops-console` — existing Ops console; transition it into the local web console.
+- `apps/factory-console` — standalone local Integrations Console for GitHub and Cloudflare account linking.
+- `crates/factory-core` — shared Rust domain core, SQLite project/provider registry, PKCE primitives, and OS credential-store abstraction.
+- `crates/factory-local-service` — loopback-only local API for provider connections.
+- `crates/factory-provider-github` and `crates/factory-provider-cloudflare` — separate provider adapters.
 - `crates/factory-cli` — planned CLI.
 - `crates/factory-manifest` — existing safe parser, semantic validator, dependency graph, contract registry, workspace path checks, and canonical digest for repository-owned manifests.
 - `crates/ops-api` — existing Rust API foundation; to be refactored into a loopback local service rather than a mandatory remote control plane.
@@ -60,6 +63,8 @@ Manifest      Runtime             |
 - `docs/ARCHITECTURE.md` — target architecture and trust boundaries.
 - `docs/ROADMAP.md` — implementation milestones.
 - `docs/SECURITY-BOUNDARIES.md` — security requirements.
+- `docs/PROVIDER-CONNECTIONS.md` — accepted integration architecture and credential model.
+- `docs/INTEGRATIONS-DEVELOPER-SETUP.md` — provider app registration and local development setup.
 - `docs/LOCAL-FIRST-FACTORY-ARCHITECTURE.md` — accepted architectural direction and migration decisions.
 
 ## License
@@ -70,7 +75,7 @@ The project is licensed under [Apache License 2.0](LICENSE). Third-party depende
 
 This repository is an evolving foundation. The local-first product direction is now the target architecture; the existing Ops API, console, Host Agent, PostgreSQL, Redis, and Runner protocol are legacy foundation pieces and must not be mistaken for a completed local-first product.
 
-The first implementation milestone is to establish the shared Rust Core, local state, CLI, and native local execution path. Desktop packaging, previews, immutable artifacts, and remote deployment follow as separate milestones.
+The initial Core/CLI slice is now accompanied by provider connection foundations: OS-backed credential storage, SQLite connection metadata, OAuth PKCE/state validation, GitHub App Device Flow, Cloudflare OAuth adapter, a loopback API, and a standalone Integrations Console. Provider registration and end-to-end validation are still pending. Native execution, desktop packaging, previews, immutable artifacts, and remote deployment remain separate milestones.
 
 No production deployment is enabled by this architecture decision. No existing demo state should be interpreted as live infrastructure state.
 
@@ -100,6 +105,10 @@ cargo run -p chetap-factory-cli -- --data-dir /tmp/chetap-factory-dev project ad
 ```
 
 The registry stores metadata only. Removing a registration never deletes or modifies the project directory.
+
+## GitHub and Cloudflare integrations
+
+The standalone local console and API are available as an implementation slice. Follow [docs/INTEGRATIONS-DEVELOPER-SETUP.md](docs/INTEGRATIONS-DEVELOPER-SETUP.md) to register the first-party GitHub App and Cloudflare OAuth client, configure local environment variables, and run both processes. Until the OAuth clients are registered and automated build/test checks pass, treat provider connections as development-only. The local API must remain loopback-only.
 
 ## Development
 

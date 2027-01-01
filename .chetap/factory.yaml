@@ -409,8 +409,21 @@ components:
     depends_on:
       - factory-console
       - factory-local-service
-    build: []
-    tests: {}
+    build:
+      - id: desktop-build
+        tool: node.npm_script
+        inputs:
+          script: build
+          package_manager: npm
+        timeout_seconds: 3600
+    tests:
+      quick:
+        - id: desktop-quick
+          tool: node.npm_script
+          inputs:
+            script: build
+            package_manager: npm
+          timeout_seconds: 3600
     contracts:
       provides: []
       consumes:

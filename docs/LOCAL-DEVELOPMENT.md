@@ -73,9 +73,10 @@ Requirements: Docker Compose, curl, Python 3, OpenSSL, base64, and tail. The scr
 
 - Console, API liveness, PostgreSQL, Redis, and migration-backed readiness.
 - Owner bootstrap is one-time; password login and authenticated identity work.
+- Failed login attempts are reset by a successful login; the sixth unsuccessful attempt in the same 15-minute identity window is throttled with HTTP 429, including a case/whitespace-normalized identifier.
 - Private inventory endpoints reject unauthenticated requests.
 - An authenticated Owner can issue a one-time Agent token.
-- An Ed25519 Agent enrolls, signs a heartbeat, and updates host freshness.
+- An Ed25519 Agent enrolls and signs a heartbeat; a one-byte body change invalidates its signature, and an accepted heartbeat updates host freshness.
 - Replaying the same heartbeat sequence is rejected.
 - Session logout revokes the token.
 - CI, preview, release, rollback, and host-mutation capabilities remain disabled.

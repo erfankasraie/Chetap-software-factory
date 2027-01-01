@@ -18,6 +18,14 @@ cargo run -p chetap-factory-cli -- run <project-id> --component api --profile qu
 
 The project ID comes from `chetap-factory project list`. Available profiles are `build`, `quick`, `full`, `lint`, and `integration`.
 
+## Local Web Console API
+
+The Integrations Console also lists registered local projects and their Manifest components. It requests a server-side plan through `POST /api/v1/execution/plans`; the plan is held only in memory and expires after five minutes. The browser receives the exact executable, argument vector, working directory, timeout, and Manifest digest, but cannot submit a caller-crafted command plan.
+
+The execution button is disabled until the user checks the explicit approval control. The API then consumes the plan once, confirms the project registration and Manifest digest have not changed, and executes it on a blocking worker. Only one native run is admitted at a time. A changed Manifest, deleted/re-registered project, expired plan, or replayed plan is rejected. The response includes bounded stdout/stderr (32 KiB per stream per step); output is returned after a step finishes rather than streamed live.
+
+The local API creates a fresh session secret every time it starts. The Console obtains it via a no-store bootstrap endpoint from an exact allowlisted browser Origin, keeps it in JavaScript memory, and sends it in `x-chetap-session`. The service compares it in constant time; restart invalidates prior sessions. Health and the one-time PKCE-protected Cloudflare callback are the only unauthenticated routes. Keep the listener on IPv4 loopback; do not expose it through a LAN or reverse proxy.
+
 ## Typed tool mapping
 
 | Manifest tool | Native command | Status |
@@ -46,4 +54,4 @@ Native execution runs with the current user's operating-system permissions. It i
 
 Only run profiles from repositories and commits the local user trusts. Do not execute untrusted pull requests or downloaded repositories until a separate isolation tier (for example, a constrained rootless container/VM backend with explicit network, filesystem, CPU, memory, and process limits) is implemented and reviewed.
 
-The executor does not yet persist run history, stream logs into the Web Console, cache artifacts, perform component impact planning, create previews, or deploy releases. Those remain separate milestones.
+The initial API/Console flow returns bounded output after execution, but does not yet stream logs live or persist run history. The executor also does not yet cache artifacts, perform component impact planning, create previews, or deploy releases. Those remain separate milestones.

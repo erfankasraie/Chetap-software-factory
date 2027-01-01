@@ -240,24 +240,68 @@ fn validate_command(component_key: &str, command: &CommandSpec) -> Result<(), St
         return Err(format!("Component '{}' contains an unsafe command definition.", component_key));
     }
 
-    let executable = command.argv.first().map(String::as_str).unwrap_or_default();
-    let allowed = matches!(executable, "cargo" | "docker" | "npm" | "node" | "python3" | "ruff" | "bash");
-    if !allowed {
-        return Err(format!("Component '{}' uses a command outside the approved executable allow-list.", component_key));
-    }
+    let argv = command.argv.iter().map(String::as_str).collect::<Vec<_>>();
+    let allowed = match argv.as_slice() {
+        ["docker", "build", "--file", dockerfile, "--tag", image_tag, context] => {
+            safe_relative_path(dockerfile)
+                && safe_relative_path(context)
+                && image_tag.ends_with(":ci")
+                && image_tag.len() <= 160
+                && image_tag
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_' | b'.' | b'/' | b':'))
+        }
+        ["cargo", "build", "--locked", "--all-targets"]
+        | ["cargo", "test", "--locked", "--all-targets"]
+        | ["cargo", "test", "--locked", "--workspace"]
+        | ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"] => true,
+        ["cargo", operation, "--locked", "-p", package] => {
+            matches!(*operation, "build" | "test")
+                && valid_package_name(package)
+        }
+        ["npm", "ci", "--no-audit", "--no-fund"]
+        | ["npm", "run", "admin:build"]
+        | ["npm", "run", "typecheck"]
+        | ["npm", "run", "build"] => true,
+        ["python3", "-m", "pytest", rest @ ..] => valid_pytest_arguments(rest),
+        ["ruff", "check", "app", "tests"] => true,
+        ["node", "--test"] => true,
+        ["bash", "scripts/run-local-tests.sh"] => true,
+        _ => false,
+    };
 
-    match executable {
-        "node" if command.argv.get(1).map(String::as_str) != Some("--test") || command.argv.len() != 2 => {
-            Err(format!("Component '{}' may only invoke Node's built-in test runner.", component_key))
-        }
-        "docker" if command.argv.get(1).map(String::as_str) != Some("build") => {
-            Err(format!("Component '{}' may only declare Docker image builds.", component_key))
-        }
-        "bash" if command.argv.len() != 2 || command.argv[1] != "scripts/run-local-tests.sh" => {
-            Err(format!("Component '{}' may only invoke the reviewed local test script through Bash.", component_key))
-        }
-        _ => Ok(()),
+    if !allowed {
+        return Err(format!(
+            "Component '{}' uses a command outside the reviewed command grammar.",
+            component_key
+        ));
     }
+    Ok(())
+}
+
+fn valid_package_name(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 100
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+}
+
+fn valid_pytest_arguments(arguments: &[&str]) -> bool {
+    let mut has_test_target = false;
+    for argument in arguments {
+        if matches!(*argument, "-q" | "-ra") {
+            continue;
+        }
+        if !safe_relative_path(argument)
+            || !(argument.starts_with("tests/")
+                || argument.starts_with("release-builder/tests/"))
+        {
+            return false;
+        }
+        has_test_target = true;
+    }
+    has_test_target
 }
 
 fn valid_key(value: &str) -> bool {

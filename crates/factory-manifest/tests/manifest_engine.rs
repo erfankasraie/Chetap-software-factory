@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 use chetap_factory_manifest::{
@@ -265,6 +266,7 @@ fn contract_registry_requires_exact_unique_provider_versions() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn workspace_validator_rejects_symlink_escape() {
     let temporary = tempfile::tempdir().expect("temporary directory");

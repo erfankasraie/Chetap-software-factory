@@ -8,6 +8,8 @@ COPY manifests/ ./manifests/
 COPY crates/ops-api/Cargo.toml ./crates/ops-api/Cargo.toml
 COPY crates/ops-api/src ./crates/ops-api/src
 COPY crates/ops-api/migrations ./crates/ops-api/migrations
+COPY crates/factory-manifest/Cargo.toml ./crates/factory-manifest/Cargo.toml
+COPY crates/factory-manifest/src ./crates/factory-manifest/src
 COPY crates/ops-agent/Cargo.toml ./crates/ops-agent/Cargo.toml
 COPY crates/ops-agent/src ./crates/ops-agent/src
 COPY crates/ops-deployer/Cargo.toml ./crates/ops-deployer/Cargo.toml

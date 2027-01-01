@@ -322,9 +322,19 @@ pub(crate) async fn load_github_tokens(
     client: &GitHubAppClient,
     connection: &chetap_factory_core::ProviderConnection,
 ) -> Result<ProviderTokenSet, (StatusCode, Json<ApiError>)> {
+    // Serialize token refresh and reload the active credential reference. This
+    // prevents concurrent requests from rotating the same one-time refresh token.
+    let _refresh_guard = state.provider_refresh_lock.lock().await;
+    let latest_connection = {
+        let store = state.store.lock().await;
+        store
+            .get_provider_connection(&latest_connection.id)
+            .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store_error"))?
+            .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "connection_not_found"))?
+    };
     let mut tokens = ProviderTokenSet::restore(
         state.credential_store.as_ref(),
-        connection.credential_reference(),
+        latest_connection.credential_reference(),
     )
     .map_err(|_| api_error(StatusCode::UNAUTHORIZED, "credential_unavailable"))?;
 

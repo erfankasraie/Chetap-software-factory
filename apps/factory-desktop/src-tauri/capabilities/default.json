@@ -2,14 +2,20 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop-main",
   "description": "Allow the main Factory window to open only GitHub and Cloudflare OAuth pages in the system browser.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://github.com/*" },
-        { "url": "https://dash.cloudflare.com/*" }
+        {
+          "url": "https://github.com/**"
+        },
+        {
+          "url": "https://dash.cloudflare.com/**"
+        }
       ]
     }
   ]

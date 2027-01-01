@@ -104,7 +104,11 @@ The user's computer is the default control and execution environment. No hosted 
 - Database migrations and stateful data recovery are separate from application rollback.
 
 ### Integrations
-- GitHub: repository metadata, branches, pull requests, comments, and optional checks.
+- Provide a first-party Settings → Integrations panel with separate GitHub and Cloudflare connection cards, account identity, permission/resource summary, connection test, reconnect, and disconnect.
+- GitHub: connect through the Chetap GitHub App Device Flow, then explicitly select installations and repositories. Support repository metadata, branches, pull requests, comments, and optional checks according to granted App permissions.
+- Cloudflare: connect through the Chetap public OAuth client using Authorization Code with PKCE; select accounts/zones/projects after consent. Until the product OAuth client is registered and public, offer a clearly marked advanced fallback for a narrowly scoped API token.
+- Store provider credentials in the OS credential manager; keep only opaque references and non-secret metadata in SQLite.
+- Provider connection never implies permission to publish code, alter DNS, deploy, or expose a preview. Each consequential remote write is separately reviewed and confirmed.
 - Cloudflare: Workers, Pages, DNS, Tunnel, and Access where explicitly configured.
 - Docker/Podman: optional container build and runtime.
 - SSH: remote deployment.

@@ -282,6 +282,8 @@ fn parse_allowed_origins(port: u16) -> HashSet<String> {
     origins.insert("http://127.0.0.1:43820".to_owned());
     origins.insert("http://localhost:43820".to_owned());
     origins.insert("tauri://localhost".to_owned());
+    // Tauri v2 uses this exact production origin for Windows WebView2.
+    origins.insert("http://tauri.localhost".to_owned());
     origins
 }
 

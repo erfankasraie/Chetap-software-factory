@@ -366,7 +366,7 @@ export async function createRunnerEnrollmentTokenAction(formData: FormData): Pro
     httpOnly: true,
     sameSite: "strict",
     secure: process.env.OPS_COOKIE_SECURE === "true",
-    path: "/",
+    path: "/runners",
     maxAge: 900,
   });
   redirect("/runners?request=token-created");
@@ -374,7 +374,13 @@ export async function createRunnerEnrollmentTokenAction(formData: FormData): Pro
 
 export async function clearRunnerEnrollmentTokenAction(): Promise<void> {
   const store = await cookies();
-  store.delete(OPS_RUNNER_ENROLLMENT_COOKIE);
+  store.set(OPS_RUNNER_ENROLLMENT_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.OPS_COOKIE_SECURE === "true",
+    path: "/runners",
+    maxAge: 0,
+  });
   redirect("/runners");
 }
 

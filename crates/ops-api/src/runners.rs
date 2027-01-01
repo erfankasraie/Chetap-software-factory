@@ -95,6 +95,18 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/v1/runners/complete", post(complete_job))
 }
 
+fn next_runner_state(requested: &str, has_active_attempt: bool) -> &'static str {
+    if requested == "draining" {
+        "draining"
+    } else if has_active_attempt {
+        "busy"
+    } else if requested == "busy" {
+        "busy"
+    } else {
+        "ready"
+    }
+}
+
 fn valid_profiles(profiles: &[String]) -> bool {
     !profiles.is_empty()
         && profiles.len() <= 2
@@ -620,12 +632,24 @@ async fn list_runners(
             'host_id', runner.host_id,
             'host_name', host.name,
             'status', runner.status,
-            'runner_state', runner.runner_state,
+            'runner_state', CASE
+                WHEN runner.runner_state = 'draining' THEN 'draining'
+                WHEN runner.status = 'revoked' THEN runner.runner_state
+                WHEN (
+                    SELECT COUNT(*) FROM ops_job_attempts attempt
+                    WHERE attempt.runner_id = runner.id
+                      AND attempt.status = 'running'
+                      AND attempt.lease_expires_at > now()
+                ) > 0 THEN 'busy'
+                ELSE 'ready'
+            END,
             'allowed_profiles', to_json(runner.allowed_profiles),
             'max_parallel_jobs', runner.max_parallel_jobs,
             'active_attempts', (
                 SELECT COUNT(*) FROM ops_job_attempts attempt
-                WHERE attempt.runner_id = runner.id AND attempt.status = 'running'
+                WHERE attempt.runner_id = runner.id
+                  AND attempt.status = 'running'
+                  AND attempt.lease_expires_at > now()
             ),
             'last_seen_at', runner.last_seen_at,
             'last_sequence', runner.last_sequence,
@@ -789,22 +813,22 @@ async fn runner_heartbeat(
         auth::error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable", "The database is unavailable.")
     })?;
     let runner = advance_runner_sequence(&mut tx, &identity).await?;
-    sqlx::query(
-        "UPDATE ops_runners
-         SET runner_state = CASE
-            WHEN runner_state = 'draining' THEN 'draining'
-            WHEN EXISTS (
-                SELECT 1 FROM ops_job_attempts attempt
-                WHERE attempt.runner_id = $1
-                  AND attempt.status = 'running'
-                  AND attempt.lease_expires_at > now()
-            ) THEN 'busy'
-            ELSE $2
-         END
-         WHERE id = $1",
+    let has_active_attempt = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+            SELECT 1 FROM ops_job_attempts
+            WHERE runner_id = $1 AND status = 'running' AND lease_expires_at > now()
+        )",
     )
+    .bind(identity.runner_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|_| {
+        auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_attempts_unavailable", "Could not inspect Runner active attempts.")
+    })?;
+    let runner_state = next_runner_state(&request.state, has_active_attempt);
+    sqlx::query("UPDATE ops_runners SET runner_state = $2 WHERE id = $1")
         .bind(identity.runner_id)
-        .bind(&request.state)
+        .bind(runner_state)
         .execute(&mut *tx)
         .await
         .map_err(|_| {
@@ -819,15 +843,15 @@ async fn runner_heartbeat(
         "runner_id": identity.runner_id,
         "host_id": runner.host_id,
         "sequence": identity.sequence,
-        "runner_state": request.state
+        "runner_state": runner_state
     })))
 }
 
 async fn reap_expired_attempts(
     tx: &mut Transaction<'_, Postgres>,
 ) -> auth::ApiResult<usize> {
-    let expired = sqlx::query_as::<_, (Uuid, Uuid, Uuid, i32, i16, bool)>(
-        "SELECT attempt.id, attempt.job_id, attempt.runner_id, attempt.attempt_number, job.max_attempts,
+    let expired = sqlx::query_as::<_, (Uuid, Uuid, i32, i16, bool)>(
+        "SELECT attempt.id, attempt.job_id, attempt.attempt_number, job.max_attempts,
                 (job.cancel_requested_at IS NOT NULL)
          FROM ops_job_attempts attempt
          JOIN ops_jobs job ON job.id = attempt.job_id
@@ -844,7 +868,7 @@ async fn reap_expired_attempts(
         auth::error(StatusCode::SERVICE_UNAVAILABLE, "lease_reaper_failed", "Could not inspect expired Runner leases.")
     })?;
 
-    for (attempt_id, job_id, runner_id, attempt_number, max_attempts, cancel_requested) in &expired {
+    for (attempt_id, job_id, attempt_number, max_attempts, cancel_requested) in &expired {
         sqlx::query(
             "UPDATE ops_job_attempts
              SET status = 'expired', finished_at = now(), failure_code = 'lease_expired',
@@ -883,25 +907,6 @@ async fn reap_expired_attempts(
         .await
         .map_err(|_| {
             auth::error(StatusCode::SERVICE_UNAVAILABLE, "lease_reap_job_failed", "Could not update a Job after its Runner lease expired.")
-        })?;
-        sqlx::query(
-            "UPDATE ops_runners
-             SET runner_state = CASE
-                WHEN runner_state = 'draining' THEN 'draining'
-                WHEN status = 'active' AND (
-                    SELECT COUNT(*) FROM ops_job_attempts
-                    WHERE runner_id = $1 AND status = 'running'
-                      AND lease_expires_at > now()
-                ) > 0 THEN 'busy'
-                ELSE 'ready'
-             END
-             WHERE id = $1 AND status = 'active'",
-        )
-        .bind(runner_id)
-        .execute(&mut **tx)
-        .await
-        .map_err(|_| {
-            auth::error(StatusCode::SERVICE_UNAVAILABLE, "runner_state_reap_failed", "Could not update Runner state after lease expiry.")
         })?;
                 sqlx::query(
             "INSERT INTO ops_audit_events (
@@ -1372,7 +1377,7 @@ async fn complete_job(
 
 #[cfg(test)]
 mod tests {
-    use super::{signing_message, valid_failure_code, valid_lease_token, valid_profiles, valid_runner_name};
+    use super::{next_runner_state, signing_message, valid_failure_code, valid_lease_token, valid_profiles, valid_runner_name};
     use ed25519_dalek::{Signer, SigningKey};
     use uuid::Uuid;
 
@@ -1387,6 +1392,14 @@ mod tests {
         assert!(key.verifying_key().verify_strict(&signing_message(runner_id, 2, body), &signature).is_err());
         assert!(key.verifying_key().verify_strict(&signing_message(Uuid::from_u128(8), 1, body), &signature).is_err());
         assert!(key.verifying_key().verify_strict(&signing_message(runner_id, 1, br#"{"state":"busy"}"#), &signature).is_err());
+    }
+
+    #[test]
+    fn drain_request_takes_precedence_over_active_work() {
+        assert_eq!(next_runner_state("draining", true), "draining");
+        assert_eq!(next_runner_state("ready", true), "busy");
+        assert_eq!(next_runner_state("ready", false), "ready");
+        assert_eq!(next_runner_state("busy", false), "busy");
     }
 
     #[test]

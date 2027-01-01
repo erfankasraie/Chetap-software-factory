@@ -6,7 +6,7 @@
 - [x] Bootstrap the Rust API and isolated Compose topology.
 - [x] Validate the real local Compose smoke test on redlab.
 - [x] Run the latest login-throttling + Rust Host Agent Compose smoke test on redlab (user-reported success, 2027-01-01).
-- [ ] Run the manual hosted quality workflow for the exact branch head.
+- [ ] Run the pull_request-triggered hosted quality workflow for the exact post-review branch head.
 - [ ] Commit and review npm and Cargo lockfiles.
 
 ## Milestone 1 — persistence, identity and host inventory
@@ -19,8 +19,8 @@
 - [x] Expose a role-gated, read-only Audit API and render allow-listed recent events in the authenticated Console.
 - [x] Implement the initial Rust Host Agent binary with HTTPS-only remote enrollment, local Ed25519 key storage, signed heartbeat delivery, and no remote-command capability.
 - [x] Run the expanded GitHub-inventory + Host Agent Compose smoke test on redlab (user-reported success before Component Catalog expansion, 2027-01-01).
-- [ ] Run the Component Catalog + GitHub-inventory + Host Agent expanded smoke test on redlab for the current branch head.
-- [ ] Run the manual hosted quality workflow for the exact branch head.
+- [x] User-reported successful isolated Compose smoke test for Component Catalog + Job lifecycle + Runner enrollment/Claim/Lease/revoke on redlab (2027-01-01; before final review hardening).
+- [ ] Run the pull_request-triggered hosted quality workflow for the exact post-review branch head.
 - [x] Implement optional GitHub App authentication, bounded read-only installation repository sync, PostgreSQL inventory reconciliation, Audit event, and authenticated Console inventory page.
 - [ ] Install/configure the GitHub App with Metadata: Read-only and validate a real installation sync.
 
@@ -29,7 +29,7 @@
 - [x] Add conservative changed-path impact analysis, downstream dependency expansion, Full fallback for unknown paths, and explicit manual hardware gates.
 - [x] Define declarative Quick/Full profiles and reviewed build targets without enabling execution.
 - [x] Persist commit-pinned validation requests with idempotency, requester-scoped visibility, cancellation, bounded retries, Audit events, and attempt/lease schema.
-- [x] Add independent Ed25519 Runner identities, single-use enrollment, signed replay-protected heartbeats, atomic Job claim, per-Runner capacity limits, lease renewal/completion, lease expiry recovery, revocation, and audit. (Protocol/API only; no Runner process or command execution.)
+- [x] Add independent Ed25519 Runner identities, single-use enrollment, signed replay-protected heartbeats, atomic Job claim, per-Runner capacity limits, drain-aware state, lease renewal/completion, deadlock-safe expiry recovery, revocation, and audit. (Protocol/API only; no Runner process or command execution.)
 - [ ] Implement and provision the Runner process with CPU, memory, storage, and network quotas; run it without host Docker socket or privileged host access.
 - [ ] Enforce Quick/Full/Integration test profiles on isolated runners.
 - [ ] GitHub Check Runs and commit-pinned result reporting.

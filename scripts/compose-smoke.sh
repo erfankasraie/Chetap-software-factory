@@ -721,6 +721,33 @@ assert detail["job"]["retry_count"] == 1, detail
 assert detail["attempts"][0]["status"] == "expired", detail
 assert detail["attempts"][0]["failure_code"] == "lease_expired", detail
 PY
+expect_status 200 "$api_url/api/v1/runners" "$temp_dir/runners-after-expiry.json" -H "$auth_header"
+python3 - "$temp_dir/runners-after-expiry.json" "$runner_id" <<'PY'
+import json, sys
+items = json.load(open(sys.argv[1], encoding="utf-8"))["runners"]
+runner = next(item for item in items if item["id"] == sys.argv[2])
+assert runner["runner_state"] == "ready", runner
+assert runner["active_attempts"] == 0, runner
+PY
+
+printf '%s' '{"state":"draining"}' > "$temp_dir/runner-draining.json"
+runner_signed_request 200 "/api/v1/runners/heartbeat" "$temp_dir/runner-draining-response.json" \
+  9 "$temp_dir/runner-draining.json" ""
+expect_status 200 "$api_url/api/v1/runners" "$temp_dir/runners-draining.json" -H "$auth_header"
+python3 - "$temp_dir/runners-draining.json" "$runner_id" <<'PY'
+import json, sys
+items = json.load(open(sys.argv[1], encoding="utf-8"))["runners"]
+runner = next(item for item in items if item["id"] == sys.argv[2])
+assert runner["runner_state"] == "draining", runner
+PY
+runner_signed_request 200 "/api/v1/runners/claim" "$temp_dir/runner-draining-claim.json" \
+  10 "$temp_dir/runner-claim.json" ""
+python3 - "$temp_dir/runner-draining-claim.json" <<'PY'
+import json, sys
+claim = json.load(open(sys.argv[1], encoding="utf-8"))
+assert claim["job"] is None, claim
+assert claim["reason"] == "runner_draining", claim
+PY
 printf '{"attempt_id":"%s","lease_token":"%s"}' "$expiry_attempt_id" "$expiry_lease_token" > "$temp_dir/runner-expired-renew.json"
 runner_signed_request 409 "/api/v1/runners/lease/renew" "$temp_dir/runner-expired-renew-response.json" \
   9 "$temp_dir/runner-expired-renew.json" ""
@@ -728,14 +755,14 @@ runner_signed_request 409 "/api/v1/runners/lease/renew" "$temp_dir/runner-expire
 expect_status 200 "$api_url/api/v1/runners/$runner_id/revoke" "$temp_dir/runner-revoke.json" \
   -X POST -H "$auth_header"
 runner_signed_request 401 "/api/v1/runners/heartbeat" "$temp_dir/runner-revoked-heartbeat.json" \
-  9 "$temp_dir/runner-heartbeat.json" ""
+  11 "$temp_dir/runner-heartbeat.json" ""
 expect_status 200 "$api_url/api/v1/runners" "$temp_dir/runners.json" -H "$auth_header"
 python3 - "$temp_dir/runners.json" "$runner_id" <<'PY'
 import json, sys
 runners = json.load(open(sys.argv[1], encoding="utf-8"))["runners"]
 runner = next(item for item in runners if item["id"] == sys.argv[2])
 assert runner["status"] == "revoked", runner
-assert runner["last_sequence"] == 8, runner
+assert runner["last_sequence"] == 10, runner
 assert runner["last_seen_at"], runner
 assert "public_key" not in runner, runner
 PY

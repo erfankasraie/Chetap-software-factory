@@ -48,7 +48,7 @@ export default async function RunnersPage({ searchParams }: PageProps) {
   const canOperate = Boolean(user?.roles.some((role) =>
     ["owner", "admin", "operator"].includes(role)
   ));
-  const token = cookieStore.get("chetap_ops_runner_enrollment")?.value ?? null;
+  const token = canOperate ? cookieStore.get("chetap_ops_runner_enrollment")?.value ?? null : null;
   const message = requestMessage(query.request);
   const eligibleHosts = (hosts ?? []).filter((host) =>
     host.status === "online" && host.freshness === "fresh"

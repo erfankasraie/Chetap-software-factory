@@ -54,7 +54,7 @@ Signed body:
 {"state":"ready"}
 ```
 
-Allowed states are `ready`, `busy` and `draining`. Heartbeats update the Runner sequence and last-seen timestamp. A draining Runner does not receive new claims.
+Allowed states are `ready`, `busy` and `draining`. Heartbeats update the Runner sequence and last-seen timestamp. A `draining` heartbeat stops new claims even while attempts are active; a later explicit `ready` heartbeat resumes claiming after active leases are accounted for.
 
 ## Claim and lease
 

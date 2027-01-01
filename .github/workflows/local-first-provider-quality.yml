@@ -116,6 +116,9 @@ jobs:
       - name: Run Tauri desktop Clippy
         run: cargo clippy --manifest-path apps/factory-desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
 
+      - name: Build Debian desktop bundle
+        run: npm --prefix apps/factory-desktop run build -- --bundles deb
+
   console:
     name: Factory Integrations Console
     runs-on: ubuntu-latest

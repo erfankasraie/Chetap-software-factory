@@ -31,6 +31,7 @@ use integrations::{
     cloudflare_accounts, cloudflare_authorize, cloudflare_callback, cloudflare_zones,
     github_device_poll, github_device_start, github_installations, github_repositories,
     integrations_list, resources_update, integration_disconnect,
+    execution_plan_create, execution_plan_run, projects_list, PendingExecutionPlan,
 };
 
 #[derive(Clone)]
@@ -46,6 +47,9 @@ pub(crate) struct AppState {
         Arc<Mutex<std::collections::HashMap<String, PendingGitHubDeviceFlow>>>,
     pub(crate) pending_cloudflare:
         Arc<Mutex<std::collections::HashMap<String, PendingCloudflareAuthorization>>>,
+    pub(crate) pending_execution_plans:
+        Arc<Mutex<std::collections::HashMap<String, PendingExecutionPlan>>>,
+    pub(crate) execution_lock: Arc<Mutex<()>>,
 }
 
 pub(crate) struct PendingCloudflareAuthorization {
@@ -122,6 +126,8 @@ pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
         cloudflare,
         pending_github: Arc::new(Mutex::new(std::collections::HashMap::new())),
         pending_cloudflare: Arc::new(Mutex::new(std::collections::HashMap::new())),
+        pending_execution_plans: Arc::new(Mutex::new(std::collections::HashMap::new())),
+        execution_lock: Arc::new(Mutex::new(())),
     };
 
     let guard_config = GuardConfig {
@@ -152,6 +158,12 @@ pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
             get(integrations::session_bootstrap),
         )
         .route("/api/v1/integrations", get(integrations_list))
+        .route("/api/v1/projects", get(projects_list))
+        .route("/api/v1/execution/plans", post(execution_plan_create))
+        .route(
+            "/api/v1/execution/plans/{plan_id}/execute",
+            post(execution_plan_run),
+        )
         .route(
             "/api/v1/integrations/github/device/start",
             post(github_device_start),

@@ -75,7 +75,7 @@ The API listens on port 8080 by default. Override it with OPS_API_PORT.
 This is the initial foundation, not a production operations system.
 
 - The console currently uses clearly labelled demonstration data.
-- No GitHub App, host agent, runner, database connection, Cloudflare account, or production server is connected.
+- No GitHub App, active Host Agent, runner, Cloudflare account, or production server is connected.
 - PostgreSQL is consumed by the API for schema migration, readiness, and initial inventory counts; Redis is provisioned but not yet consumed.
 - The API has persistence foundations for identity, sessions, hosts, agents, repositories, components, jobs, attempts, and audit events. Operator authentication and agent enrolment are the next implementation steps.
 - No deploy, merge, rollback, host-shell, or destructive action is exposed by this foundation.

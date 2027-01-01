@@ -95,9 +95,7 @@ impl CloudflareOAuthClient {
 
     /// Map the exact scope identifiers returned by Cloudflare consent to
     /// Factory capabilities. Unknown scopes never enable a capability.
-    pub fn capabilities_for_scopes(
-        scopes: &[String],
-    ) -> Vec<ProviderCapability> {
+    pub fn capabilities_for_scopes(scopes: &[String]) -> Vec<ProviderCapability> {
         let mut capabilities = Vec::new();
         for scope in scopes {
             let capability = match scope.as_str() {
@@ -127,8 +125,7 @@ impl CloudflareOAuthClient {
         let mut unique = HashSet::new();
         for scope in requested_scopes {
             let protocol_scope = scope == "openid";
-            if (!protocol_scope && !self.available_scopes.contains(scope))
-                || !unique.insert(scope)
+            if (!protocol_scope && !self.available_scopes.contains(scope)) || !unique.insert(scope)
             {
                 return Err(CloudflareProviderError::UnsupportedScope);
             }
@@ -222,10 +219,7 @@ impl CloudflareOAuthClient {
 
     /// Remote revocation is best-effort; always remove the local keychain entry
     /// even when this operation fails.
-    pub async fn revoke_token(
-        &self,
-        token: &str,
-    ) -> Result<(), CloudflareProviderError> {
+    pub async fn revoke_token(&self, token: &str) -> Result<(), CloudflareProviderError> {
         if token.is_empty() {
             return Err(CloudflareProviderError::InvalidResponse);
         }
@@ -233,10 +227,7 @@ impl CloudflareOAuthClient {
             .http
             .post(REVOCATION_ENDPOINT)
             .header(header::ACCEPT, "application/json")
-            .form(&[
-                ("client_id", self.client_id.as_str()),
-                ("token", token),
-            ])
+            .form(&[("client_id", self.client_id.as_str()), ("token", token)])
             .send()
             .await
             .map_err(|_| CloudflareProviderError::Transport)?;
@@ -441,9 +432,9 @@ impl CloudflareTokenResponse {
         let expires_at_unix = self
             .expires_in
             .and_then(|seconds| now_unix.checked_add(seconds.min(i64::MAX as u64) as i64));
-        let refresh_token_expires_at_unix = self.refresh_token_expires_in.and_then(|seconds| {
-            now_unix.checked_add(seconds.min(i64::MAX as u64) as i64)
-        });
+        let refresh_token_expires_at_unix = self
+            .refresh_token_expires_in
+            .and_then(|seconds| now_unix.checked_add(seconds.min(i64::MAX as u64) as i64));
         Ok(ProviderTokenSet {
             access_token: std::mem::take(&mut self.access_token),
             refresh_token: self.refresh_token.take(),
@@ -568,22 +559,20 @@ struct CloudflareResultInfo {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CloudflareOAuthClient, CloudflareProviderError, validate_loopback_redirect_uri,
-    };
+    use super::{CloudflareOAuthClient, CloudflareProviderError, validate_loopback_redirect_uri};
     use chetap_factory_core::OAuthTransaction;
     use std::collections::HashMap;
 
     #[test]
     fn accepts_registered_loopback_redirect_uri_only() {
-        assert!(validate_loopback_redirect_uri(
-            "http://127.0.0.1:43821/oauth/cloudflare/callback"
-        )
-        .is_ok());
-        assert!(validate_loopback_redirect_uri(
-            "http://localhost:43821/oauth/cloudflare/callback"
-        )
-        .is_ok());
+        assert!(
+            validate_loopback_redirect_uri("http://127.0.0.1:43821/oauth/cloudflare/callback")
+                .is_ok()
+        );
+        assert!(
+            validate_loopback_redirect_uri("http://localhost:43821/oauth/cloudflare/callback")
+                .is_ok()
+        );
         assert_eq!(
             validate_loopback_redirect_uri("https://example.com/callback").err(),
             Some(CloudflareProviderError::InvalidRedirectUri)
@@ -643,8 +632,14 @@ mod tests {
             )
             .expect("authorization URL");
         let query = url.query_pairs().into_owned().collect::<HashMap<_, _>>();
-        assert_eq!(query.get("client_id").map(String::as_str), Some("public-client-id"));
-        assert_eq!(query.get("code_challenge_method").map(String::as_str), Some("S256"));
+        assert_eq!(
+            query.get("client_id").map(String::as_str),
+            Some("public-client-id")
+        );
+        assert_eq!(
+            query.get("code_challenge_method").map(String::as_str),
+            Some("S256")
+        );
         assert_eq!(query.get("code_challenge").map(String::len), Some(43));
         assert_eq!(query.get("state").map(String::len), Some(43));
         assert_eq!(
@@ -652,7 +647,9 @@ mod tests {
             Some("http://127.0.0.1:43821/oauth/cloudflare/callback")
         );
         assert_eq!(
-            client.authorization_url(&transaction, &["zone:edit".to_owned()]).err(),
+            client
+                .authorization_url(&transaction, &["zone:edit".to_owned()])
+                .err(),
             Some(CloudflareProviderError::UnsupportedScope)
         );
     }

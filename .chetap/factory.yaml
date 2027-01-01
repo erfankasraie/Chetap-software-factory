@@ -265,6 +265,8 @@ components:
       - factory-core
       - github-provider
       - cloudflare-provider
+      - factory-manifest
+      - factory-executor
     build:
       - id: local-service-check
         tool: rust.cargo
@@ -306,6 +308,10 @@ components:
         - id: com.chetap.factory.github-provider-api
           version: v1
         - id: com.chetap.factory.cloudflare-provider-api
+          version: v1
+        - id: com.chetap.factory.manifest-api
+          version: v1
+        - id: com.chetap.factory.execution-api
           version: v1
 
   - key: factory-cli

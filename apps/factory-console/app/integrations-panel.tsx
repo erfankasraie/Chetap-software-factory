@@ -634,10 +634,6 @@ export function IntegrationsPanel() {
               <input type="checkbox" checked={cloudflareScopes.includes("workers-scripts.write")} onChange={(event) => addScope("workers-scripts.write", event.target.checked)} />
               <span><strong>workers-scripts.write</strong><small>انتشار Worker؛ عملیات انتشار همچنان تأیید جدا می‌خواهد</small></span>
             </label>
-            <label className="scope-option">
-              <input type="checkbox" checked={cloudflareScopes.includes("dns.write")} onChange={(event) => addScope("dns.write", event.target.checked)} />
-              <span><strong>dns.write</strong><small>مدیریت DNS؛ هر تغییر نیازمند تأیید جداگانه است</small></span>
-            </label>
           </div>
           {cloudflareAuthorizationUrl && cloudflareWaitingSince === null && (
             <div className="install-hint">

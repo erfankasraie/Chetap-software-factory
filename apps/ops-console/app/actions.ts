@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { OPS_SESSION_COOKIE, getSessionToken } from "@/lib/ops-api";
+import { OPS_SESSION_COOKIE, getSessionToken, type OpsComponentImpact } from "@/lib/ops-api";
 
 function apiBaseUrl(): string {
   return (process.env.OPS_API_BASE_URL || "http://127.0.0.1:18080").replace(/\/+$/, "");
@@ -112,4 +112,83 @@ export async function syncGitHubRepositoriesAction(): Promise<void> {
     ? Math.max(0, Math.min(Math.floor(payload.repositories_synced), 5000))
     : 0;
   redirect("/repositories?sync=success&count=" + count);
+}
+
+export async function syncComponentCatalogAction(): Promise<void> {
+  const token = await getSessionToken();
+  if (!token) redirect("/login?error=session");
+
+  let response: Response;
+  try {
+    response = await fetch(apiBaseUrl() + "/api/v1/components/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/components?sync=unavailable");
+  }
+
+  if (response.status === 403) redirect("/components?sync=forbidden");
+  if (!response.ok) redirect("/components?sync=failed");
+
+  let payload: { component_count?: unknown; manifest_version?: unknown };
+  try {
+    payload = await response.json();
+  } catch {
+    redirect("/components?sync=failed");
+  }
+
+  const count = typeof payload.component_count === "number"
+    ? Math.max(0, Math.min(Math.floor(payload.component_count), 200))
+    : 0;
+  redirect("/components?sync=success&count=" + count);
+}
+
+export type ComponentImpactActionResult =
+  | { ok: true; plan: OpsComponentImpact }
+  | { ok: false; message: string };
+
+export async function analyzeComponentImpactAction(
+  formData: FormData,
+): Promise<ComponentImpactActionResult> {
+  const token = await getSessionToken();
+  if (!token) return { ok: false, message: "نشست معتبر نیست؛ دوباره وارد شو." };
+
+  const repositoryFullName = String(formData.get("repository_full_name") ?? "").trim();
+  const rawPaths = String(formData.get("changed_paths") ?? "");
+  const changedPaths = Array.from(new Set(
+    rawPaths.split(/\\r?\\n/).map((path) => path.trim()).filter(Boolean),
+  ));
+
+  if (!repositoryFullName || repositoryFullName.length > 255 || changedPaths.length === 0 || changedPaths.length > 500) {
+    return { ok: false, message: "یک مخزن و حداقل یک مسیر تغییر‌یافته وارد کن؛ سقف مسیرها ۵۰۰ مورد است." };
+  }
+  if (changedPaths.some((path) => path.length > 1024)) {
+    return { ok: false, message: "طول یکی از مسیرها بیش از حد مجاز است." };
+  }
+
+  try {
+    const response = await fetch(apiBaseUrl() + "/api/v1/components/impact", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        repository_full_name: repositoryFullName,
+        changed_paths: changedPaths,
+      }),
+      cache: "no-store",
+    });
+
+    if (response.status === 401) return { ok: false, message: "نشست منقضی شده است؛ دوباره وارد شو." };
+    if (response.status === 400) return { ok: false, message: "مخزن یا یکی از مسیرها معتبر نیست." };
+    if (!response.ok) return { ok: false, message: "تحلیل اثر تغییرات در API ناموفق بود." };
+
+    const plan = await response.json() as OpsComponentImpact;
+    return { ok: true, plan };
+  } catch {
+    return { ok: false, message: "اتصال به سرویس تحلیل اثر تغییرات برقرار نشد." };
+  }
 }

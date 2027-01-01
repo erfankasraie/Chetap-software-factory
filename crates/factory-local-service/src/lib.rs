@@ -24,7 +24,7 @@ use chetap_factory_core::LocalStore;
 use chetap_factory_provider_cloudflare::CloudflareOAuthClient;
 use chetap_factory_provider_github::GitHubAppClient;
 use directories::ProjectDirs;
-use tokio::{net::TcpListener, sync::Mutex};
+use tokio::{net::TcpListener, sync::{Mutex, oneshot}, task::JoinHandle};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use integrations::{
@@ -70,6 +70,43 @@ struct GuardConfig {
 }
 
 pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
+    start_from_env().await?.wait().await?;
+    Ok(())
+}
+
+pub struct LocalServiceHandle {
+    address: SocketAddr,
+    shutdown: Option<oneshot::Sender<()>>,
+    task: JoinHandle<std::io::Result<()>>,
+}
+
+impl LocalServiceHandle {
+    pub fn local_addr(&self) -> SocketAddr {
+        self.address
+    }
+
+    pub async fn shutdown(mut self) -> Result<(), Box<dyn Error>> {
+        if let Some(shutdown) = self.shutdown.take() {
+            let _ = shutdown.send(());
+        }
+        self.task.await??;
+        Ok(())
+    }
+
+    pub async fn wait(self) -> Result<(), Box<dyn Error>> {
+        let LocalServiceHandle {
+            shutdown,
+            task,
+            address: _,
+        } = self;
+        let _shutdown_guard = shutdown;
+        task.await??;
+        Ok(())
+    }
+}
+
+pub async fn start_from_env(
+) -> Result<LocalServiceHandle, Box<dyn Error + Send + Sync>> {
     let port = env::var("CHETAP_FACTORY_LOCAL_PORT")
         .ok()
         .map(|value| value.parse::<u16>())
@@ -212,12 +249,24 @@ pub async fn run_from_env() -> Result<(), Box<dyn Error>> {
         .layer(cors);
 
     let listener = TcpListener::bind(bind_addr).await?;
+    let address = listener.local_addr()?;
     eprintln!(
         "Chetap Software Factory local service listening on http://{}",
-        bind_addr
+        address
     );
-    axum::serve(listener, app).await?;
-    Ok(())
+    let (shutdown, shutdown_rx) = oneshot::channel();
+    let task = tokio::spawn(async move {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async {
+                let _ = shutdown_rx.await;
+            })
+            .await
+    });
+    Ok(LocalServiceHandle {
+        address,
+        shutdown: Some(shutdown),
+        task,
+    })
 }
 
 fn parse_allowed_origins(port: u16) -> HashSet<String> {

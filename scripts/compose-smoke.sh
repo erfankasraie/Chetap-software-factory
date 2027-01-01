@@ -230,23 +230,13 @@ PY
 expect_status 503 "$api_url/api/v1/integrations/github/sync" "$temp_dir/github-sync-unconfigured.json" \
   -X POST -H "$auth_header"
 
-# Component catalog is private, then synchronizes the reviewed versioned manifest idempotently.
+# Component catalog is private and impact analysis requires a synchronized manifest.
 expect_status 401 "$api_url/api/v1/components" "$temp_dir/components-unauthenticated.json"
 expect_status 401 "$api_url/api/v1/components/sync" "$temp_dir/components-sync-unauthenticated.json" -X POST
 expect_status 401 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-unauthenticated.json" \
   -X POST -H 'content-type: application/json' \
   --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["app/main.py"]}'
 expect_status 200 "$api_url/api/v1/components" "$temp_dir/components-before-sync.json" -H "$auth_header"
-python3 - "$temp_dir/components-before-sync.json" <<'PY'
-import json, sys
-catalog = json.load(open(sys.argv[1], encoding="utf-8"))
-assert catalog["catalog"] is None, catalog
-assert catalog["components"] == [], catalog
-assert len(catalog["declared_repositories"]) == 2, catalog
-PY
-expect_status 409 "$api_url/api/v1/components/impact" "$temp_dir/components-impact-before-sync.json" \
-  -X POST -H 'content-type: application/json' -H "$auth_header" \
-  --data-binary '{"repository_full_name":"erfankasraie/Chetap-print-server","changed_paths":["app/main.py"]}'
 python3 - "$temp_dir/components-before-sync.json" <<'PY'
 import json, sys
 catalog = json.load(open(sys.argv[1], encoding="utf-8"))

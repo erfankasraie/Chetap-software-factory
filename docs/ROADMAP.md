@@ -17,20 +17,22 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - [x] Introduce the first SQLite schema migration and local database path support (OS data-directory integration is in the CLI).
 - [ ] Complete project/repository registration and local Git status discovery.
 - [x] Add initial local Git working-tree registration and list/unregister operations.
-- [ ] Integrate the existing Manifest crate with exact-commit and working-tree validation.
+- [x] Integrate the Manifest parser and workspace validator for local working-tree execution.
+- [ ] Bind provider-backed repository reads and future remote CI plans to an exact immutable commit SHA.
 - [x] Add an initial CLI backed by the shared Core (project add/list/remove).
 - [x] Add provider-neutral connection metadata, typed capabilities, SQLite persistence, and an OS credential-store abstraction.
 - [ ] Provide structured events, logs, cancellation, and operation history.
-- [ ] Run local formatting, tests, and Clippy for the first Core/CLI slice.
+- [ ] Run and confirm formatting, tests, and Clippy for the Core/CLI/executor slice.
 - [ ] Prove offline project discovery and manifest validation.
 
 ## Milestone 2 — Native Local Execution
-- [ ] Implement process-based build/test/lint profiles without Docker.
-- [ ] Add safe argument-vector command execution and explicit user approval.
-- [ ] Add timeout, cancellation, output bounds, and concurrency controls.
+- [x] Implement the first process-based build/test/lint profiles without Docker (Cargo, Node package scripts, pytest, Ruff).
+- [x] Add safe argument-vector command execution and an explicit approval flag after a dry-run plan.
+- [x] Add per-step timeouts, process-group teardown, and bounded output capture.
+- [ ] Add user cancellation, concurrency limits, resource accounting, structured event streaming, and durable run history.
 - [ ] Add component impact analysis and conservative fallback behavior.
 - [ ] Add dependency/build cache accounting and cleanup.
-- [ ] Add optional Docker/Podman execution backend.
+- [ ] Add optional Docker/Podman execution backend; `container.build` intentionally fails closed until this exists.
 
 ## Milestone 3 — Desktop and Local Web Console
 - [ ] Add Tauri desktop shell for Windows, Linux, and macOS.
@@ -77,6 +79,7 @@ The roadmap follows the Local-First target architecture in [ARCHITECTURE.md](ARC
 - No mandatory hosted runner, cloud account, or VPS.
 - No public listener by default.
 - No manifest-driven arbitrary shell execution.
+- Native execution is not a sandbox; untrusted repository code requires a separate isolation tier.
 - No deployment without digest verification.
 - No implicit rebuild during promotion.
 - No production mutation without explicit approval, preflight, and audit.

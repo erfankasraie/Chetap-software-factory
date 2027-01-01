@@ -5,7 +5,6 @@ use std::{
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 use uuid::Uuid;
 
 use crate::credential_store::CredentialRef;

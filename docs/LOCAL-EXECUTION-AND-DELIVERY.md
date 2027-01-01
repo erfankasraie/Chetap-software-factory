@@ -54,6 +54,8 @@ Promotion requires a trusted HMAC-attested artifact already present on the same 
 
 The current identifier is Docker's local image config ID (`sha256:...`), not an OCI registry manifest digest. This is suitable only for the single production Docker host where the image exists; a registry-backed portable artifact path is still outstanding.
 
+The Broker and the standard Chetap Print production script coordinate through the same exclusive OS advisory lock at `/var/lib/chetap-ops-deployer/production.lock`. This prevents a component operation from overlapping full-stack deploys, updates, migrations, backups or status collection.
+
 ## Operational activation status
 
 The broker, API routes, database ledger and Console are implemented in this branch, but the broker has not been installed on redlab and no production change has been executed. Artifact registration remains unavailable until `OPS_ARTIFACT_ATTESTATION_SECRET` is configured and a trusted post-validation attestor is connected. The secret must never be passed into PR builds or test jobs. Installing the host service, verifying its socket permissions/configuration and testing a non-production release unit are mandatory before enabling production promotion.

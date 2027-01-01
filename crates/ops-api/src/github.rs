@@ -10,6 +10,14 @@ const PAGE_SIZE: usize = 100;
 const MAX_REPOSITORIES: usize = 5_000;
 const MAX_PAGES: usize = MAX_REPOSITORIES / PAGE_SIZE + 1;
 
+fn nonempty(value: Option<String>) -> Option<String> {
+    value.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty())
+}
+
+fn inventory_within_limit(current: usize, incoming: usize) -> bool {
+    current.saturating_add(incoming) <= MAX_REPOSITORIES
+}
+
 #[derive(Clone)]
 pub struct GitHubAppConfig {
     app_id: u64,
@@ -19,9 +27,9 @@ pub struct GitHubAppConfig {
 
 impl GitHubAppConfig {
     pub fn from_env() -> Result<Option<Self>, std::io::Error> {
-        let app_id = env::var("OPS_GITHUB_APP_ID").ok().filter(|value| !value.trim().is_empty());
-        let installation_id = env::var("OPS_GITHUB_INSTALLATION_ID").ok().filter(|value| !value.trim().is_empty());
-        let key_path = env::var("OPS_GITHUB_PRIVATE_KEY_PATH").ok().filter(|value| !value.trim().is_empty());
+        let app_id = nonempty(env::var("OPS_GITHUB_APP_ID").ok());
+        let installation_id = nonempty(env::var("OPS_GITHUB_INSTALLATION_ID").ok());
+        let key_path = nonempty(env::var("OPS_GITHUB_PRIVATE_KEY_PATH").ok());
 
         if app_id.is_none() && installation_id.is_none() && key_path.is_none() {
             return Ok(None);
@@ -182,7 +190,7 @@ pub async fn fetch_installation_repositories(
             .await
             .map_err(|_| "GitHub returned an invalid repository-inventory response".to_owned())?;
         let count = payload.repositories.len();
-        if repositories.len().saturating_add(count) > MAX_REPOSITORIES {
+        if !inventory_within_limit(repositories.len(), count) {
             return Err("GitHub installation exceeds the 5,000-repository inventory safety limit".to_owned());
         }
 
@@ -203,4 +211,26 @@ pub async fn fetch_installation_repositories(
     }
 
     Err("GitHub repository inventory exceeded the pagination safety limit".to_owned())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::{inventory_within_limit, nonempty, MAX_PAGES, MAX_REPOSITORIES, PAGE_SIZE};
+
+    #[test]
+    fn blank_optional_configuration_is_treated_as_unconfigured() {
+        assert_eq!(nonempty(None), None);
+        assert_eq!(nonempty(Some(String::new())), None);
+        assert_eq!(nonempty(Some("   ".to_owned())), None);
+        assert_eq!(nonempty(Some("  12345  ".to_owned())), Some("12345".to_owned()));
+    }
+
+    #[test]
+    fn repository_inventory_limit_is_inclusive_and_bounded() {
+        assert!(inventory_within_limit(4_900, 100));
+        assert!(!inventory_within_limit(5_000, 1));
+        assert_eq!(MAX_REPOSITORIES, 5_000);
+        assert_eq!(MAX_PAGES, MAX_REPOSITORIES / PAGE_SIZE + 1);
+    }
 }

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/factory-core", "crates/factory-cli", "crates/factory-provider-github", "crates/factory-provider-cloudflare", "crates/factory-local-service", "crates/ops-api", "crates/ops-agent", "crates/ops-deployer", "crates/factory-manifest"]
+members = ["crates/factory-core", "crates/factory-cli", "crates/factory-provider-github", "crates/factory-provider-cloudflare", "crates/factory-local-service", "crates/factory-manifest", "crates/factory-executor", "crates/ops-api", "crates/ops-agent", "crates/ops-deployer"]
 resolver = "2"
 
 [workspace.package]

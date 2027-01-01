@@ -12,7 +12,6 @@ use zeroize::Zeroize;
 const AUTHORIZATION_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/auth";
 const TOKEN_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/token";
 const REVOCATION_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/revoke";
-const USERINFO_ENDPOINT: &str = "https://dash.cloudflare.com/oauth2/userinfo";
 const API_BASE_URL: &str = "https://api.cloudflare.com/client/v4/";
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -100,7 +99,7 @@ impl CloudflareOAuthClient {
         let mut capabilities = Vec::new();
         for scope in scopes {
             let capability = match scope.as_str() {
-                "account.read" => Some(ProviderCapability::CloudflareReadAccounts),
+                "account-settings.read" => Some(ProviderCapability::CloudflareReadAccounts),
                 "zone.read" => Some(ProviderCapability::CloudflareReadZones),
                 "workers-scripts.write" => {
                     Some(ProviderCapability::CloudflareDeployWorkers)
@@ -259,9 +258,10 @@ impl CloudflareOAuthClient {
         if access_token.is_empty() {
             return Err(CloudflareProviderError::InvalidResponse);
         }
+        let url = api_url("/user", &[])?;
         let response = self
             .http
-            .get(USERINFO_ENDPOINT)
+            .get(url)
             .bearer_auth(access_token)
             .header(header::ACCEPT, "application/json")
             .send()
@@ -272,10 +272,16 @@ impl CloudflareOAuthClient {
                 response.status().as_u16(),
             ));
         }
-        response
+        let payload: CloudflareApiEnvelope<CloudflareUserInfo> = response
             .json()
             .await
-            .map_err(|_| CloudflareProviderError::InvalidResponse)
+            .map_err(|_| CloudflareProviderError::InvalidResponse)?;
+        if !payload.success {
+            return Err(CloudflareProviderError::ApiRejected);
+        }
+        payload
+            .result
+            .ok_or(CloudflareProviderError::InvalidResponse)
     }
 
     pub async fn accounts(
@@ -497,11 +503,23 @@ impl CloudflareTokenPayload {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct CloudflareUserInfo {
-    pub sub: String,
-    pub name: Option<String>,
+    pub id: String,
     pub email: Option<String>,
-    pub email_verified: Option<bool>,
-    pub picture: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+}
+
+impl CloudflareUserInfo {
+    pub fn display_name(&self) -> Option<String> {
+        let name = [self.first_name.as_deref(), self.last_name.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        (!name.is_empty()).then_some(name)
+    }
 }
 
 #[derive(Debug)]

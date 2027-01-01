@@ -130,6 +130,7 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
     let mut repository_ids = HashSet::new();
     let mut repository_names = HashSet::new();
     let mut components: HashMap<String, &ComponentSpec> = HashMap::new();
+    let mut total_command_definitions = 0usize;
 
     for repository in &manifest.repositories {
         let id = repository.repository_id.parse::<u64>()
@@ -143,11 +144,21 @@ pub fn validate_manifest(manifest: &ComponentManifest) -> Result<(), String> {
             || !repository_ids.insert(repository.repository_id.clone())
             || !repository_names.insert(repository.full_name.to_ascii_lowercase())
             || repository.components.is_empty()
+            || repository.components.len() > 100
         {
             return Err("Repository identity or component list is invalid or duplicated.".to_owned());
         }
 
         for component in &repository.components {
+            total_command_definitions = total_command_definitions
+                .saturating_add(component.build.len())
+                .saturating_add(component.profiles.values().map(Vec::len).sum::<usize>());
+            if total_command_definitions > 5_000 {
+                return Err("Component manifest exceeds the 5,000 command-definition safety limit.".to_owned());
+            }
+            if components.len() >= 200 {
+                return Err("Component manifest exceeds the 200-component safety limit.".to_owned());
+            }
             if !valid_key(&component.key)
                 || component.name.trim().is_empty()
                 || component.name.len() > 120
@@ -509,6 +520,7 @@ mod tests {
         assert!(!plan.requires_full_validation);
         assert!(plan.affected_components.iter().any(|component| component.key == "server-api"));
         assert!(plan.affected_components.iter().any(|component| component.key == "server-customer-portal"));
+        assert!(plan.affected_components.iter().any(|component| component.key == "client-rust-protocol"));
     }
 
     #[test]

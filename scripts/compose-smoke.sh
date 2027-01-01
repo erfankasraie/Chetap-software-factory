@@ -194,8 +194,12 @@ agent_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["age
 
 # Sign the exact raw body; the server also enforces a strictly increasing sequence.
 printf '%s' '{"sequence":1,"agent_version":"smoke/0.1.0","metrics":{"cpu_percent":1.5,"memory_used_bytes":1024}}' > "$temp_dir/heartbeat.json"
+{
+  printf 'chetap-ops-agent-heartbeat-v1\n%s\n' "$agent_id"
+  cat "$temp_dir/heartbeat.json"
+} > "$temp_dir/signing-input.bin"
 openssl pkeyutl -sign -inkey "$temp_dir/agent-private.pem" -rawin \
-  -in "$temp_dir/heartbeat.json" -out "$temp_dir/heartbeat.sig"
+  -in "$temp_dir/signing-input.bin" -out "$temp_dir/heartbeat.sig"
 signature_base64="$(base64 -w0 "$temp_dir/heartbeat.sig")"
 
 expect_status 200 "$api_url/api/v1/agents/heartbeat" "$temp_dir/heartbeat-response.json" \

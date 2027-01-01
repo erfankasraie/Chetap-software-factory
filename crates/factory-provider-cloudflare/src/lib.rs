@@ -1,4 +1,4 @@
-use std::{collections::HashSet, fmt};
+use std::{collections::HashSet, fmt, time::Duration};
 
 use chetap_factory_core::{
     OAuthTransaction, OAuthTransactionError, ProviderCapability, ProviderTokenSet,
@@ -80,6 +80,8 @@ impl CloudflareOAuthClient {
 
         let http = Client::builder()
             .user_agent("Chetap-Software-Factory")
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(20))
             .build()
             .map_err(|_| CloudflareProviderError::Transport)?;
 

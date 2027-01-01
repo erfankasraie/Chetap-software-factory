@@ -268,6 +268,11 @@ assert catalog["source_manifest"]["version"] == "2027.01.01.3", catalog
 assert catalog["source_manifest"]["sha256"] == sync["manifest_sha256"], (catalog, sync)
 components = {item["key"]: item for item in catalog["components"]}
 assert len(components) == 11, components.keys()
+for component in components.values():
+    assert "manifest" not in component, component
+    assert "argv" not in component, component
+    assert "build" not in component, component
+    assert "build_step_count" in component, component
 assert components["server-api"]["repository"] == "erfankasraie/Chetap-print-server"
 assert "server-admin-ui" in components["server-api"]["dependencies"]
 assert "server-api" in components["server-customer-portal"]["dependencies"]

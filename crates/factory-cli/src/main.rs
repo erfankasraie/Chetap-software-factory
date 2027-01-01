@@ -153,11 +153,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let arguments = step
                     .arguments
                     .iter()
-                    .map(|argument| argument.to_string_lossy())
-                    .collect::<Vec<_>>()
-                    .join(" ");
+                    .map(|argument| argument.to_string_lossy().into_owned())
+                    .collect::<Vec<_>>();
                 println!(
-                    "  {} [{:?}] {} {} ({}s, cwd: {})",
+                    "  {} [{:?}] {} {:?} ({}s, cwd: {})",
                     step.id,
                     step.tool,
                     step.program,

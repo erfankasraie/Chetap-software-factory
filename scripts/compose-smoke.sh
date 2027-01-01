@@ -246,7 +246,9 @@ agent_enrollment_token="$(python3 -c 'import json,sys; print(json.load(open(sys.
 agent_state_dir="$temp_dir/rust-agent-state"
 mkdir -m 700 "$agent_state_dir"
 
-docker run --rm --network host --user "$(id -u):$(id -g)" \
+docker run --rm --network host --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true --pids-limit 64 --memory 128m --cpus 0.5 \
+  --user "$(id -u):$(id -g)" \
   -e "OPS_AGENT_ENROLLMENT_TOKEN=$agent_enrollment_token" \
   -v "$agent_state_dir:/var/lib/chetap-ops-agent" \
   "$agent_image" enroll \
@@ -277,7 +279,9 @@ assert state["agent_id"]
 assert "private_key" not in state
 PY
 
-docker run --detach --name "$agent_container" --network host --user "$(id -u):$(id -g)" \
+docker run --detach --name "$agent_container" --network host --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true --pids-limit 64 --memory 128m --cpus 0.5 \
+  --user "$(id -u):$(id -g)" \
   -e OPS_AGENT_STATE_DIR=/var/lib/chetap-ops-agent \
   -v "$agent_state_dir:/var/lib/chetap-ops-agent" \
   "$agent_image" run --interval-seconds 5 >/dev/null
